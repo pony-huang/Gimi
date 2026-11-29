@@ -62,18 +62,21 @@ class ClaudeProtocolFileClient @Inject constructor(
                 "draft file is gone: ${request.filePath}",
             )
         }
+        val upload = VendorFilesPolicyFactory.forVendor(vendor).prepare(file, request, protocol)
+            ?: return VendorFileUploadResult.Failure(
+                VendorFileFailureReason.VENDOR_ERROR,
+                "Unsupported file format or upload purpose for $vendor",
+            )
         val url = filesUrl(endpoint)
             ?: return VendorFileUploadResult.Failure(VendorFileFailureReason.VENDOR_ERROR, "invalid endpoint: $endpoint")
         // DeepSeek 文档解析需要 purpose，且必须排在 file 前；Claude 上传仅包含 file。
         val body = MultipartBody.Builder().apply {
             setType(MultipartBody.FORM)
-            if (vendor == DEEPSEEK_VENDOR) {
-                addFormDataPart("purpose", FileClientSupport.purposeFor(vendor, request.mimeType, request.purposeHint))
-            }
+            upload.purpose?.let { addFormDataPart("purpose", it) }
             addFormDataPart(
                 "file",
                 FileClientSupport.asciiFileName(request.displayName.ifEmpty { file.name }),
-                file.asRequestBody(request.mimeType.toMediaType()),
+                file.asRequestBody(upload.mimeType.toMediaType()),
             )
         }.build()
         val httpRequest = requestBuilder(url, apiKey, vendor).post(body).build()
@@ -86,6 +89,8 @@ class ClaudeProtocolFileClient @Inject constructor(
             ) }
             VendorFileUploadResult.Uploaded(
                 fileId = decoded.id,
+                resolvedMimeType = upload.resolvedMimeType,
+                requiresDocumentReference = upload.requiresDocumentReference,
                 bytes = decoded.sizeBytes ?: file.length(),
                 createdAtEpochSeconds = decoded.createdAt?.let { rfc3339ToEpochSeconds(it) } ?: 0L,
             )
@@ -99,9 +104,10 @@ class ClaudeProtocolFileClient @Inject constructor(
         limit: Int?,
         cursor: String?,
     ): VendorFileListResult {
+        val policy = VendorFilesPolicyFactory.forVendor(vendor)
         val query = filesUrl(endpoint)?.newBuilder()?.apply {
             limit?.let { addQueryParameter("limit", it.toString()) }
-            cursor?.let { addQueryParameter(if (vendor == DEEPSEEK_VENDOR) "after_id" else "page", it) }
+            cursor?.let { addQueryParameter(policy.anthropicCursorParameter, it) }
         }?.build() ?: return VendorFileListResult.Failure(VendorFileFailureReason.VENDOR_ERROR, "invalid endpoint: $endpoint")
         return execute(requestBuilder(query, apiKey, vendor).build(), { r, m -> VendorFileListResult.Failure(r, m) }) { payload ->
             val decoded = runCatching {
@@ -112,11 +118,7 @@ class ClaudeProtocolFileClient @Inject constructor(
             )
             VendorFileListResult.Success(
                 files = decoded.data.map { it.toDomain(FileClientSupport.rawObject(payload)) },
-                nextCursor = if (vendor == DEEPSEEK_VENDOR) {
-                    decoded.lastId.takeIf { decoded.hasMore }
-                } else {
-                    decoded.nextPage
-                },
+                nextCursor = policy.nextAnthropicCursor(decoded.nextPage, decoded.hasMore, decoded.lastId),
             )
         }
     }
@@ -253,12 +255,10 @@ class ClaudeProtocolFileClient @Inject constructor(
         .header("anthropic-version", ANTHROPIC_VERSION)
         .apply {
             // DeepSeek 的兼容 Files API 仍要求 beta 头，Claude GA 使用当前响应形态。
-            if (vendor == DEEPSEEK_VENDOR) header("anthropic-beta", "files-api-2025-04-14")
+            VendorFilesPolicyFactory.forVendor(vendor).anthropicBetaHeader?.let { header("anthropic-beta", it) }
         }
 
     private companion object {
-        const val DEEPSEEK_VENDOR = "deepseek"
-
         /** Anthropic API 版本头；DeepSeek 的兼容 beta 要求在请求构造处单独处理。 */
         const val ANTHROPIC_VERSION = "2023-06-01"
     }

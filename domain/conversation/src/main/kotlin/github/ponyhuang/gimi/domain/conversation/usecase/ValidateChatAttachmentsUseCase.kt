@@ -1,5 +1,6 @@
 package github.ponyhuang.gimi.domain.conversation.usecase
 
+import github.ponyhuang.gimi.domain.conversation.model.VendorFileUploadCapabilities
 import github.ponyhuang.gimi.domain.conversation.model.AttachmentCategory
 import github.ponyhuang.gimi.domain.conversation.model.DraftAttachment
 import github.ponyhuang.gimi.domain.modelcatalog.model.FileIngestMode
@@ -70,8 +71,10 @@ class ValidateChatAttachmentsUseCase @Inject constructor() {
                 }
             }
         } ?: return ChatAttachmentValidationFailure.CategoryUnsupported
+        val resolvesMime = VendorFileUploadCapabilities.forVendor(vendor).resolvesMimeFromContent
         val unsupported = drafts.firstOrNull {
-            it.mimeType !in supportedMimeTypes ||
+            (it.mimeType !in supportedMimeTypes &&
+                !(resolvesMime && it.fileVendor == vendor && it.isVendorUploaded)) ||
                 perFileLimit?.let { limit -> it.sizeBytes > limit } == true
         }
         if (unsupported != null) {

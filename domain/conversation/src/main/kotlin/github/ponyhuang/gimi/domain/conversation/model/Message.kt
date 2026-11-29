@@ -84,9 +84,7 @@ data class FileAttachment(
     val fileId: String? = null,
     /** [fileId] 归属的厂商模板 ID（如 `deepseek`）；与 [fileId] 同时设置。 */
     val fileVendor: String? = null,
-    val category: AttachmentCategory = requireNotNull(
-        AttachmentCategory.from(mimeType, displayName),
-    ) { "Unsupported attachment type: $mimeType ($displayName)" },
+    val category: AttachmentCategory = categoryFor(mimeType, displayName, fileVendor),
 ) {
     init {
         require(payloadReference != null || inlineData != null || fileId != null) {
@@ -140,12 +138,14 @@ data class FileAttachment(
             file: File,
             mimeType: String,
             displayName: String = "",
+            category: AttachmentCategory? = null,
         ): FileAttachment = FileAttachment(
             mimeType = mimeType,
             id = file.nameWithoutExtension,
             sizeBytes = file.length(),
             displayName = displayName,
             payloadReference = file.absolutePath,
+            category = category ?: categoryFor(mimeType, displayName),
         )
 
         /** Wraps bytes that have no backing file, deriving a content-addressed id. */
@@ -175,6 +175,7 @@ data class FileAttachment(
             mimeType: String,
             displayName: String,
             bytes: Long = 0L,
+            category: AttachmentCategory? = null,
         ): FileAttachment = FileAttachment(
             mimeType = mimeType,
             id = "vendor-$fileId",
@@ -182,6 +183,7 @@ data class FileAttachment(
             displayName = displayName,
             fileId = fileId,
             fileVendor = vendor,
+            category = category ?: categoryFor(mimeType, displayName, vendor),
         )
 
         /**
@@ -317,4 +319,12 @@ object Messages {
         textParts = emptyList(),
         timestamp = timestamp,
     )
+}
+
+private fun categoryFor(mimeType: String, displayName: String, vendor: String? = null): AttachmentCategory {
+    val resolvedByVendor = VendorFileUploadCapabilities.forVendor(vendor).resolvesMimeFromContent
+    return requireNotNull(
+        AttachmentCategory.from(mimeType, if (resolvedByVendor) "" else displayName)
+            ?: AttachmentCategory.DOCUMENT.takeIf { resolvedByVendor },
+    ) { "Unsupported attachment type: $mimeType ($displayName)" }
 }

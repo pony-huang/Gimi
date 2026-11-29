@@ -117,6 +117,25 @@ class OpenAiProtocolFileClientTest {
     }
 
     @Test
+    fun deepSeekDetectsPdfContentWhenReportedMimeIsGeneric() = runBlocking {
+        server.enqueue(success())
+        val file = draftFile("attachment").apply { writeText("%PDF-1.7\n") }
+        val result = client.upload("deepseek", base(), "key", request(file, "application/octet-stream"))
+        assertTrue(result is VendorFileUploadResult.Uploaded)
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\r\nrich_layout_recognition\r\n"))
+        assertTrue(body.contains("Content-Type: application/pdf"))
+    }
+
+    @Test
+    fun deepSeekRejectsIncompatiblePurposeWithoutSendingRequest() = runBlocking {
+        server.enqueue(success())
+        val result = client.upload("deepseek", base(), "key", request(draftFile(), purposeHint = "user_data"))
+        assertTrue(result is VendorFileUploadResult.Failure)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
     fun nonDeepSeekVendorDefaultsToUserData() = runBlocking {
         server.enqueue(success())
         client.upload("openai", base(), "key", request(draftFile()))

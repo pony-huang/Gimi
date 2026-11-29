@@ -14,7 +14,7 @@ internal fun voiceManualContent(text: String, attachments: List<FileAttachment>)
         text.takeIf(String::isNotBlank)?.let { add(Part(text = it)) }
         attachments.forEach { attachment ->
             val vendorUri = attachment.fileVendor?.let { vendor ->
-                attachment.fileId?.let { VendorFileReference.uri(vendor, it) }
+                attachment.fileId?.let { VendorFileReference.forAttachment(vendor, it, attachment) }
             }
             if (attachment.inlineData != null) {
                 add(Part(inlineData = com.google.adk.kt.types.Blob(

@@ -1,5 +1,6 @@
 package github.ponyhuang.gimi.feature.chat
 
+import github.ponyhuang.gimi.domain.conversation.model.VendorFileUploadCapabilities
 import github.ponyhuang.gimi.domain.conversation.model.AttachmentCategory
 import github.ponyhuang.gimi.domain.conversation.model.DraftAttachment
 import github.ponyhuang.gimi.domain.conversation.repository.UploadedFileEntry
@@ -30,7 +31,23 @@ sealed interface DraftUploadState {
     data object Uploading : DraftUploadState
 
     /** 已就绪；屏上草稿随后被替换为携带 fileId 的副本。 */
-    data class Ready(val fileId: String, val vendor: String) : DraftUploadState
+    data class Ready(
+        val fileId: String,
+        val vendor: String,
+        val resolvedMimeType: String? = null,
+        val requiresDocumentReference: Boolean = false,
+    ) : DraftUploadState {
+        fun applyTo(draft: DraftAttachment): DraftAttachment = draft.copy(
+            fileId = fileId,
+            fileVendor = vendor,
+            mimeType = resolvedMimeType ?: draft.mimeType,
+            category = when {
+                requiresDocumentReference -> AttachmentCategory.DOCUMENT
+                resolvedMimeType != null -> AttachmentCategory.IMAGE
+                else -> draft.category
+            },
+        )
+    }
 
     /** 失败；发送禁用，chip 提供原地重试。 */
     data class Failed(
@@ -64,8 +81,9 @@ class ChatFileUploadCoordinator(
 
     /** 启动 [draft] 的 chip 阶段上传；未启用上传或已是厂商引用的草稿直接忽略。 */
     fun upload(draft: DraftAttachment, selection: ModelSelection) {
-        if (draft.category != AttachmentCategory.DOCUMENT || draft.isVendorUploaded) return
+        if (draft.isVendorUploaded) return
         if (!isFileUploadEnabled(selection)) return
+        if (!draft.requiresVendorUpload(resolveConnection(selection)?.templateId)) return
         startUpload(draft, selection)
     }
 
@@ -82,13 +100,13 @@ class ChatFileUploadCoordinator(
             job.join()
             return _states.value[draft.reference] ?: DraftUploadState.Failed(VendorFileFailureReason.VENDOR_ERROR)
         }
-        if (draft.category != AttachmentCategory.DOCUMENT) {
-            return DraftUploadState.Failed(VendorFileFailureReason.VENDOR_ERROR, "non-document draft")
-        }
         if (!isFileUploadEnabled(selection)) {
             return DraftUploadState.Failed(VendorFileFailureReason.VENDOR_ERROR, "file upload disabled")
         }
         val vendor = resolveConnection(selection)?.templateId.orEmpty()
+        if (!draft.requiresVendorUpload(vendor)) {
+            return DraftUploadState.Failed(VendorFileFailureReason.VENDOR_ERROR, "unsupported draft category")
+        }
         // 已带同厂商 file 引用：发送门控已保证 chip 阶段落袋，直接复用无需网络往返。
         if (draft.isVendorUploaded && draft.fileVendor == vendor) {
             return DraftUploadState.Ready(requireNotNull(draft.fileId), vendor)
@@ -136,7 +154,7 @@ class ChatFileUploadCoordinator(
                             fileId = result.fileId,
                             vendor = vendor,
                             displayName = draft.displayName,
-                            mimeType = draft.mimeType,
+                            mimeType = result.resolvedMimeType ?: draft.mimeType,
                             bytes = result.bytes,
                             createdAtEpochSeconds = result.createdAtEpochSeconds,
                             // 上传时草稿在 cache 目录，不是持久归档副本，不能写作本地绑定：cache
@@ -147,7 +165,9 @@ class ChatFileUploadCoordinator(
                         ),
                     )
                     _states.update {
-                        it + (draft.reference to DraftUploadState.Ready(result.fileId, vendor))
+                        it + (draft.reference to DraftUploadState.Ready(
+                            result.fileId, vendor, result.resolvedMimeType, result.requiresDocumentReference,
+                        ))
                     }
                 }
                 is VendorFileUploadResult.Failure -> {
@@ -178,3 +198,6 @@ class ChatFileUploadCoordinator(
         _states.value = emptyMap()
     }
 }
+
+internal fun DraftAttachment.requiresVendorUpload(vendor: String?): Boolean =
+    VendorFileUploadCapabilities.forVendor(vendor).uploads(category)

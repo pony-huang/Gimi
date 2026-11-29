@@ -1,5 +1,6 @@
 package github.ponyhuang.gimi.feature.chat.realtime
 
+import github.ponyhuang.gimi.feature.chat.requiresVendorUpload
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -413,7 +414,7 @@ class RealtimeVoiceViewModel @Inject constructor(
                 composer.update { state -> state.copy(uploads = uploads, draft = state.draft.copy(
                     attachments = state.draft.attachments.map { draft ->
                         val ready = uploads[draft.reference] as? DraftUploadState.Ready
-                        if (ready == null) draft else draft.copy(fileId = ready.fileId, fileVendor = ready.vendor)
+                        ready?.applyTo(draft) ?: draft
                     },
                 )) }
             }
@@ -611,7 +612,7 @@ class RealtimeVoiceViewModel @Inject constructor(
         val invalid = validateAttachments(selection, instances, message.attachments) != null ||
             message.attachments.any { it.fileVendor != null && it.fileVendor != vendor } ||
             (composer.value.fileUploadEnabled && message.attachments.any {
-                it.category == AttachmentCategory.DOCUMENT && !it.isVendorUploaded
+                it.requiresVendorUpload(vendor) && !it.isVendorUploaded
             })
         if (invalid) {
             notifyInput(VoiceComposerError.Attachment)

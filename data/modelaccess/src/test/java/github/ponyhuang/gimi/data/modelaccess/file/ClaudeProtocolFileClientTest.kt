@@ -87,11 +87,16 @@ class ClaudeProtocolFileClientTest {
 
     @Test
     fun deepSeekUploadUsesUserDataForTextAndHonorsExplicitPurpose() = runBlocking {
-        val file = draftFile("notes.txt")
-        listOf(null to "user_data", "text_recognition" to "text_recognition").forEach { (hint, expected) ->
+        listOf(
+            Triple("notes.txt", "text/plain", null to "user_data"),
+            Triple("doc.pdf", "application/pdf", "text_recognition" to "text_recognition"),
+            Triple("scan.tiff", "image/tiff", null to "rich_layout_recognition"),
+        ).forEach { (name, mime, purpose) ->
+            val (hint, expected) = purpose
+            val file = draftFile(name)
             server.enqueue(MockResponse().setBody(fileMetadataBody()))
             val result = client.upload(
-                "deepseek", base(), "key", request(file, "text/plain").copy(purposeHint = hint),
+                "deepseek", base(), "key", request(file, mime).copy(purposeHint = hint),
             )
             assertTrue(result is VendorFileUploadResult.Uploaded)
             val body = server.takeRequest().body.readUtf8()

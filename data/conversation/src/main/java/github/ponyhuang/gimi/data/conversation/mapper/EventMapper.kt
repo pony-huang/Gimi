@@ -11,6 +11,7 @@ import github.ponyhuang.gimi.domain.conversation.model.FunctionCallView
 import github.ponyhuang.gimi.domain.conversation.model.FunctionResponseView
 import github.ponyhuang.gimi.domain.conversation.model.AdkRequestConfirmationToolName
 import github.ponyhuang.gimi.domain.conversation.model.FileAttachment
+import github.ponyhuang.gimi.domain.conversation.model.AttachmentCategory
 import github.ponyhuang.gimi.domain.conversation.model.VendorFileReference
 import github.ponyhuang.gimi.domain.conversation.model.Message
 import github.ponyhuang.gimi.domain.conversation.model.MessageRole
@@ -216,6 +217,7 @@ object EventMapper {
                     fileId = fileId,
                     mimeType = mimeType,
                     displayName = file.displayName.orEmpty(),
+                    category = AttachmentCategory.DOCUMENT.takeIf { VendorFileReference.usesDocumentReference(reference) },
                 )
             }
             val payload = File(reference.removePrefix("file://"))

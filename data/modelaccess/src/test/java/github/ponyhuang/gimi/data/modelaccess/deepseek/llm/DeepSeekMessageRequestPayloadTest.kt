@@ -8,6 +8,7 @@ import com.google.adk.kt.models.LlmRequest
 import com.google.adk.kt.models.LlmResponse
 import com.google.adk.kt.serialization.adkJson
 import com.google.adk.kt.types.Content
+import com.google.adk.kt.types.FileData
 import com.google.adk.kt.types.FunctionCall
 import com.google.adk.kt.types.FunctionDeclaration
 import com.google.adk.kt.types.FunctionResponse
@@ -55,6 +56,25 @@ class DeepSeekMessageRequestPayloadTest {
     @After
     fun tearDown() {
         server.shutdown()
+    }
+
+    @Test
+    fun uploadedImagesUseTheReferenceKindSelectedAtUpload() {
+        val references = listOf(
+            Triple("image/png", "gimi-file://deepseek/file-png", "image"),
+            Triple("image/png", "gimi-file://deepseek/file-ocr#document", "document"),
+            Triple("image/tiff", "gimi-file://deepseek/file-tiff", "document"),
+        )
+        val request = LlmRequest(contents = listOf(Content(role = Role.USER, parts = references.map { (mime, uri, _) ->
+            Part(fileData = FileData(mimeType = mime, fileUri = uri))
+        })))
+        val blocks = capture(request).getValue("messages").jsonArray.single().jsonObject
+            .getValue("content").jsonArray.map { it.jsonObject }
+        assertEquals(references.map { it.third }, blocks.map { it["type"].text() })
+        assertEquals(
+            listOf("file-png", "file-ocr", "file-tiff"),
+            blocks.map { it.getValue("source").jsonObject["file_id"].text() },
+        )
     }
 
     @Test

@@ -1,5 +1,6 @@
 package github.ponyhuang.gimi.feature.chat
 
+import github.ponyhuang.gimi.domain.conversation.model.VendorFileUploadCapabilities
 import github.ponyhuang.gimi.domain.conversation.model.WebCitation
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -584,8 +585,24 @@ class ChatbotViewModel @Inject constructor(
         attachments: List<DraftAttachment>,
         uploadSupported: Boolean,
     ): List<DraftAttachment> {
+        val vendor = templateIdOf(selection)
+        val uploadBeforeArchive = uploadSupported &&
+            VendorFileUploadCapabilities.forVendor(vendor).resolvesMimeFromContent
+        val drafts = if (uploadBeforeArchive) {
+            attachments.filterNot { draft ->
+                draft.isVendorUploaded && draft.fileVendor != vendor &&
+                    VendorFileReference.parse(draft.reference) != null
+            }.map { draft ->
+                if (!draft.requiresVendorUpload(vendor)) return@map draft
+                val ready = fileUploads.awaitUpload(draft, selection) as? DraftUploadState.Ready
+                    ?: throw ChatbotRunException(ChatbotRunFailure.UPLOAD)
+                ready.applyTo(draft)
+            }
+        } else {
+            attachments
+        }
         val prepared = cancellationAwareRunCatching {
-            attachmentsRepository.read(sessionId, attachments)
+            attachmentsRepository.read(sessionId, drafts)
         }.getOrElse { throw ChatbotRunException(ChatbotRunFailure.UPLOAD, it) }.map { file ->
             DraftAttachment(
                 reference = file.payloadReference ?: VendorFileReference.uri(requireNotNull(file.fileVendor), requireNotNull(file.fileId)),
@@ -593,10 +610,9 @@ class ChatbotViewModel @Inject constructor(
                 category = file.category, fileId = file.fileId, fileVendor = file.fileVendor,
             )
         }.toMutableList()
-        if (!uploadSupported) return prepared
+        if (!uploadSupported || uploadBeforeArchive) return prepared
         // 跨厂商复用的 file_id-only 草稿没有本地副本可重传：与"厂商不支持文档"同一
         // 收口策略整条丢弃，而不是带着外厂 file_id 上传必然失败拖垮整轮。
-        val vendor = templateIdOf(selection)
         val uploadable = prepared
             .filterNot { draft ->
                 draft.category == AttachmentCategory.DOCUMENT &&
@@ -832,6 +848,7 @@ private fun DraftAttachment.toFileAttachment(): FileAttachment = FileAttachment(
     payloadReference = reference.takeUnless { it.startsWith("gimi-file:") },
     fileId = fileId,
     fileVendor = fileVendor,
+    category = category,
 )
 
 /** 本轮全部附件 → 可发送附件列表。 */

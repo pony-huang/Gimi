@@ -28,8 +28,7 @@ import okhttp3.RequestBody.Companion.asRequestBody
  *
  * 协议要点：
  * - multipart 表单中 `purpose` 字段必须写在 `file` 之前，否则厂商拒绝请求；
- * - purpose 由实现方映射：DeepSeek 按 mime（PDF/Word/PPT → rich_layout_recognition，
- *   其余 → user_data）；通用 OpenAI 兼容厂商默认 user_data；调用方可用
+ * - DeepSeek 上传按文件格式校验用途；通用 OpenAI 兼容厂商默认 user_data；调用方可用
  *   [VendorFileUpload.purposeHint] 显式覆盖（batch/fine-tune 等场景）；
  * - 分页用 `after` 游标，响应 `has_more` + `last_id` 映射为统一 `nextCursor`；
  * - 删除响应 `{id, deleted}`；内容端点为 `/files/{id}/content`；
@@ -59,17 +58,22 @@ class OpenAiProtocolFileClient @Inject constructor(
                 "draft file is gone: ${request.filePath}",
             )
         }
+        val upload = VendorFilesPolicyFactory.forVendor(vendor).prepare(file, request, protocol)
+            ?: return VendorFileUploadResult.Failure(
+                VendorFileFailureReason.VENDOR_ERROR,
+                "Unsupported file format or upload purpose for $vendor",
+            )
         val url = url(endpoint, "files")
             ?: return VendorFileUploadResult.Failure(VendorFileFailureReason.VENDOR_ERROR, "invalid endpoint: $endpoint")
         val body = MultipartBody.Builder().apply {
             // Files API 按表单解析；Builder 默认的 multipart/mixed 会被厂商拒绝。
             setType(MultipartBody.FORM)
             // purpose 必须先于 file：厂商按字段顺序校验表单。
-            addFormDataPart("purpose", FileClientSupport.purposeFor(vendor, request.mimeType, request.purposeHint))
+            upload.purpose?.let { addFormDataPart("purpose", it) }
             addFormDataPart(
                 "file",
                 FileClientSupport.asciiFileName(request.displayName.ifEmpty { file.name }),
-                file.asRequestBody(request.mimeType.toMediaType()),
+                file.asRequestBody(upload.mimeType.toMediaType()),
             )
         }.build()
         val httpRequest = authorized(url, apiKey).post(body).build()
@@ -83,6 +87,8 @@ class OpenAiProtocolFileClient @Inject constructor(
             // 上传成功返回的 id 即聊天 file 块引用的 file_id；bytes/created_at 进注册表。
             VendorFileUploadResult.Uploaded(
                 fileId = decoded.id,
+                resolvedMimeType = upload.resolvedMimeType,
+                requiresDocumentReference = upload.requiresDocumentReference,
                 bytes = decoded.bytes ?: file.length(),
                 createdAtEpochSeconds = decoded.createdAt ?: 0L,
             )

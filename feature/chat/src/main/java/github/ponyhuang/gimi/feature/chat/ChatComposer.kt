@@ -1,5 +1,6 @@
 package github.ponyhuang.gimi.feature.chat
 
+import github.ponyhuang.gimi.domain.conversation.model.VendorFileUploadCapabilities
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -192,12 +193,16 @@ public fun ChatComposer(
     val attachmentReadFailedMessage = stringResource(R.string.chat_attachment_read_failed)
     val attachmentUnsupportedMessage = stringResource(R.string.chat_attachment_unsupported)
 
+    val uploadCapabilities = VendorFileUploadCapabilities.forVendor(addToChatState.vendorTemplateId)
+    val defersMimeValidation = isFileUploadEnabled && uploadCapabilities.resolvesMimeFromContent
+
     fun acceptSelection(uris: List<Uri>) {
         if (uris.isEmpty() || isSubmitting || currentTranscriptionMode != null) return
         val imported = mutableListOf<DraftAttachment>()
         val result = runCatching {
             uris.forEach { uri ->
-                val attachment = importDraftAttachment(context, uri)
+                val attachment = importDraftAttachment(context, uri, defersMimeValidation)
+                imported += attachment
                 val supported = when (attachment.category) {
                     AttachmentCategory.IMAGE ->
                         attachmentCapabilities.vision?.supportedMimeTypes
@@ -206,7 +211,8 @@ public fun ChatComposer(
                     AttachmentCategory.DOCUMENT ->
                         attachmentCapabilities.documentInput?.supportedMimeTypes
                 }.orEmpty()
-                require(attachment.mimeType in supported) { attachmentUnsupportedMessage }
+                require((defersMimeValidation && attachment.category != AttachmentCategory.AUDIO) ||
+                    attachment.mimeType in supported) { attachmentUnsupportedMessage }
                 if (attachment.category == AttachmentCategory.DOCUMENT) {
                     // 上传链路的文档在选择入口就拒绝超限文件，避免导入归档后才失败。
                     val documentInput = attachmentCapabilities.documentInput
@@ -217,7 +223,6 @@ public fun ChatComposer(
                         require(false) { context.getString(R.string.chat_attachment_too_large, limitMb) }
                     }
                 }
-                imported += attachment
             }
             mergeAttachmentSelection(messageData.attachments, imported)
         }.getOrElse { failure ->
@@ -240,7 +245,7 @@ public fun ChatComposer(
                 onDraftChange(currentMessageData.copy(attachments = result.attachments))
                 // chip 阶段预热上传：选完即传，发送时 file_id 必然就绪。
                 imported.filter {
-                    it.category == AttachmentCategory.DOCUMENT && !it.isVendorUploaded
+                    it.requiresVendorUpload(addToChatState.vendorTemplateId.takeIf { isFileUploadEnabled }) && !it.isVendorUploaded
                 }.forEach { currentOnDocumentDraftImported(it) }
             }
         }
@@ -301,7 +306,7 @@ public fun ChatComposer(
     fun submitMessage(submitted: MessageData) {
         if (isSubmitting || currentIsGenerating || (submitted.text.isBlank() && submitted.attachments.isEmpty())) return
         if (isFileUploadEnabled && submitted.attachments.any {
-                it.category == AttachmentCategory.DOCUMENT && !it.isVendorUploaded
+                it.requiresVendorUpload(addToChatState.vendorTemplateId) && !it.isVendorUploaded
             }
         ) {
             return
@@ -582,7 +587,8 @@ public fun ChatComposer(
                     attachmentCapabilities.audioInput?.supportedMimeTypes?.let(::addAll)
                     attachmentCapabilities.documentInput?.supportedMimeTypes?.let(::addAll)
                 }.distinct().toTypedArray()
-                if (mimeTypes.isNotEmpty()) filePickerLauncher.launch(mimeTypes)
+                if (defersMimeValidation) filePickerLauncher.launch(arrayOf("*/*"))
+                else if (mimeTypes.isNotEmpty()) filePickerLauncher.launch(mimeTypes)
             },
             imagesEnabled = attachmentCapabilities.supportsImages,
             filesEnabled = attachmentCapabilities.supportsAudio ||

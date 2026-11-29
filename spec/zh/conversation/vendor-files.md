@@ -22,24 +22,37 @@
 - 统一 DTO `VendorFileObject` 只收各家 FileObject 的**交集字段**（id/filename/sizeBytes/mimeType/createdAt/expiresAt）；厂商特有字段（Claude 的 `scope`/`downloadable`、OpenAI 的 `purpose`）不进模型，原样保留在 `raw: JsonObject`。调用方只写一套逻辑；不要让上层出现 `if provider == "claude"`。
 - 列表分页统一为 **limit + 不透明 cursor**：实现把自家游标（OpenAI `last_id`、Claude `next_page`）原样塞进 `nextCursor`，调用方原样回传即可翻页，完全不感知各家分页协议。排序参数不进统一接口。
 - 失败模型共享顶层枚举 `VendorFileFailureReason`（TIMEOUT / TOO_LARGE / NETWORK / VENDOR_ERROR / UNSUPPORTED_VENDOR / NOT_FOUND）。"文件不存在"必须用 `NOT_FOUND`（上层要程序化清理注册表残留），禁止退化成 `VENDOR_ERROR` + message 字符串解析。
-- `VendorFileUpload.purposeHint` 是可空的厂商 purpose 覆盖值（非空时优先）；为空时各协议实现按 MIME 走默认映射。purpose 映射是**实现方私有细节**：DeepSeek 按 MIME 映射（PDF/Office → `rich_layout_recognition`，其余 → `user_data`），OpenAI 默认 `user_data`，Claude 无 purpose 概念直接丢弃。上层不得感知厂商私有枚举。
+- `VendorFileUpload.purposeHint` 是可空的厂商用途覆盖值。DeepSeek 按最终 MIME 校验覆盖值。OpenAI 默认使用 `user_data`。Claude 忽略覆盖值。厂商用途枚举由文件客户端处理。
 - `getContent` 返回**落盘后的临时文件路径**（`VendorFileContentResult.Success.localPath`），不是 ByteArray——Android 内存敏感，OpenAI 单文件上限可达 512MB；落盘位置由实现内定，调用方负责消费后释放。
 - `UploadedFileRegistry.remove(vendor, fileId)` 不存在时静默幂等；删除联动见下文注册表规则。
 
+## DeepSeek 上传用途
+
+Android 文件提供方给出的 MIME 能标识受支持的格式时，直接使用该 MIME。遇到未知或通用 MIME（如 `application/octet-stream`）时，根据文件内容识别 MIME。将最终 MIME 与支持的格式精确匹配。仍无法识别受支持的格式时，在发出请求前返回上传错误。
+
+| 文件格式 | 默认上传用途 | 对话中的引用方式 |
+| --- | --- | --- |
+| JPEG、PNG、GIF、WebP | `user_data` | 图片 |
+| PDF、DOC、DOCX、PPT、PPTX、BMP、TIFF | `rich_layout_recognition` | 文档 |
+| 纯文本（含代码）、XLS、XLSX、EPUB、MOBI | `user_data` | 文档 |
+
+当 DeepSeek 支持最终 MIME 与指定用途的组合时，显式传入的 `purposeHint` 可以覆盖默认值。例如，PDF 可以指定 `text_recognition` 来提取纯文字，指定 `user_data` 则在上传前返回错误。以识别用途上传的图片按文档引用。普通聊天使用默认映射。两套兼容客户端都先发送 `purpose`，再发送 `file`。
+
+[DeepSeek Files API](https://api-docs.deepseek.com/zh-cn/guides/files_api/) · [DeepSeek 文件解析](https://api-docs.deepseek.com/zh-cn/guides/document_parsing/)
+
 ## 协议分发与 DI
 
-- 分发收敛在 `DefaultVendorFileGateway` 的 vendor → 协议两级分发：先查 `VendorFileProtocols.byVendor` 拿协议族，再从 `FileProtocolClient` 集合里取 `protocol` 匹配的客户端。未登记厂商返回 `UNSUPPORTED_VENDOR`。
-- `VendorFileProtocols.byVendor` 当前登记：`deepseek`/`openai` → OPENAI_COMPATIBLE，`anthropic` → ANTHROPIC。
+- `DefaultVendorFileGateway` 按对话连接声明的 API 协议选择 `FileProtocolClient`。未支持的协议返回 `UNSUPPORTED_VENDOR`。
 - DI 形态：`@Binds` 单绑定网关 + `@Provides @IntoSet` 收集协议客户端（`ModelAccessModule.kt`）。不要退回每厂商一个绑定。
 - 共享支撑在 `FileClientSupport`：Json 配置、OkHttp（150s 超时，厂商要求 120s 内完成）、ASCII 文件名清洗、错误详情提取。
-- DeepSeek 的 `deepseek/file/` 专有实现**已删除**并归并进 `OpenAiProtocolFileClient`；禁止重新创建厂商专有的文件实现类。
+- 传输客户端通过 `VendorFilesPolicyFactory` 选择厂商实现。文件格式、用途和厂商特有的协议选项由该实现处理。若厂商开放图片上传或按内容识别 MIME，在 `VendorFileUploadCapabilities` 声明能力，附件入口据此处理。
 
 ## 各协议差异点
 
 | 能力 | OpenAI 兼容协议 | Anthropic 协议 |
 |---|---|---|
 | 认证 | `Authorization: Bearer` | `x-api-key` + `anthropic-version` |
-| 上传 purpose | 必填（`rich_layout_recognition`/`user_data`/6 枚举，按 vendor 映射） | 无 purpose；可选 `expires_in_seconds` |
+| 上传 purpose | 必填，按厂商映射 | DeepSeek 发送映射值。Claude 省略该字段。 |
 | 列表分页 | `after` / `has_more` / `last_id` | `page` / `next_page` |
 | 删除响应 | `{id, deleted: bool}` | `{id, type: "file_deleted"}` → deleted=true |
 | 元数据字段 | `bytes`、`purpose` | `size_bytes`、`mime_type`、`scope`（进 raw） |

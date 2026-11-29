@@ -46,6 +46,7 @@ import com.google.adk.kt.types.Schema
 import java.util.Base64
 import kotlin.time.Duration.Companion.hours
 import com.google.adk.kt.types.Tool as AdkTool
+import github.ponyhuang.gimi.data.modelaccess.file.DeepSeekFilesPolicy
 import github.ponyhuang.gimi.domain.conversation.model.VendorFileReference
 import github.ponyhuang.gimi.domain.modelcatalog.model.OfficialToolIds
 
@@ -225,16 +226,22 @@ internal class DeepSeekMessageRequestConverter(
             val uri = blob.fileUri ?: throw UnsupportedOperationException("FileData Uri is missing")
             // 厂商文件引用（gimi-file://，见 VendorFileReference）直通转换为 file_id 来源块：
             // 与 openaicompatible 协议的处理一致，重放不读本地文件、不重传，fileId 是唯一真源。
-            VendorFileReference.parse(uri)?.let { (_, fileId) ->
+            VendorFileReference.parse(uri)?.let { (vendor, fileId) ->
+                val isImage = if (vendor == "deepseek") {
+                    DeepSeekFilesPolicy.supportsDirectImageReference(mimeType)
+                } else {
+                    isSupportedImageMimeType(mimeType)
+                }
                 return when {
-                    isSupportedImageMimeType(mimeType) ->
+                    isImage && !VendorFileReference.usesDocumentReference(uri) ->
                         ofImage(
                             ImageBlockParam.builder()
                                 .source(FileImageSource.of(fileId))
                                 .build()
                         )
 
-                    github.ponyhuang.gimi.domain.conversation.model.AttachmentCategory.from(mimeType, "") ==
+                    vendor == "deepseek" ||
+                        github.ponyhuang.gimi.domain.conversation.model.AttachmentCategory.from(mimeType, "") ==
                         github.ponyhuang.gimi.domain.conversation.model.AttachmentCategory.DOCUMENT ->
                         ofDocument(
                             DocumentBlockParam.builder()

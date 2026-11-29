@@ -77,6 +77,10 @@ sealed interface VendorFileUploadResult {
         val fileId: String,
         val bytes: Long,
         val createdAtEpochSeconds: Long,
+        /** 厂商上传实际使用的 MIME；未重新判定时可为空。 */
+        val resolvedMimeType: String? = null,
+        /** 厂商要求以文档而非图片引用时为 true。 */
+        val requiresDocumentReference: Boolean = false,
     ) : VendorFileUploadResult
 
     data class Failure(val reason: VendorFileFailureReason, val message: String? = null) : VendorFileUploadResult

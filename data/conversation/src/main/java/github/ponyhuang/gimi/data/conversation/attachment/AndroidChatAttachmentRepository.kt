@@ -1,5 +1,6 @@
 package github.ponyhuang.gimi.data.conversation.attachment
 
+import github.ponyhuang.gimi.domain.conversation.model.VendorFileUploadCapabilities
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
@@ -71,9 +72,15 @@ class AndroidChatAttachmentRepository @Inject constructor(
                         mimeType = attachment.mimeType,
                         displayName = attachment.displayName,
                         bytes = attachment.sizeBytes,
+                        category = attachment.category.takeIf { VendorFileUploadCapabilities.forVendor(attachment.fileVendor).resolvesMimeFromContent },
                     )
                 } else {
-                    when (attachment.category) {
+                    val archiveCategory = if (VendorFileUploadCapabilities.forVendor(attachment.fileVendor).uploadsImages) {
+                        AttachmentCategory.DOCUMENT
+                    } else {
+                        attachment.category
+                    }
+                    when (archiveCategory) {
                         AttachmentCategory.IMAGE -> persist(prepareImage(attachment))
                         AttachmentCategory.AUDIO,
                         AttachmentCategory.DOCUMENT,
@@ -350,6 +357,7 @@ internal fun archiveDraftAttachment(
             file = source,
             mimeType = attachment.mimeType,
             displayName = attachment.displayName,
+            category = attachment.category.takeIf { VendorFileUploadCapabilities.forVendor(attachment.fileVendor).resolvesMimeFromContent },
         )
     }
     workspaceRoot.mkdirs()
@@ -366,6 +374,7 @@ internal fun archiveDraftAttachment(
         file = target,
         mimeType = attachment.mimeType,
         displayName = attachment.displayName,
+        category = attachment.category.takeIf { VendorFileUploadCapabilities.forVendor(attachment.fileVendor).resolvesMimeFromContent },
     )
 }
 

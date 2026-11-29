@@ -9,7 +9,11 @@ import github.ponyhuang.gimi.domain.conversation.model.DraftAttachment
 import java.io.File
 import java.util.UUID
 
-internal fun importDraftAttachment(context: Context, uri: Uri): DraftAttachment {
+internal fun importDraftAttachment(
+    context: Context,
+    uri: Uri,
+    deferMimeValidation: Boolean = false,
+): DraftAttachment {
     val resolver = context.contentResolver
     val displayName = if (uri.scheme == "file") {
         File(uri.path ?: "").name.takeIf(String::isNotBlank) ?: "attachment"
@@ -25,9 +29,10 @@ internal fun importDraftAttachment(context: Context, uri: Uri): DraftAttachment 
         }?.takeIf(String::isNotBlank) ?: "attachment"
     }
     val mimeType = resolver.getType(uri)
-        ?: AttachmentCategory.inferMimeType(displayName)
+        ?: (if (deferMimeValidation) "application/octet-stream" else AttachmentCategory.inferMimeType(displayName))
         ?: throw IllegalArgumentException("Unsupported attachment type")
-    val category = AttachmentCategory.from(mimeType, displayName)
+    val category = AttachmentCategory.from(mimeType, if (deferMimeValidation) "" else displayName)
+        ?: AttachmentCategory.DOCUMENT.takeIf { deferMimeValidation }
         ?: throw IllegalArgumentException("Unsupported attachment type")
     val directory = AndroidAppDirectoryResolver(context).resolve(
         chatComposerDraftDirectorySpec,

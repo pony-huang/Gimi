@@ -72,7 +72,7 @@ class AgentChatExecution internal constructor(
                 // 厂商 file 引用（上传直发/抽屉复用）与本地路径共用 FileData 通道：
                 // FILE_REFERENCE 模式下 file 引用在解析边界直通，本地文档路径降级占位。
                 val vendorUri = attachment.fileVendor?.let { vendor ->
-                    attachment.fileId?.let { VendorFileReference.uri(vendor, it) }
+                    attachment.fileId?.let { VendorFileReference.forAttachment(vendor, it, attachment) }
                 }
                 add(
                     Part(

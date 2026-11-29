@@ -1,5 +1,6 @@
 package github.ponyhuang.gimi.feature.chat.realtime
 
+import github.ponyhuang.gimi.feature.chat.requiresVendorUpload
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -278,7 +279,7 @@ fun RealtimeVoiceRoute(
         composerContent = {
             val composer = presented.composer
             val uploadPending = composer.fileUploadEnabled && composer.draft.attachments.any {
-                it.category == AttachmentCategory.DOCUMENT && !it.isVendorUploaded
+                it.requiresVendorUpload(composer.vendorTemplateId) && !it.isVendorUploaded
             }
             val sendEnabled = presented.active && !presented.switching && !uploadPending &&
                 (composer.draft.text.isNotBlank() || composer.draft.attachments.isNotEmpty())

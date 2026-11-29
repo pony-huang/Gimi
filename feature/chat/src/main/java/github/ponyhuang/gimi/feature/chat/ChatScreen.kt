@@ -252,7 +252,7 @@ fun ChatScaffold(
         val current = composerDraft
         val updated = current.copy(
             attachments = current.attachments.map { draft ->
-                ready[draft.reference]?.let { draft.copy(fileId = it.fileId, fileVendor = it.vendor) } ?: draft
+                ready[draft.reference]?.let { it.applyTo(draft) } ?: draft
             },
         )
         if (updated != current) composerDraft = updated

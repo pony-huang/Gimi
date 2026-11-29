@@ -22,24 +22,37 @@ This document holds the **operational constraints and recipes** for the vendor f
 - The unified DTO `VendorFileObject` carries only the **intersection fields** of the vendors' FileObjects (id/filename/sizeBytes/mimeType/createdAt/expiresAt); vendor-specific fields (Claude's `scope`/`downloadable`, OpenAI's `purpose`) stay out of the model and are preserved verbatim in `raw: JsonObject`. Callers write one logic path; never let `if provider == "claude"` appear upstream.
 - List pagination converges on **limit + opaque cursor**: implementations stuff their own cursor (OpenAI `last_id`, Claude `next_page`) into `nextCursor` verbatim, and callers pass it back unchanged — the per-vendor pagination protocols stay invisible. Ordering parameters are not part of the unified interface.
 - The failure model shares the top-level enum `VendorFileFailureReason` (TIMEOUT / TOO_LARGE / NETWORK / VENDOR_ERROR / UNSUPPORTED_VENDOR / NOT_FOUND). "File does not exist" must map to `NOT_FOUND` (upstream cleans stale registry entries programmatically); never degrade it to `VENDOR_ERROR` + message-string parsing.
-- `VendorFileUpload.purposeHint` is the nullable vendor purpose override (wins when non-null); when null each protocol client maps by MIME. Purpose mapping is an **implementation-private detail**: DeepSeek maps by MIME (PDF/Office → `rich_layout_recognition`, otherwise → `user_data`), OpenAI defaults to `user_data`, and Claude has no purpose concept and drops it. Upstream must never see vendor-private enums.
+- `VendorFileUpload.purposeHint` is an optional vendor purpose override. DeepSeek validates it against the resolved MIME type. OpenAI defaults to `user_data`. Claude ignores the override. Purpose values stay inside the file clients.
 - `getContent` returns a **temporary file path on disk** (`VendorFileContentResult.Success.localPath`), not a ByteArray — Android is memory-sensitive and OpenAI allows files up to 512MB; the on-disk location is implementation-defined and callers release the file after consuming it.
 - `UploadedFileRegistry.remove(vendor, fileId)` is silently idempotent when the entry is missing; see the registry rules below.
 
+## DeepSeek upload purpose
+
+Use the MIME type reported by the Android file provider when it identifies a supported format. For an unknown or generic MIME type such as `application/octet-stream`, inspect the file content to determine its MIME type. Match the resulting MIME type exactly against the supported formats. Return an upload error before sending the request if no supported format can be identified.
+
+| Format | Default upload purpose | Conversation reference |
+| --- | --- | --- |
+| JPEG, PNG, GIF, WebP | `user_data` | Image |
+| PDF, DOC, DOCX, PPT, PPTX, BMP, TIFF | `rich_layout_recognition` | Document |
+| Plain text (including code), XLS, XLSX, EPUB, MOBI | `user_data` | Document |
+
+An explicit `purposeHint` may override the default if DeepSeek allows that purpose for the resolved MIME type. For example, a PDF accepts `text_recognition` for text-only extraction and rejects `user_data` before upload. An image uploaded with a recognition purpose uses a document reference. Ordinary chat uses the defaults. Both compatibility clients send `purpose` before `file`.
+
+[DeepSeek Files API](https://api-docs.deepseek.com/zh-cn/guides/files_api/) · [DeepSeek document parsing](https://api-docs.deepseek.com/zh-cn/guides/document_parsing/)
+
 ## Protocol dispatch and DI
 
-- Dispatch converges in `DefaultVendorFileGateway`'s two-level vendor → protocol lookup: resolve the protocol family via `VendorFileProtocols.byVendor`, then pick the `FileProtocolClient` whose `protocol` matches from the client set. Unregistered vendors return `UNSUPPORTED_VENDOR`.
-- Current registry: `deepseek`/`openai` → OPENAI_COMPATIBLE, `anthropic` → ANTHROPIC.
+- `DefaultVendorFileGateway` selects a `FileProtocolClient` using the conversation connection's declared API protocol. Unsupported protocols return `UNSUPPORTED_VENDOR`.
 - DI shape: one `@Binds` binding for the gateway plus `@Provides @IntoSet` collection of protocol clients (`ModelAccessModule.kt`). Never regress to one binding per vendor.
 - Shared support lives in `FileClientSupport`: Json config, OkHttp (150s timeout; vendors require completion within 120s), ASCII filename sanitization, and error detail extraction.
-- The DeepSeek-specific `deepseek/file/` implementation **has been deleted** and absorbed into `OpenAiProtocolFileClient`; never recreate vendor-specific file implementation classes.
+- The transport uses `VendorFilesPolicyFactory` to select the vendor implementation. Format checks, purposes, and vendor-specific protocol options belong in that implementation. Declare image uploads or content-based MIME detection through `VendorFileUploadCapabilities` when the attachment entry points need those capabilities.
 
 ## Protocol differences
 
 | Operation | OpenAI-compatible | Anthropic |
 |---|---|---|
 | Auth | `Authorization: Bearer` | `x-api-key` + `anthropic-version` |
-| Upload purpose | required (`rich_layout_recognition`/`user_data`/6 enums, mapped per vendor) | none; optional `expires_in_seconds` |
+| Upload purpose | required, mapped per vendor | DeepSeek sends its mapped purpose. Claude omits the field. |
 | List pagination | `after` / `has_more` / `last_id` | `page` / `next_page` |
 | Delete response | `{id, deleted: bool}` | `{id, type: "file_deleted"}` → deleted=true |
 | Metadata fields | `bytes`, `purpose` | `size_bytes`, `mime_type`, `scope` (into raw) |

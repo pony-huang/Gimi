@@ -439,6 +439,51 @@ class ChatbotViewModelTest {
         } finally { holder.clear(); advanceUntilIdle() }
     }
 
+    @Test fun `send waits for the new target while an old target upload is pending`() = runTest(main.dispatcher) {
+        val store = FakeConversationStore()
+        val execution = mockk<ChatAgentExecution>()
+        val sent = mutableListOf<List<FileAttachment>>()
+        coEvery { execution.send(any(), any(), any()) } coAnswers {
+            sent.add(secondArg())
+            store.appendUser(requireNotNull(store.current()), firstArg())
+            store.appendAssistant(requireNotNull(store.current()), "reply")
+            flow { emit(replyEvent()) }
+        }
+        val fileGateway = mockk<VendorFileGateway>(relaxed = true)
+        val vm = viewModel(
+            store, agent(execution), mockk(relaxed = true), fileGateway = fileGateway,
+            instances = listOf(deepseekInstance(), anthropicInstance()),
+        )
+        val holder = ViewModelStore().apply { put("test", vm) }
+        val draft = DraftAttachment(
+            reference = "/tmp/draft.docx",
+            displayName = "季度报表.docx",
+            mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            sizeBytes = 2048,
+            category = AttachmentCategory.DOCUMENT,
+        )
+        try {
+            advanceUntilIdle()
+            vm.saveDraft(vm.uiState.value.sessionId, MessageData(attachments = listOf(draft)))
+            val oldUpload = kotlinx.coroutines.CompletableDeferred<VendorFileUploadResult>()
+            coEvery { fileGateway.upload("deepseek", any(), any(), any(), any()) } coAnswers {
+                oldUpload.await()
+            }
+            vm.uploadDocumentDraft(draft)
+            advanceUntilIdle()
+            vm.onAction(ChatbotAction.SelectModel(ModelSelection("anthropic-service", "anthropic-messages", "claude-sonnet")))
+            advanceUntilIdle()
+            vm.send("hello", listOf(draft)) {}
+            advanceUntilIdle()
+            coVerify(exactly = 1) { fileGateway.upload("anthropic", any(), any(), any(), any()) }
+            oldUpload.complete(VendorFileUploadResult.Uploaded("old-file", 10, 1))
+            advanceUntilIdle()
+            val sentFile = sent.single().single()
+            assertEquals("uploaded-file", sentFile.fileId)
+            assertEquals("anthropic", sentFile.fileVendor)
+        } finally { holder.clear(); advanceUntilIdle() }
+    }
+
     @Test fun `minimax chatbot exposes its own web tool without document upload`() = runTest(main.dispatcher) {
         val execution = mockk<ChatAgentExecution>()
         coEvery { execution.send(any(), any(), any()) } returns flow { emit(replyEvent()) }

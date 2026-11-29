@@ -62,9 +62,9 @@ class ClaudeProtocolFileClient @Inject constructor(
                 "draft file is gone: ${request.filePath}",
             )
         }
-        val upload = VendorFilesPolicyFactory.forVendor(vendor).prepare(file, request, protocol)
+        val upload = VendorFilesPolicyFactory.forConnection(vendor, protocol).prepare(file, request, protocol)
             ?: return VendorFileUploadResult.Failure(
-                VendorFileFailureReason.VENDOR_ERROR,
+                VendorFileFailureReason.UNSUPPORTED_FORMAT,
                 "Unsupported file format or upload purpose for $vendor",
             )
         val url = filesUrl(endpoint)
@@ -104,7 +104,7 @@ class ClaudeProtocolFileClient @Inject constructor(
         limit: Int?,
         cursor: String?,
     ): VendorFileListResult {
-        val policy = VendorFilesPolicyFactory.forVendor(vendor)
+        val policy = VendorFilesPolicyFactory.forConnection(vendor, protocol)
         val query = filesUrl(endpoint)?.newBuilder()?.apply {
             limit?.let { addQueryParameter("limit", it.toString()) }
             cursor?.let { addQueryParameter(policy.anthropicCursorParameter, it) }
@@ -255,7 +255,7 @@ class ClaudeProtocolFileClient @Inject constructor(
         .header("anthropic-version", ANTHROPIC_VERSION)
         .apply {
             // DeepSeek 的兼容 Files API 仍要求 beta 头，Claude GA 使用当前响应形态。
-            VendorFilesPolicyFactory.forVendor(vendor).anthropicBetaHeader?.let { header("anthropic-beta", it) }
+            VendorFilesPolicyFactory.forConnection(vendor, protocol).anthropicBetaHeader?.let { header("anthropic-beta", it) }
         }
 
     private companion object {

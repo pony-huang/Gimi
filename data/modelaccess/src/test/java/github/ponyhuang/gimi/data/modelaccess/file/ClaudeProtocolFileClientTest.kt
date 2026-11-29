@@ -50,8 +50,6 @@ class ClaudeProtocolFileClientTest {
             mimeType = mime,
             displayName = displayName,
             filePath = file.absolutePath,
-            // 该协议无 purpose 概念；实现应忽略 hint 而不是报错。
-            purposeHint = "fine-tune",
         )
 
     private fun base(): String = server.url("/").toString().trimEnd('/')
@@ -69,7 +67,7 @@ class ClaudeProtocolFileClientTest {
             "deepseek",
             server.url("/relay/anthropic").toString(),
             "key",
-            request(draftFile()).copy(purposeHint = null),
+            request(draftFile()),
         )
         assertTrue("result=$result", result is VendorFileUploadResult.Uploaded)
         assertEquals(16L, (result as VendorFileUploadResult.Uploaded).bytes)
@@ -86,17 +84,16 @@ class ClaudeProtocolFileClientTest {
     }
 
     @Test
-    fun deepSeekUploadUsesUserDataForTextAndHonorsExplicitPurpose() = runBlocking {
+    fun deepSeekSelectsPurposeFromFileFormat() = runBlocking {
         listOf(
-            Triple("notes.txt", "text/plain", null to "user_data"),
-            Triple("doc.pdf", "application/pdf", "text_recognition" to "text_recognition"),
-            Triple("scan.tiff", "image/tiff", null to "rich_layout_recognition"),
-        ).forEach { (name, mime, purpose) ->
-            val (hint, expected) = purpose
+            Triple("notes.txt", "text/plain", "user_data"),
+            Triple("doc.pdf", "application/pdf", "rich_layout_recognition"),
+            Triple("scan.tiff", "image/tiff", "rich_layout_recognition"),
+        ).forEach { (name, mime, expected) ->
             val file = draftFile(name)
             server.enqueue(MockResponse().setBody(fileMetadataBody()))
             val result = client.upload(
-                "deepseek", base(), "key", request(file, mime).copy(purposeHint = hint),
+                "deepseek", base(), "key", request(file, mime),
             )
             assertTrue(result is VendorFileUploadResult.Uploaded)
             val body = server.takeRequest().body.readUtf8()

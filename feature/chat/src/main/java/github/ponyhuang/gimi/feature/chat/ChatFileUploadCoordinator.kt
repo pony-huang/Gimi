@@ -9,16 +9,21 @@ import github.ponyhuang.gimi.domain.conversation.repository.VendorFileUpload
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileFailureReason
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileGateway
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileUploadResult
+import github.ponyhuang.gimi.domain.modelcatalog.model.ApiProtocol
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelSelection
 import github.ponyhuang.gimi.domain.modelcatalog.model.ResolvedServiceConnection
 import android.util.Log
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 /**
  * 单个文档草稿的厂商上传状态；键为草稿 reference。
@@ -61,9 +66,8 @@ sealed interface DraftUploadState {
  *
  * 两个入口共用同一套任务去重、状态机与注册表记录（上传成功即记录，与是否发送无关）：
  * - [upload]：chip 阶段预热上传（选完即传）；已带厂商引用的草稿直接忽略。
- *   历史重放不经过这里（会话引用直通 file_id，不上传不哈希）。
- * - [awaitUpload]：发送时补传，挂起至终态。供发送前准备路径兜底：同厂商已就绪的草稿
- *   短路复用不重传；厂商切换后归属旧厂商的本地副本草稿换厂商重传。
+ * * - [awaitUpload]：发送时补传，挂起至终态。供发送前准备路径兜底：同目标已就绪的草稿
+ *   短路复用不重传；连接切换后本地草稿按新目标上传。
  * 上传端点与凭据来自当前选择实例的对话连接解析视图。
  */
 class ChatFileUploadCoordinator(
@@ -77,125 +81,164 @@ class ChatFileUploadCoordinator(
     private val _states = MutableStateFlow<Map<String, DraftUploadState>>(emptyMap())
     val states: StateFlow<Map<String, DraftUploadState>> = _states.asStateFlow()
 
-    private val jobs = mutableMapOf<String, Job>()
+    /** 同一连接换模型仍可复用；端点或凭据变化则是新的上传目标。 */
+    private data class UploadTarget(
+        val instanceId: String,
+        val connectionId: String,
+        val vendor: String,
+        val protocol: ApiProtocol,
+        val endpoint: String,
+        val credentialScope: String,
+    )
 
-    /** 启动 [draft] 的 chip 阶段上传；未启用上传或已是厂商引用的草稿直接忽略。 */
+    /** 任务与结果只在同一草稿、同一目标之间共享。 */
+    private data class UploadKey(val reference: String, val target: UploadTarget)
+
+    private val jobs = mutableMapOf<UploadKey, Deferred<DraftUploadState>>()
+    private val completed = mutableMapOf<UploadKey, DraftUploadState.Ready>()
+    private val active = mutableMapOf<String, UploadKey>()
+
     fun upload(draft: DraftAttachment, selection: ModelSelection) {
-        if (draft.isVendorUploaded) return
-        if (!isFileUploadEnabled(selection)) return
-        if (!draft.requiresVendorUpload(resolveConnection(selection)?.templateId)) return
-        startUpload(draft, selection)
+        if (draft.isVendorUploaded || !isFileUploadEnabled(selection)) return
+        val connection = resolveConnection(selection) ?: return
+        if (!draft.requiresVendorUpload(connection.templateId)) return
+        uploadFor(draft, connection)
     }
 
-    /**
-     * 发送时补传：挂起至该草稿的上传终态并返回。
-     *
-     * 与 chip 阶段共用任务去重（进行中的同引用任务直接等待，不同入口重复触发不重传）；
-     * 同厂商已就绪的草稿短路返回，不做网络往返。与 [upload] 不同，这里不设
-     * "已带厂商引用即跳过"门——厂商切换后的本地副本草稿必须换厂商重传。
-     * 调用方（发送准备路径）据终态决定放行或落失败。
-     */
     suspend fun awaitUpload(draft: DraftAttachment, selection: ModelSelection): DraftUploadState {
-        jobs[draft.reference]?.let { job ->
-            job.join()
-            return _states.value[draft.reference] ?: DraftUploadState.Failed(VendorFileFailureReason.VENDOR_ERROR)
-        }
         if (!isFileUploadEnabled(selection)) {
             return DraftUploadState.Failed(VendorFileFailureReason.VENDOR_ERROR, "file upload disabled")
         }
-        val vendor = resolveConnection(selection)?.templateId.orEmpty()
-        if (!draft.requiresVendorUpload(vendor)) {
+        val connection = resolveConnection(selection)
+            ?: return DraftUploadState.Failed(VendorFileFailureReason.VENDOR_ERROR, "connection unresolved")
+        if (!draft.requiresVendorUpload(connection.templateId)) {
             return DraftUploadState.Failed(VendorFileFailureReason.VENDOR_ERROR, "unsupported draft category")
         }
-        // 已带同厂商 file 引用：发送门控已保证 chip 阶段落袋，直接复用无需网络往返。
-        if (draft.isVendorUploaded && draft.fileVendor == vendor) {
-            return DraftUploadState.Ready(requireNotNull(draft.fileId), vendor)
+        val vendor = connection.templateId.orEmpty()
+        // 文件抽屉中的旧式远程引用由调用方处理；本地草稿只能复用同一目标的结果。
+        if (draft.fileVendor == vendor &&
+            github.ponyhuang.gimi.domain.conversation.model.VendorFileReference.parse(draft.reference) != null
+        ) {
+            draft.fileId?.let { return DraftUploadState.Ready(it, vendor) }
         }
-        // chip 阶段已完成同厂商上传但草稿副本尚未回填 fileId：复用终态，不重复上传。
-        (_states.value[draft.reference] as? DraftUploadState.Ready)
-            ?.takeIf { it.vendor == vendor }
-            ?.let { return it }
-        startUpload(draft, selection)
-        jobs[draft.reference]?.join()
-        return _states.value[draft.reference] ?: DraftUploadState.Failed(VendorFileFailureReason.VENDOR_ERROR)
+        return uploadFor(draft, connection).await()
     }
 
-    /** 统一的上传任务体：状态置 Uploading → 网关上传 → 成功写注册表并置 Ready / 失败置 Failed。 */
-    private fun startUpload(draft: DraftAttachment, selection: ModelSelection) {
-        // 同引用去重：进行中的任务直接复用（chip 阶段与发送时补传可能先后触发同草稿）。
-        if (jobs.containsKey(draft.reference)) return
-        val resolved = resolveConnection(selection)
-        if (resolved == null) {
-            // 与网关失败同记一条：静默置 Failed 会让真机上"无网络请求、无日志"的失败无法定位。
-            Log.w(TAG, "Vendor file upload aborted: connection unresolved for selection=$selection")
-            _states.update {
-                it + (draft.reference to DraftUploadState.Failed(VendorFileFailureReason.VENDOR_ERROR))
-            }
-            return
+    private fun uploadFor(
+        draft: DraftAttachment,
+        connection: ResolvedServiceConnection,
+    ): Deferred<DraftUploadState> {
+        val target = UploadTarget(
+            connection.instanceId,
+            connection.connectionId,
+            connection.templateId.orEmpty(),
+            connection.protocol,
+            connection.endpoint.trimEnd('/'),
+            credentialScope(connection.apiKey),
+        )
+        val key = UploadKey(draft.reference, target)
+        active[draft.reference] = key
+        completed[key]?.let { ready ->
+            publish(key, ready)
+            return CompletableDeferred(ready)
         }
-        val vendor = resolved.templateId.orEmpty()
-        _states.update { it + (draft.reference to DraftUploadState.Uploading) }
-        jobs[draft.reference] = scope.launch {
-            val result = gateway.upload(
-                vendor = vendor,
-                protocol = resolved.protocol,
-                endpoint = resolved.endpoint.trimEnd('/'),
-                apiKey = resolved.apiKey,
-                request = VendorFileUpload(
-                    mimeType = draft.mimeType,
-                    displayName = draft.displayName,
-                    filePath = draft.reference,
-                ),
-            )
-            when (result) {
-                is VendorFileUploadResult.Uploaded -> {
-                    registry.record(
-                        UploadedFileEntry(
-                            fileId = result.fileId,
-                            vendor = vendor,
-                            displayName = draft.displayName,
-                            mimeType = result.resolvedMimeType ?: draft.mimeType,
-                            bytes = result.bytes,
-                            createdAtEpochSeconds = result.createdAtEpochSeconds,
-                            // 上传时草稿在 cache 目录，不是持久归档副本，不能写作本地绑定：cache
-                            // 会被系统回收甚至被新草稿复用，悬空的绑定轻则失效、重则打开错文件。
-                            // localPath 只在两处回写真实的工作区路径：发送时 archiveDraftAttachment
-                            // 归档收口（AndroidChatAttachmentRepository.read），或打开时下载兜底成功
-                            // （resolveVendorPayload）。此处留空与厂商列表刷新写入的 null 一致。
-                        ),
-                    )
-                    _states.update {
-                        it + (draft.reference to DraftUploadState.Ready(
-                            result.fileId, vendor, result.resolvedMimeType, result.requiresDocumentReference,
-                        ))
+        publish(key, DraftUploadState.Uploading)
+        jobs[key]?.let { return it }
+        return scope.async(start = CoroutineStart.LAZY) {
+            val task = coroutineContext.job
+            try {
+                performUpload(draft, connection, key).also { state ->
+                    ensureActive()
+                    if (jobs[key] === task) {
+                        if (state is DraftUploadState.Ready) completed[key] = state
+                        publish(key, state)
                     }
                 }
-                is VendorFileUploadResult.Failure -> {
-                    Log.w(TAG, "Vendor file upload failed: reason=${result.reason} message=${result.message} vendor=$vendor endpoint=${resolved.endpoint}")
-                    _states.update {
-                        it + (draft.reference to DraftUploadState.Failed(result.reason, result.message))
-                    }
-                }
+            } finally {
+                if (jobs[key] === task) jobs.remove(key)
             }
-            jobs.remove(draft.reference)
+        }.also { task ->
+            jobs[key] = task
+            task.start()
+        }
+    }
+
+    private fun publish(key: UploadKey, state: DraftUploadState) {
+        // 切换上传目标后，旧请求仍可写注册表，但不能回填当前草稿。
+        if (active[key.reference] == key) {
+            _states.update { it + (key.reference to state) }
+        }
+    }
+
+    private suspend fun performUpload(
+        draft: DraftAttachment,
+        resolved: ResolvedServiceConnection,
+        key: UploadKey,
+    ): DraftUploadState {
+        val vendor = key.target.vendor
+        val result = gateway.upload(
+            vendor = vendor,
+            protocol = resolved.protocol,
+            endpoint = resolved.endpoint.trimEnd('/'),
+            apiKey = resolved.apiKey,
+            request = VendorFileUpload(
+                mimeType = draft.mimeType,
+                displayName = draft.displayName,
+                filePath = draft.reference,
+                categoryHint = draft.category,
+            ),
+        )
+        return when (result) {
+            is VendorFileUploadResult.Uploaded -> {
+                registry.record(
+                    UploadedFileEntry(
+                        fileId = result.fileId,
+                        vendor = vendor,
+                        displayName = draft.displayName,
+                        mimeType = result.resolvedMimeType ?: draft.mimeType,
+                        bytes = result.bytes,
+                        createdAtEpochSeconds = result.createdAtEpochSeconds,
+                        // 上传时草稿在 cache 目录，不是持久归档副本，不能写作本地绑定：cache
+                        // 会被系统回收甚至被新草稿复用，悬空的绑定轻则失效、重则打开错文件。
+                        // localPath 只在两处回写真实的工作区路径：发送时 archiveDraftAttachment
+                        // 归档收口（AndroidChatAttachmentRepository.read），或打开时下载兜底成功
+                        // （resolveVendorPayload）。此处留空与厂商列表刷新写入的 null 一致。
+                    ),
+                )
+                DraftUploadState.Ready(
+                    result.fileId, vendor, result.resolvedMimeType, result.requiresDocumentReference,
+                )
+            }
+            is VendorFileUploadResult.Failure -> {
+                Log.w(TAG, "Vendor file upload failed: reason=${result.reason} vendor=$vendor")
+                DraftUploadState.Failed(result.reason, result.message)
+            }
         }
     }
 
     private companion object {
         const val TAG = "ChatFileUpload"
+
+        // 此键仅用于进程内上传任务去重，凭据不会成为状态键的一部分。
+        val taskScopeKey = javax.crypto.KeyGenerator.getInstance("HmacSHA256").generateKey()
+
+        fun credentialScope(apiKey: String): String = java.util.Base64.getEncoder().encodeToString(
+            javax.crypto.Mac.getInstance("HmacSHA256").apply { init(taskScopeKey) }
+                .doFinal(apiKey.toByteArray(Charsets.UTF_8)),
+        )
     }
 
     /** 清理引用对应的上传状态（附件移除或发送完成后）。 */
     fun clear(references: Collection<String>) {
-        references.forEach { jobs.remove(it)?.cancel() }
+        references.forEach(active::remove)
+        completed.keys.removeAll { it.reference in references }
+        jobs.keys.filter { it.reference in references }.forEach { jobs.remove(it)?.cancel() }
         _states.update { current -> current - references.toSet() }
     }
 
     /** 清空全部状态（会话切换/草稿清空）。 */
     fun clearAll() {
-        jobs.values.forEach { it.cancel() }
-        jobs.clear()
-        _states.value = emptyMap()
+        clear(active.keys.toList())
     }
 }
 

@@ -27,7 +27,9 @@ class DefaultVendorFileGateway @Inject constructor(
 ) : VendorFileGateway {
 
     private val clientsByProtocol: Map<FileProtocol, FileProtocolClient> =
-        clients.associateBy { it.protocol }
+        clients.associateBy { it.protocol }.also {
+            require(it.size == clients.size) { "Duplicate Files protocol client" }
+        }
 
     override suspend fun upload(
         vendor: String,
@@ -89,16 +91,16 @@ class DefaultVendorFileGateway @Inject constructor(
         apiKey: String,
         fileId: String,
     ): VendorFileContentResult {
+        val client = resolve(protocol)
+            ?: return VendorFileContentResult.Failure(VendorFileFailureReason.UNSUPPORTED_VENDOR, "protocol=$protocol")
         // 厂商没有 content 下载端点时不发请求，直接归 UNSUPPORTED_VENDOR（与协议族不支持同义），
         // 让打开链路弹准确的"厂商文件不支持下载"而非"下载失败"。
-        if (!VendorFilesPolicyFactory.forVendor(vendor).supportsContentDownload) {
+        if (!VendorFilesPolicyFactory.forConnection(vendor, client.protocol).supportsContentDownload) {
             return VendorFileContentResult.Failure(
                 VendorFileFailureReason.UNSUPPORTED_VENDOR,
                 "vendor $vendor has no content download endpoint",
             )
         }
-        val client = resolve(protocol)
-            ?: return VendorFileContentResult.Failure(VendorFileFailureReason.UNSUPPORTED_VENDOR, "protocol=$protocol")
         return client.getContent(vendor, endpoint, apiKey, fileId)
     }
 

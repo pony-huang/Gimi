@@ -28,8 +28,7 @@ import okhttp3.RequestBody.Companion.asRequestBody
  *
  * 协议要点：
  * - multipart 表单中 `purpose` 字段必须写在 `file` 之前，否则厂商拒绝请求；
- * - DeepSeek 上传按文件格式校验用途；通用 OpenAI 兼容厂商默认 user_data；调用方可用
- *   [VendorFileUpload.purposeHint] 显式覆盖（batch/fine-tune 等场景）；
+ * - 上传用途由厂商策略决定；通用 OpenAI 兼容接入使用 user_data；
  * - 分页用 `after` 游标，响应 `has_more` + `last_id` 映射为统一 `nextCursor`；
  * - 删除响应 `{id, deleted}`；内容端点为 `/files/{id}/content`；
  * - 文档须在 120 秒内完成上传，客户端超时取 150 秒留出余量。
@@ -58,9 +57,9 @@ class OpenAiProtocolFileClient @Inject constructor(
                 "draft file is gone: ${request.filePath}",
             )
         }
-        val upload = VendorFilesPolicyFactory.forVendor(vendor).prepare(file, request, protocol)
+        val upload = VendorFilesPolicyFactory.forConnection(vendor, protocol).prepare(file, request, protocol)
             ?: return VendorFileUploadResult.Failure(
-                VendorFileFailureReason.VENDOR_ERROR,
+                VendorFileFailureReason.UNSUPPORTED_FORMAT,
                 "Unsupported file format or upload purpose for $vendor",
             )
         val url = url(endpoint, "files")

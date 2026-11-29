@@ -50,12 +50,10 @@ class OpenAiProtocolFileClientTest {
         file: File,
         mime: String = "application/pdf",
         displayName: String = file.name,
-        purposeHint: String? = null,
     ) = VendorFileUpload(
         mimeType = mime,
         displayName = displayName,
         filePath = file.absolutePath,
-        purposeHint = purposeHint,
     )
 
     private fun success(): MockResponse = MockResponse().setHeader("Content-Type", "application/json")
@@ -128,11 +126,19 @@ class OpenAiProtocolFileClientTest {
     }
 
     @Test
-    fun deepSeekRejectsIncompatiblePurposeWithoutSendingRequest() = runBlocking {
+    fun deepSeekRejectsUnsupportedBinaryWithoutSendingRequest() = runBlocking {
         server.enqueue(success())
-        val result = client.upload("deepseek", base(), "key", request(draftFile(), purposeHint = "user_data"))
-        assertTrue(result is VendorFileUploadResult.Failure)
+        val result = client.upload("deepseek", base(), "key", request(draftFile("blob.bin"), mime = "application/octet-stream"))
+        assertEquals(VendorFileFailureReason.UNSUPPORTED_FORMAT, (result as VendorFileUploadResult.Failure).reason)
         assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun missingMimeHintStillUploadsWithOpenAiDefaults() = runBlocking {
+        server.enqueue(success())
+        val result = client.upload("openai", base(), "key", request(draftFile(), mime = ""))
+        assertTrue(result is VendorFileUploadResult.Uploaded)
+        assertTrue(server.takeRequest().body.readUtf8().contains("Content-Type: application/octet-stream"))
     }
 
     @Test
@@ -143,12 +149,21 @@ class OpenAiProtocolFileClientTest {
     }
 
     @Test
-    fun purposeHintOverridesVendorDefaultMapping() = runBlocking {
+    fun supportedMimeHintCanBeCorrectedByDeepSeekWithoutChangingOpenAi() = runBlocking {
+        val pdf = draftFile().apply { writeText("%PDF-1.7") }
+        val descriptor = request(pdf, "text/plain")
         server.enqueue(success())
-        client.upload("openai", base(), "key", request(draftFile("b.jsonl"), "application/jsonl", purposeHint = "fine-tune"))
+        server.enqueue(success())
+
+        val deepSeek = client.upload("deepseek", base(), "key", descriptor)
+        assertEquals("application/pdf", (deepSeek as VendorFileUploadResult.Uploaded).resolvedMimeType)
+        assertTrue(server.takeRequest().body.readUtf8().contains("rich_layout_recognition"))
+
+        val openAi = client.upload("openai", base(), "key", descriptor)
+        assertTrue(openAi is VendorFileUploadResult.Uploaded)
         val body = server.takeRequest().body.readUtf8()
-        assertTrue("body=$body", body.contains("name=\"purpose\""))
-        assertTrue(body.contains("fine-tune"))
+        assertTrue(body.contains("user_data"))
+        assertTrue(body.contains("Content-Type: text/plain"))
     }
 
     @Test

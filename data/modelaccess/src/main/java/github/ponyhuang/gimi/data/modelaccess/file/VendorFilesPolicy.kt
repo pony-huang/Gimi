@@ -2,6 +2,7 @@ package github.ponyhuang.gimi.data.modelaccess.file
 
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileUpload
 import java.io.File
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 
 /** 文件上传经过厂商校验后的 multipart 字段，以及发送侧需要的引用信息。 */
 internal data class PreparedVendorFileUpload(
@@ -24,9 +25,14 @@ internal interface VendorFilesPolicy {
 }
 
 internal object VendorFilesPolicyFactory {
-    private val policies: Map<String, VendorFilesPolicy> = mapOf(
-        "deepseek" to DeepSeekFilesPolicy,
-    )
+    private val policies = listOf(
+        ("deepseek" to FileProtocol.ANTHROPIC) to DeepSeekFilesPolicy,
+        ("deepseek" to FileProtocol.OPENAI_COMPATIBLE) to DeepSeekFilesPolicy,
+    ).let { registrations ->
+        registrations.toMap().also {
+            require(it.size == registrations.size) { "Duplicate vendor Files policy" }
+        }
+    }
 
     private val defaultPolicy = object : VendorFilesPolicy {
         override suspend fun prepare(
@@ -34,14 +40,15 @@ internal object VendorFilesPolicyFactory {
             request: VendorFileUpload,
             protocol: FileProtocol,
         ): PreparedVendorFileUpload = PreparedVendorFileUpload(
-            mimeType = request.mimeType,
+            mimeType = request.mimeType.trim().toMediaTypeOrNull()?.toString() ?: "application/octet-stream",
             purpose = if (protocol == FileProtocol.ANTHROPIC) {
                 null
             } else {
-                request.purposeHint?.takeIf(String::isNotBlank) ?: "user_data"
+                "user_data"
             },
         )
     }
 
-    fun forVendor(vendor: String): VendorFilesPolicy = policies[vendor] ?: defaultPolicy
+    fun forConnection(vendor: String, protocol: FileProtocol): VendorFilesPolicy =
+        policies[vendor to protocol] ?: defaultPolicy
 }

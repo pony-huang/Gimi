@@ -1,5 +1,6 @@
 package github.ponyhuang.gimi.domain.conversation.repository
 
+import github.ponyhuang.gimi.domain.conversation.model.AttachmentCategory
 import github.ponyhuang.gimi.domain.conversation.model.FileAttachment
 import github.ponyhuang.gimi.domain.modelcatalog.model.ApiProtocol
 import github.ponyhuang.gimi.domain.modelcatalog.model.ResolvedServiceConnection
@@ -58,17 +59,14 @@ data class VendorFileUpload(
     val mimeType: String,
     val displayName: String,
     val filePath: String,
-    /**
-     * 厂商 purpose 覆盖值（如 OpenAI 的 `batch`/`fine-tune`/`user_data`）。
-     * 为空时实现按 mime 与厂商走默认映射；Claude 等无 purpose 概念的协议忽略该字段。
-     */
-    val purposeHint: String? = null,
+    /** 上游已知的附件类别，具体识别与用途由当前厂商决定。 */
+    val categoryHint: AttachmentCategory? = null,
 )
 
 /**
  * 失败原因，不携带界面文案；被文件网关的全部结果类型共享。
  */
-enum class VendorFileFailureReason { TIMEOUT, TOO_LARGE, NETWORK, VENDOR_ERROR, UNSUPPORTED_VENDOR, NOT_FOUND }
+enum class VendorFileFailureReason { TIMEOUT, TOO_LARGE, NETWORK, VENDOR_ERROR, UNSUPPORTED_VENDOR, UNSUPPORTED_FORMAT, NOT_FOUND }
 
 /** 上传结果：fileId 直接可用，或带原因的失败（不静默降级）。 */
 sealed interface VendorFileUploadResult {

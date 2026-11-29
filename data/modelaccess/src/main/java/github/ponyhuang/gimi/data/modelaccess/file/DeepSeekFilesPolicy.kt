@@ -19,7 +19,6 @@ internal object DeepSeekFilesPolicy : VendorFilesPolicy {
         lastId.takeIf { hasMore }
 
     private const val USER_DATA = "user_data"
-    private const val TEXT = "text_recognition"
     private const val LAYOUT = "rich_layout_recognition"
     private const val PDF = "application/pdf"
     private const val DOC = "application/msword"
@@ -51,22 +50,17 @@ internal object DeepSeekFilesPolicy : VendorFilesPolicy {
         protocol: FileProtocol,
     ): PreparedVendorFileUpload? {
         val reported = request.mimeType.substringBefore(';').trim().lowercase(Locale.ROOT)
-        val mime = reported.takeIf { isUserData(it) || it in recognition }
-            ?: withContext(Dispatchers.IO) {
-                try {
-                    detectMime(file)
-                } catch (_: IOException) {
-                    null
-                }
+        val mime = withContext(Dispatchers.IO) {
+            try {
+                // 文件签名优先；对无签名的文本格式保留上游可用的细分 MIME。
+                detectBinaryMime(file)
+                    ?: reported.takeIf { isUserData(it) || it in recognition }
+                    ?: "text/plain".takeIf { isPlainText(file) }
+            } catch (_: IOException) {
+                null
             }
-            ?: return null
-        val purpose = request.purposeHint?.takeIf(String::isNotBlank) ?: if (mime in recognition) LAYOUT else USER_DATA
-        val allowed = when (purpose) {
-            USER_DATA -> isUserData(mime)
-            TEXT, LAYOUT -> mime in recognition || mime in images
-            else -> false
-        }
-        if (!allowed) return null
+        } ?: return null
+        val purpose = if (mime in recognition) LAYOUT else USER_DATA
         return PreparedVendorFileUpload(
             mimeType = mime,
             purpose = purpose,
@@ -75,7 +69,7 @@ internal object DeepSeekFilesPolicy : VendorFilesPolicy {
         )
     }
 
-    private fun detectMime(file: File): String? {
+    private fun detectBinaryMime(file: File): String? {
         val header = file.inputStream().use { it.readNBytes(512) }
         val signature = header.toString(Charsets.ISO_8859_1)
         return when {
@@ -90,7 +84,6 @@ internal object DeepSeekFilesPolicy : VendorFilesPolicy {
             signature.startsWith("BOOKMOBI", 60) -> MOBI
             signature.startsWith("PK\u0003\u0004") -> detectZip(file)
             signature.startsWith("\u00d0\u00cf\u0011\u00e0\u00a1\u00b1\u001a\u00e1") -> detectOfficeBinary(file)
-            isPlainText(file) -> "text/plain"
             else -> null
         }
     }

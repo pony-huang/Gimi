@@ -2,6 +2,14 @@
 
 版本 PR 根据 Conventional Commits 自动生成后续版本记录；合并前请整理用户可见的变化与升级注意事项。
 
+## [1.0.0-beta.6.0.1](https://github.com/pony-huang/Gimi/compare/v1.0.0-beta.6...v1.0.0-beta.6.0.1) (2026-11-29)
+
+### 修复
+
+- 修复 Chatbot 新建或切换会话后，从已上传文件列表选择的附件未显示在输入框里的问题。
+- Chatbot 生成失败时显示模型服务返回的错误详情，方便定位请求失败原因。
+- 移除 Chatbot 统一设置的输出上限，DeepSeek Messages 请求继续使用协议适配器的输出上限，并省略固定思考预算。
+
 ## [1.0.0-beta.6](https://github.com/pony-huang/Gimi/compare/v1.0.0-beta.5...v1.0.0-beta.6) (2026-11-28)
 
 ### 新功能与体验

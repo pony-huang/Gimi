@@ -125,7 +125,7 @@ class ChatCompletionsIntegrationTest {
     }
 
     @Test
-    fun thinkingConfigurationIsNotSent() = runBlocking {
+    fun defaultRequestLeavesThinkingAndTokenBudgetsToTheServer() = runBlocking {
         enqueueCompletion()
 
         model().generateContent(
@@ -139,6 +139,8 @@ class ChatCompletionsIntegrationTest {
         assertFalse(body.has("reasoning_effort"))
         assertFalse(body.has("thinking"))
         assertFalse(body.has("thinking_config"))
+        assertFalse(body.has("max_tokens"))
+        assertFalse(body.has("max_completion_tokens"))
     }
 
     @Test

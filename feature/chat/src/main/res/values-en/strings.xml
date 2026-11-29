@@ -467,7 +467,7 @@
     <string name="chatbot_intro_title">Chatbot mode</string>
     <string name="chatbot_intro_body">Supports official web search and file upload; no tools, MCP, permissions, or local tools.</string>
     <string name="chatbot_model_services">Model services</string>
-    <string name="chatbot_failure">Generation did not finish. Try again.</string>
+    <string name="chatbot_operation_failed">Could not complete the operation.</string>
     <string name="chatbot_send_busy">The conversation is still processing or too many tasks are running. Please try again shortly.</string>
     <string name="chatbot_refused">I can’t answer this question.</string>
     <string name="chatbot_interrupted">Generation was interrupted. You can retry.</string>

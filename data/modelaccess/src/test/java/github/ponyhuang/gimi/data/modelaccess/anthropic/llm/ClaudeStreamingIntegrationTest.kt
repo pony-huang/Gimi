@@ -82,7 +82,7 @@ class ClaudeStreamingIntegrationTest {
     @Test
     fun deepSeekNativeSearchReturnsSiteIconAndReplaysOnlyOnTheSameConnection() = runBlocking {
         val scope = "deepseek-connection"
-        val converter = DeepSeekMessageRequestConverter("deepseek-flash", 8196, webSearchReplayScope = scope)
+        val converter = DeepSeekMessageRequestConverter("deepseek-flash", webSearchReplayScope = scope)
         val adapter = DeepSeekMessageChat("deepseek-flash", client, webSearchReplayScope = scope, requestConverter = converter::convert)
         val original = request()
         val withSearch = original.copy(config = original.config.copy(tools = listOf(Tool(
@@ -106,7 +106,7 @@ class ClaudeStreamingIntegrationTest {
         fun blocks(params: com.anthropic.models.messages.MessageCreateParams) =
             com.anthropic.core.jsonMapper().writeValueAsString(params.messages()[1])
         assertTrue(blocks(converter.convert(next)).contains("signed"))
-        val changed = DeepSeekMessageRequestConverter("deepseek-flash", 8196, webSearchReplayScope = "another")
+        val changed = DeepSeekMessageRequestConverter("deepseek-flash", webSearchReplayScope = "another")
         assertFalse(blocks(changed.convert(next)).contains("signed"))
         assertTrue(blocks(changed.convert(next)).contains("Reply"))
     }
@@ -114,7 +114,7 @@ class ClaudeStreamingIntegrationTest {
     @Test
     fun hostedToolStreamPreservesInputsFromTheStartBlockAndFromDeltas() = runBlocking {
         val scope = "deepseek-connection"
-        val converter = DeepSeekMessageRequestConverter("deepseek-flash", 8196, webSearchReplayScope = scope)
+        val converter = DeepSeekMessageRequestConverter("deepseek-flash", webSearchReplayScope = scope)
         val adapter = DeepSeekMessageChat(
             "deepseek-flash", client, webSearchReplayScope = scope, requestConverter = converter::convert,
         )

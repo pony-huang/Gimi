@@ -104,7 +104,6 @@ class AgentFactory @Inject constructor(
         name = AgentSessionIdentity.CHATBOT_NAME,
         model = model,
         generateContentConfig = GenerateContentConfig(
-            maxOutputTokens = CHATBOT_MAX_OUTPUT_TOKENS,
             thinkingConfig = if (spec.thinkingEnabled) {
                 ThinkingConfig(thinkingLevel = spec.reasoningEffort.toAdkThinkingLevel())
             } else {
@@ -139,10 +138,6 @@ class AgentFactory @Inject constructor(
         beforeToolCallbacks = listOf(RemoteAgentFailureRecovery.beforeTool),
     )
 
-    private companion object {
-        /** Chatbot 形态的输出上限；比助手形态宽松，检索类回答可能较长。 */
-        const val CHATBOT_MAX_OUTPUT_TOKENS: Int = 8192
-    }
 }
 
 /** 将产品层四档推理强度转换为 ADK 传给模型适配层的统一配置。 */

@@ -38,7 +38,7 @@ internal fun ChatbotRouteContent(
     val configure = stringResource(R.string.chat_notice_configure_chat_model)
     val sendBusy = stringResource(R.string.chatbot_send_busy)
     val protected = stringResource(R.string.chat_drawer_current_session_protected)
-    val failure = stringResource(R.string.chatbot_failure)
+    val operationFailed = stringResource(R.string.chatbot_operation_failed)
     val alreadyNewConversation = stringResource(R.string.chat_notice_already_new_conversation)
     val refused = stringResource(R.string.chatbot_refused)
     val stopped = stringResource(R.string.chatbot_interrupted)
@@ -51,7 +51,7 @@ internal fun ChatbotRouteContent(
         ChatbotNotice.CONFIGURE_MODEL -> configure
         ChatbotNotice.SEND_BUSY -> sendBusy
         ChatbotNotice.PROTECTED_SESSION -> protected
-        ChatbotNotice.FAILED -> failure
+        ChatbotNotice.OPERATION_FAILED -> operationFailed
         ChatbotNotice.ALREADY_NEW_CONVERSATION -> alreadyNewConversation
         ChatbotNotice.UPLOADED_FILES_REFRESH_FAILED -> uploadedFilesRefreshFailed
         ChatbotNotice.UPLOADED_FILE_DELETE_FAILED -> uploadedFileDeleteFailed
@@ -72,7 +72,7 @@ internal fun ChatbotRouteContent(
             textParts = if (outcome == ChatbotTurnOutcome.REFUSED) listOf(TextPart(message.id + ":refused", refused))
                 else message.textParts,
             error = when (outcome) {
-                ChatbotTurnOutcome.FAILED -> failure
+                ChatbotTurnOutcome.FAILED -> message.error
                 ChatbotTurnOutcome.STOPPED, ChatbotTurnOutcome.INTERRUPTED ->
                     stopped.takeIf { message.textParts.none { !it.thought && it.text.isNotBlank() } }
                 ChatbotTurnOutcome.VOICE_INTERRUPTED -> voiceInterrupted

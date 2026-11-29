@@ -20,6 +20,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,7 +32,7 @@ class ChatbotAgentFactoryTest {
         assertTrue(agent.toolsets.single() is ChatbotOfficialToolset)
         assertTrue(agent.tools.isEmpty())
         assertEquals(AgentPrompts.chatbotInstruction(), (agent.instruction as Instruction.Text).text)
-        assertEquals(8192, agent.generateContentConfig?.maxOutputTokens)
+        assertNull(agent.generateContentConfig?.maxOutputTokens)
     }
 
     @Test fun `thinking off means no thinking budget`() = runTest {

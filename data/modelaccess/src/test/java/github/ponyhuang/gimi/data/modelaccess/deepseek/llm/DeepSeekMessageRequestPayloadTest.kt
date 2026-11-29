@@ -11,6 +11,8 @@ import com.google.adk.kt.types.Content
 import com.google.adk.kt.types.FunctionCall
 import com.google.adk.kt.types.FunctionDeclaration
 import com.google.adk.kt.types.FunctionResponse
+import com.google.adk.kt.types.ThinkingConfig
+import com.google.adk.kt.types.ThinkingLevel
 import com.google.adk.kt.types.GenerateContentConfig
 import com.google.adk.kt.types.Part
 import com.google.adk.kt.types.Role
@@ -53,6 +55,25 @@ class DeepSeekMessageRequestPayloadTest {
     @After
     fun tearDown() {
         server.shutdown()
+    }
+
+    @Test
+    fun requestSendsOutputLimitWithoutThinkingBudget() {
+        val request = LlmRequest(
+            contents = listOf(userContent()),
+            config = GenerateContentConfig(
+                thinkingConfig = ThinkingConfig(includeThoughts = true, thinkingLevel = ThinkingLevel.HIGH),
+            ),
+        )
+        val body = capture(request)
+
+        assertEquals("8196", body["max_tokens"].text())
+        val thinking = body.getValue("thinking").jsonObject
+        assertEquals("enabled", thinking["type"].text())
+        assertNull(thinking["budget_tokens"])
+
+        val explicit = capture(request.copy(config = request.config.copy(maxOutputTokens = 32)))
+        assertEquals("32", explicit["max_tokens"].text())
     }
 
     @Test
@@ -271,7 +292,7 @@ class DeepSeekMessageRequestPayloadTest {
             name = "deepseek-flash",
             client = client,
             requestConverter = DeepSeekMessageToolLoadingRequestConverter(
-                "deepseek-flash", 8196, loadingMode, latestReminder,
+                "deepseek-flash", loadingMode, latestReminder,
             )::convert,
         )
         server.enqueue(

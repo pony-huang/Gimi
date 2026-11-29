@@ -30,23 +30,17 @@ import kotlinx.coroutines.future.await
  * `github.ponyhuang.gimi.domain.modelaccess.isOfficialDeepSeekAnthropicEndpoint`）；第三方代理回落通用 Claude 适配器。
  *
  * @param client 由调用方配置和管理的 SDK 客户端，支持自定义端点。
- * @param maxTokens 请求未指定输出上限时的默认值，沿用原有 8196；思考预算另行校验。
  * @param conversationTitleEnabled 是否在首轮注入 `title` 参数（默认关闭）。
  * @param requestConverter 可选的上层请求转换策略；默认仅处理通用协议。
  */
 class DeepSeekMessageChat(
     override val name: String,
     private val client: AnthropicClient,
-    maxTokens: Int = 8196,
     private val conversationTitleEnabled: Boolean = false,
     private val webSearchReplayScope: String? = null,
     private val requestConverter: (LlmRequest) -> MessageCreateParams =
-        DeepSeekMessageRequestConverter(name, maxTokens)::convert,
+        DeepSeekMessageRequestConverter(name)::convert,
 ) : Model {
-
-    init {
-        require(maxTokens > 0) { "DeepSeekMessageChat maxTokens must be positive" }
-    }
 
     override fun generateContent(request: LlmRequest, stream: Boolean): Flow<LlmResponse> = flow {
         var params = requestConverter(request)

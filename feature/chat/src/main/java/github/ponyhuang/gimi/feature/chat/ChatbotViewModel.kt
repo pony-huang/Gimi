@@ -31,6 +31,10 @@ import github.ponyhuang.gimi.domain.voice.usecase.markdownToSpeechText
 import javax.inject.Inject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** Chatbot 一轮的展示结局；完成态由持久化事件本身表达，其余标记只存活于当前进程。 */
 enum class ChatbotTurnOutcome { FAILED, STOPPED, INTERRUPTED, VOICE_INTERRUPTED, REFUSED }
@@ -67,8 +71,8 @@ enum class ChatbotNotice {
     /** 目标会话受保护，不允许该操作。 */
     PROTECTED_SESSION,
 
-    /** 本轮执行失败，可重试。 */
-    FAILED,
+    /** 会话操作或附件准备失败。 */
+    OPERATION_FAILED,
 
     /** 当前会话已经是新会话，无需重复创建。 */
     ALREADY_NEW_CONVERSATION,
@@ -110,14 +114,17 @@ sealed interface ChatbotAction {
     data object ConsumeNotice : ChatbotAction
 }
 
-/** 运行失败的类别，决定提示文案；具体异常细节只进日志。 */
-private enum class ChatbotRunFailure { CONFIGURATION, NETWORK, UPLOAD, STORAGE }
+/** 运行失败的类别，决定准备阶段的提示文案。 */
+private enum class ChatbotRunFailure { CONFIGURATION, UPLOAD }
 
-/** 进程内记录的一轮结局：持久化事件表达完成语义，这里只记住失败/中断与重试载荷。 */
+/**
+ * 进程内记录的一轮结局：持久化事件表达完成语义，这里只记住失败/中断与重试载荷。
+ * @property apiError 厂商返回的错误详情，显示在本轮错误气泡中。
+ */
 private data class ChatbotSessionOutcome(
     val outcome: ChatbotTurnOutcome,
-    val failure: ChatbotRunFailure? = null,
     val retryText: String = "",
+    val apiError: String? = null,
 )
 
 @HiltViewModel
@@ -306,7 +313,7 @@ class ChatbotViewModel @Inject constructor(
             initialToolConfiguration = ChatbotRules.defaultToolConfiguration(templateIdOf(selected)),
         )
         if (id.isBlank()) {
-            notify(ChatbotNotice.FAILED)
+            notify(ChatbotNotice.OPERATION_FAILED)
             return
         }
         activeId = id
@@ -448,6 +455,7 @@ class ChatbotViewModel @Inject constructor(
         val accumulator = ChatbotRunAccumulator()
         runs[id] = viewModelScope.launch {
             var lease: AgentRunLease? = null
+            var executing = false
             try {
                 requireChatbotConnection(selected)
                 require(attachments.size <= 20 && attachments.none { it.category == AttachmentCategory.AUDIO || it.sizeBytes > 100L * 1024 * 1024 })
@@ -475,11 +483,13 @@ class ChatbotViewModel @Inject constructor(
                 publish()
                 val sent = if (uploadSupported) prepared.toFileAttachments()
                     else prepared.filterNot { it.category == AttachmentCategory.DOCUMENT }.toFileAttachments()
+                executing = true
                 execution.send(text, sent, retry).collect { event ->
                     accumulator.accept(event)
                     accumulator.message()?.let { streaming[id] = it }
                     publish()
                 }
+                executing = false
                 // 事件流正常收尾即本轮完成：SDK 的错误事件在流里抛异常，不走这里。
                 accumulator.finishReason?.let { reason ->
                     when (reason) {
@@ -498,19 +508,22 @@ class ChatbotViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 outcomes[id] = ChatbotSessionOutcome(ChatbotTurnOutcome.STOPPED, retryText = text)
                 throw cancelled
-            } catch (failure: IllegalArgumentException) {
-                Log.w(TAG, "Chatbot run rejected", failure)
-                outcomes[id] = ChatbotSessionOutcome(ChatbotTurnOutcome.FAILED, ChatbotRunFailure.CONFIGURATION, text)
-                notify(ChatbotNotice.CONFIGURE_MODEL)
             } catch (failure: ChatbotRunException) {
                 Log.w(TAG, "Chatbot run failed: ${failure.failure}", failure)
-                outcomes[id] = ChatbotSessionOutcome(ChatbotTurnOutcome.FAILED, failure.failure, text)
-                notify(if (failure.failure == ChatbotRunFailure.CONFIGURATION) ChatbotNotice.CONFIGURE_MODEL else ChatbotNotice.FAILED)
+                outcomes[id] = ChatbotSessionOutcome(ChatbotTurnOutcome.FAILED, retryText = text)
+                notify(if (failure.failure == ChatbotRunFailure.CONFIGURATION) ChatbotNotice.CONFIGURE_MODEL else ChatbotNotice.OPERATION_FAILED)
             } catch (failure: Exception) {
-                // Agent 侧的失败以异常抛出（模型错误、工具异常等）：轮次落失败态，提示重试。
                 Log.w(TAG, "Chatbot run failed", failure)
-                outcomes[id] = ChatbotSessionOutcome(ChatbotTurnOutcome.FAILED, ChatbotRunFailure.NETWORK, text)
-                notify(ChatbotNotice.FAILED)
+                // 兼容两类适配器：有的先发错误事件，有的直接从 send 抛出异常。
+                outcomes[id] = ChatbotSessionOutcome(
+                    ChatbotTurnOutcome.FAILED,
+                    retryText = text,
+                    apiError = accumulator.apiError ?: failure.message?.takeIf { executing }
+                        ?.let { formatChatbotApiError(code = null, message = it) },
+                )
+                if (!executing) {
+                    notify(if (failure is IllegalArgumentException) ChatbotNotice.CONFIGURE_MODEL else ChatbotNotice.OPERATION_FAILED)
+                }
             } finally {
                 lease?.release()
                 withContext(NonCancellable) { reload(id) }
@@ -690,7 +703,7 @@ class ChatbotViewModel @Inject constructor(
     }
 
     private suspend fun operation(block: suspend () -> Unit) {
-        cancellationAwareRunCatching { block() }.onFailure { notify(ChatbotNotice.FAILED) }
+        cancellationAwareRunCatching { block() }.onFailure { notify(ChatbotNotice.OPERATION_FAILED) }
     }
 
     private fun publish() {
@@ -791,7 +804,11 @@ class ChatbotViewModel @Inject constructor(
         } else {
             messages
         }
-        return ProjectedMessages(withMarker, mapOf(markerId to displayOutcome))
+        val apiError = outcome?.apiError?.takeIf { displayOutcome == ChatbotTurnOutcome.FAILED }
+        val displayed = if (apiError == null) withMarker else withMarker.map { message ->
+            if (message.id == markerId) message.copy(error = apiError) else message
+        }
+        return ProjectedMessages(displayed, mapOf(markerId to displayOutcome))
     }
 
     private data class ProjectedMessages(
@@ -820,6 +837,30 @@ private fun DraftAttachment.toFileAttachment(): FileAttachment = FileAttachment(
 /** 本轮全部附件 → 可发送附件列表。 */
 private fun List<DraftAttachment>.toFileAttachments(): List<FileAttachment> = map { it.toFileAttachment() }
 
+private val chatbotHttpStatusPrefix = Regex("^(?:HTTP )?([45][0-9]{2}):\\s*")
+
+private fun formatChatbotApiError(code: String?, message: String?): String? {
+    val raw = message?.trim()?.takeIf(String::isNotEmpty) ?: return code
+    val status = chatbotHttpStatusPrefix.find(raw)?.groupValues?.get(1)
+        ?: code?.takeIf { it.length == 3 && it.all(Char::isDigit) }
+    val body = raw.replace(chatbotHttpStatusPrefix, "")
+        .replace(chatbotHttpStatusPrefix, "")
+    // SDK 会把 HTTP 状态和 JSON 错误体拼到同一字段，只取厂商给出的可读消息。
+    val detail = if (body.startsWith('{')) {
+        try {
+            val root = Json.parseToJsonElement(body) as? JsonObject
+            val error = root?.get("error") as? JsonObject
+            ((error?.get("message") ?: root?.get("message")) as? JsonPrimitive)
+                ?.takeIf { it.isString }?.content ?: body
+        } catch (_: SerializationException) {
+            body
+        }
+    } else {
+        body
+    }
+    return if (status == null) detail else "HTTP $status · $detail"
+}
+
 /**
  * 一轮运行事件的累计器：partial 是增量，完整事件只补齐缺失的部分。
  *
@@ -838,6 +879,8 @@ private class ChatbotRunAccumulator {
     private val thinking = StringBuilder()
     private val activities = linkedMapOf<String, FunctionCallView>()
     private var webCitations = emptyList<WebCitation>()
+    var apiError: String? = null
+        private set
     var finishReason: ChatFinishReason? = null
         private set
 
@@ -846,6 +889,8 @@ private class ChatbotRunAccumulator {
         // 错误事件的停止原因不代表拒答（协议适配层把服务异常也归到 SAFETY），失败由异常路径处理。
         if (event.errorCode == null && event.errorMessage.isNullOrBlank()) {
             event.finishReason?.let { finishReason = it }
+        } else {
+            apiError = formatChatbotApiError(event.errorCode, event.errorMessage)
         }
         if (messageId == null && event.author != "user" &&
             (event.parts.any { it.text != null } || event.functionCalls.isNotEmpty())

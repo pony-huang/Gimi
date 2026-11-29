@@ -55,7 +55,6 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.OfficialToolIds
  */
 internal class DeepSeekMessageRequestConverter(
     private val name: String,
-    private val defaultMaxTokens: Int,
     /** 每次请求取一次 latest_reminder 内容；null 或空白表示本轮不注入。 */
     private val latestReminder: (() -> String?)? = null,
     private val webSearchReplayScope: String? = null,
@@ -64,9 +63,9 @@ internal class DeepSeekMessageRequestConverter(
 
     fun convert(request: LlmRequest): MessageCreateParams {
         val modelName = request.model?.name ?: name
-        val maxTokens = request.config.maxOutputTokens ?: defaultMaxTokens
+        val maxTokens = request.config.maxOutputTokens ?: 8196
         require(maxTokens > 0) { "maxOutputTokens must be positive" }
-        val thinking = DeepSeekMessageThinkingPolicy.resolve(modelName, request.config.thinkingConfig, maxTokens)
+        val thinking = DeepSeekMessageThinkingPolicy.resolve(request.config.thinkingConfig)
         val cache = promptCacheControl(modelName, request)
         val contents = request.contents.normalizeForAnthropic()
         val messages = contents.mapNotNull(::contentToAnthropicMessageParam)

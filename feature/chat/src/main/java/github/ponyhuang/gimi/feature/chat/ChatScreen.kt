@@ -179,7 +179,8 @@ fun ChatScaffold(
 
     val listState = rememberLazyListState()
     // 草稿属于输入槽位而非会话，必须放在 session key 与挂起操作面板之外保存。
-    var composerDraft by rememberSaveable(if (initialDraft != null) state.sessionId else "assistant-draft", stateSaver = MessageData.Saver) {
+    val composerDraftKey = if (initialDraft != null) state.sessionId else "assistant-draft"
+    var composerDraft by rememberSaveable(composerDraftKey, stateSaver = MessageData.Saver) {
         mutableStateOf(initialDraft ?: MessageData())
     }
     LaunchedEffect(composerDraft, state.sessionId) {
@@ -218,7 +219,8 @@ fun ChatScaffold(
             .firstOrNull { it.id == state.currentModelSelection?.instanceId }?.templateId
     }
     // 抽屉复用请求：把已上传文件回填为 file 引用草稿（file_id 就绪态，零上传）。
-    LaunchedEffect(Unit) {
+    // Chatbot 切换会话会替换草稿状态，旧的监听协程不能继续写入旧会话的草稿。
+    LaunchedEffect(composerDraftKey, attachFileRequests) {
         attachFileRequests.collect { entry ->
             val draft = github.ponyhuang.gimi.domain.conversation.model.DraftAttachment(
                 reference = github.ponyhuang.gimi.domain.conversation.model.VendorFileReference.uri(

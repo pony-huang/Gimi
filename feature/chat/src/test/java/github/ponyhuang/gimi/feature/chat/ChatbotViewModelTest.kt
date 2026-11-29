@@ -58,7 +58,11 @@ class ChatbotViewModelTest {
             val retry = thirdArg<Boolean>()
             if (calls == 1) {
                 store.appendUser(requireNotNull(store.current()), firstArg())
-                throw IllegalStateException("network down")
+                val apiError = """500: 500: {"error":{"message":"Internal Server Error (request_id: test-request)"}}"""
+                return@coAnswers flow {
+                    emit(replyEvent("").copy(parts = emptyList(), errorCode = "500", errorMessage = apiError))
+                    throw IllegalStateException(apiError)
+                }
             }
             if (!retry) store.appendUser(requireNotNull(store.current()), firstArg())
             store.appendAssistant(requireNotNull(store.current()), "reply")
@@ -75,6 +79,11 @@ class ChatbotViewModelTest {
             assertEquals(ChatSubmissionResult.ACCEPTED, receipt)
             assertEquals(1, vm.uiState.value.chat.messages.count { it.role == MessageRole.User })
             assertEquals(1, vm.uiState.value.messageOutcomes.values.count { it == ChatbotTurnOutcome.FAILED })
+            assertEquals(
+                "HTTP 500 · Internal Server Error (request_id: test-request)",
+                vm.uiState.value.chat.messages.last().error,
+            )
+            assertNull(vm.uiState.value.notice)
             assertNotNull(vm.uiState.value.chat.failedTurn)
 
             vm.onAction(ChatbotAction.Retry)
@@ -88,6 +97,29 @@ class ChatbotViewModelTest {
             coVerify(exactly = 1) { execution.send(any(), any(), true) }
             verify(exactly = 2) { lease.release() }
         } finally { holder.clear(); advanceUntilIdle() }
+    }
+
+    @Test fun `chat completion exception surfaces its API error without an error event`() = runTest(main.dispatcher) {
+        val store = FakeConversationStore()
+        val execution = mockk<ChatAgentExecution>()
+        val apiError = "Chat Completions API error: HTTP 429 (rate_limit_exceeded)"
+        coEvery { execution.send(any(), any(), false) } coAnswers {
+            store.appendUser(requireNotNull(store.current()), firstArg())
+            throw IllegalStateException(apiError)
+        }
+        val vm = viewModel(store, agent(execution), mockk(relaxed = true))
+        val holder = ViewModelStore().apply { put("test", vm) }
+        try {
+            advanceUntilIdle()
+            vm.send("hello", emptyList()) {}
+            advanceUntilIdle()
+
+            assertEquals(apiError, vm.uiState.value.chat.messages.last().error)
+            assertNotNull(vm.uiState.value.chat.failedTurn)
+            assertNull(vm.uiState.value.notice)
+        } finally {
+            holder.clear()
+        }
     }
 
     @Test fun `naturally finished turn leaves no running state or preparing label`() = runTest(main.dispatcher) {

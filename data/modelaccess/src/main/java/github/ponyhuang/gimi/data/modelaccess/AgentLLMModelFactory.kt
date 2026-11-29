@@ -123,7 +123,7 @@ class DefaultAgentLLMModelFactory @Inject constructor(
                             conversationTitleEnabled = conversationTitleEnabled,
                             webSearchReplayScope = replayScope,
                             requestConverter = DeepSeekMessageToolLoadingRequestConverter(
-                                cfg.modelId, 8196,
+                                cfg.modelId,
                                 toolLoadingMode(cfg.toRuntimeMetadata()),
                                 latestReminder = { latestReminderContent() },
                                 webSearchReplayScope = replayScope,

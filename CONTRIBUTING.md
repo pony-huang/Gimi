@@ -66,7 +66,7 @@ state in ViewModels. Preserve Material 3 theme tokens, accessibility semantics, 
 
 Chinese is the default resource locale (`values/`); English resources live in `values-en/`.
 Add user-facing strings to both files in the owning module. Keep [README.md](README.md) and
-[README.zh-CN.md](README.zh-CN.md) synchronized. This contribution guide is maintained in English only.
+[README.en.md](README.en.md) synchronized. This contribution guide is maintained in English only.
 
 ## Validation
 

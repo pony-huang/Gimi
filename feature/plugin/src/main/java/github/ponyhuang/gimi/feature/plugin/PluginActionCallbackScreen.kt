@@ -41,9 +41,7 @@ internal fun PluginActionCallbackScreen(
         )
         return
     }
-    val authorizeUrl = callback.parameters[PARAM_AUTHORIZE_URL].orEmpty()
-    val redirectBase = callback.parameters[PARAM_REDIRECT_BASE].orEmpty()
-    if (!isValidWebCallbackParameters(authorizeUrl, redirectBase)) {
+    if (!isValidWebCallbackParameters(callback.parameters)) {
         Log.w(TAG, "Rejecting untrusted web callback parameters for ${callback.actionId}")
         Text(
             text = stringResource(R.string.plugin_action_callback_unsupported, HANDLER_WEB),
@@ -56,19 +54,6 @@ internal fun PluginActionCallbackScreen(
         onCallback = onCallback,
         modifier = modifier.fillMaxSize(),
     )
-}
-
-/** 授权地址必须 https 且带主机；redirectBase 至少要有合法 scheme 与主机，允许 OAuth 本地回环 http。 */
-private fun isValidWebCallbackParameters(authorizeUrl: String, redirectBase: String): Boolean {
-    val authorize = Uri.parse(authorizeUrl)
-    if (authorize.scheme != "https" || authorize.host.isNullOrBlank()) return false
-    val base = Uri.parse(redirectBase)
-    val scheme = base.scheme ?: return false
-    if (scheme != "https" && scheme != "http") return false
-    if (base.host.isNullOrBlank()) return false
-    // 仅 http 允许显式回环地址（OAuth loopback redirect），https 无此限制。
-    if (scheme == "http" && base.host.orEmpty().lowercase() !in LOOPBACK_HOSTS) return false
-    return true
 }
 
 /** scheme 缺省端口的补全比较（Uri.effectivePort 是静态工具，实例上不可用）。 */
@@ -259,10 +244,6 @@ private const val TAG: String = "PluginActionCallback"
 private const val HANDLER_WEB: String = "web"
 private const val CALLBACK_URL_KEY: String = "url"
 private const val CALLBACK_COOKIES_KEY: String = "cookies"
-private const val PARAM_AUTHORIZE_URL: String = "authorize_url"
-private const val PARAM_REDIRECT_BASE: String = "redirect_base"
-private const val PARAM_COMPLETION_SCRIPT: String = "completion_script"
-private const val PARAM_CAPTURE_COOKIES_FOR_URL: String = "capture_cookies_for_url"
 private const val PARAM_DESKTOP_MODE: String = "desktop_mode"
 
 /** 授权 URL 加载重试上限与间隔：WebView 未就绪时导航会被静默丢弃，需要重试到渲染进程就绪。 */
@@ -272,9 +253,6 @@ private const val LOAD_RETRY_DELAY_MS: Long = 1_000L
 /** 完成条件轮询上限：500ms × 240 = 2 分钟，超时放弃。 */
 private const val COMPLETION_POLL_INTERVAL_MS: Long = 500L
 private const val MAX_COMPLETION_POLLS: Int = 240
-
-/** OAuth 本地回环重定向允许 http 的主机白名单。 */
-private val LOOPBACK_HOSTS: Set<String> = setOf("localhost", "127.0.0.1", "[::1]")
 
 private const val DESKTOP_USER_AGENT: String =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +

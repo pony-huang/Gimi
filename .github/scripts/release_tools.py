@@ -184,6 +184,16 @@ def latest_release(items):
     return max(candidates, key=lambda item: version_key(item['tag_name'].removeprefix('v')), default=None)
 
 
+def check_version_change(version, code, base_version, base_code):
+    """允许更正未公开的版本名，但安装版本号和公开发布序列仍须递增。"""
+    if code <= base_code:
+        raise ValueError('Version PR must increment releaseVersionCode')
+    if version_key(version) <= version_key(base_version):
+        previous = latest_release(releases())
+        if previous and version_key(version) <= version_key(previous['tag_name'].removeprefix('v')):
+            raise ValueError('Corrected version must exceed all published versions')
+
+
 def validate(tag):
     """发布前置校验：tag 与版本文件一致、检出即 tag 提交、tag 在 main 历史内、版本必须超过全部已发布版本；并把 Release 正文写入 temp/release/notes.md 供 publish 使用。"""
     version, code = config()
@@ -309,8 +319,7 @@ if __name__ == '__main__':
             if base_version != version:
                 base_properties = run('git', 'show', f'{args.base_ref}:gradle.properties')
                 base_code = int(re.search(r'^releaseVersionCode=(\d+)\s*$', base_properties, re.M)[1])
-                if version_key(version) <= version_key(base_version) or code <= base_code:
-                    raise ValueError('Version PR must increment both versionName and releaseVersionCode')
+                check_version_change(version, code, base_version, base_code)
     elif args.command == 'pretag':
         if not args.tag:
             raise ValueError('pretag requires --tag')

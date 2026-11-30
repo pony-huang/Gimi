@@ -40,6 +40,22 @@ class ReleaseToolsTest(unittest.TestCase):
         self.assertEqual(sorted(versions, key=release.version_key),
                          ['0.9.9', '1.0.0-beta.1', '1.0.0-beta.2', '1.0.0-rc.1', '1.0.0'])
 
+    def test_allows_correction_above_published_versions(self):
+        with patch.object(release, 'releases', return_value=[
+            {'tag_name': 'v1.0.0-beta.6.0.1', 'draft': False},
+            {'tag_name': 'v6.1.0', 'draft': True},
+        ]):
+            release.check_version_change('1.0.0-beta.6.1.0', 74, '6.1.0', 73)
+
+    def test_rejects_correction_below_published_version(self):
+        with patch.object(release, 'releases', return_value=[{'tag_name': 'v6.1.0', 'draft': False}]):
+            with self.assertRaisesRegex(ValueError, 'must exceed all published versions'):
+                release.check_version_change('1.0.0-beta.6.1.0', 74, '6.1.0', 73)
+
+    def test_rejects_correction_without_install_code_increment(self):
+        with self.assertRaisesRegex(ValueError, 'must increment releaseVersionCode'):
+            release.check_version_change('1.0.0-beta.6.1.0', 73, '6.1.0', 73)
+
     def test_dotted_hotfix_prerelease_sorts_between_base_and_next(self):
         """四段热修号：beta.4 < beta.4.0.1 < beta.4.1 < beta.5（更新通道排序语义）。"""
         versions = ['1.0.0-beta.5', '1.0.0-beta.4.1', '1.0.0-beta.4', '1.0.0-beta.4.0.1']

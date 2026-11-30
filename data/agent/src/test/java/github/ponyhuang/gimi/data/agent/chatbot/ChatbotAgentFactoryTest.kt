@@ -18,6 +18,7 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.ApiProtocol
 import github.ponyhuang.gimi.domain.plugin.runtime.PluginRuntimeSnapshot
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -45,21 +46,41 @@ class ChatbotAgentFactoryTest {
         assertEquals(ThinkingLevel.HIGH, agent.generateContentConfig?.thinkingConfig?.thinkingLevel)
     }
 
+    @Test fun `chatbot enables the latest reminder extension`() = runTest {
+        val modelFactory = newModelFactory()
+        factory(modelFactory).create(spec())
+
+        verify { modelFactory.createModel(any(), true, null, true) }
+    }
+
+    @Test fun `assistant disables the latest reminder extension`() = runTest {
+        val modelFactory = newModelFactory()
+        factory(modelFactory).create(spec().copy(profile = AgentProfile.ASSISTANT))
+
+        verify { modelFactory.createModel(any(), false, null, false) }
+    }
+
+    private fun spec(profile: AgentProfile = AgentProfile.CHATBOT) = AgentBuildSpec(
+        pluginRuntime = PluginRuntimeSnapshot(0L, emptyList()),
+        profile = profile,
+    )
+
     private suspend fun chatbotAgent(
         thinkingEnabled: Boolean = true,
         reasoningEffort: ReasoningEffort = ReasoningEffort.MEDIUM,
     ): LlmAgent = factory().create(
-        AgentBuildSpec(
-            pluginRuntime = PluginRuntimeSnapshot(0L, emptyList()),
-            profile = AgentProfile.CHATBOT,
-            thinkingEnabled = thinkingEnabled,
-            reasoningEffort = reasoningEffort,
-        ),
+        spec().copy(thinkingEnabled = thinkingEnabled, reasoningEffort = reasoningEffort),
     ).agent as LlmAgent
 
-    private fun factory(): AgentFactory {
-        val modelFactory = mockk<DefaultAgentLLMModelFactory>()
-        every { modelFactory.selectModelConfig(any()) } returns ModelConfig(
+    private fun factory(modelFactory: DefaultAgentLLMModelFactory = newModelFactory()): AgentFactory = AgentFactory(
+        contributions = AgentContributionRegistry(emptySet()),
+        agentLLMModelFactory = AgentModelRuntime(modelFactory),
+        toolVectorSearch = mockk(relaxed = true),
+        chatbotTools = ChatbotOfficialToolset(mockk<DefaultOfficialToolset>(relaxed = true), catalog),
+    )
+
+    private fun newModelFactory(): DefaultAgentLLMModelFactory = mockk<DefaultAgentLLMModelFactory>().apply {
+        every { selectModelConfig(any()) } returns ModelConfig(
             serviceId = "deepseek",
             templateId = "deepseek",
             baseType = ApiProtocol.Anthropic,
@@ -67,13 +88,7 @@ class ChatbotAgentFactoryTest {
             apiKey = "key",
             fullBaseUrl = "https://api.deepseek.com/anthropic",
         )
-        every { modelFactory.createModel(any(), any()) } returns mockk<Model>(relaxed = true)
-        return AgentFactory(
-            contributions = AgentContributionRegistry(emptySet()),
-            agentLLMModelFactory = AgentModelRuntime(modelFactory),
-            toolVectorSearch = mockk(relaxed = true),
-            chatbotTools = ChatbotOfficialToolset(mockk<DefaultOfficialToolset>(relaxed = true), catalog),
-        )
+        every { createModel(any(), any(), any(), any()) } returns mockk<Model>(relaxed = true)
     }
 
     /** Chatbot 工具集测试只消费目录声明；解析流程由 DefaultOfficialToolset 自己的测试覆盖。 */

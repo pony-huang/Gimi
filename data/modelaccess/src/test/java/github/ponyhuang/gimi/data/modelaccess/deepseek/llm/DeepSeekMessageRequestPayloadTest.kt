@@ -248,6 +248,13 @@ class DeepSeekMessageRequestPayloadTest {
     }
 
     @Test
+    fun absentReminderStrategyIsNotInjected() {
+        // 助手形态关闭 latest_reminder 时转换器不提供策略；默认请求体不能带该消息。
+        val body = capture(LlmRequest(contents = listOf(userContent())))
+        assertFalse(body.toString().contains("latest_reminder"))
+    }
+
+    @Test
     fun reminderContentFollowsTheContractedFormat() {
         val content = latestReminderContent(
             now = FIXED_TIMESTAMP,

@@ -341,7 +341,7 @@ class AgentFactoryToolAccessTest {
         }
         val modelFactory = mockk<DefaultAgentLLMModelFactory>()
         every { modelFactory.selectModelConfig(any()) } returns modelConfig()
-        every { modelFactory.createModel(any(), any()) } returns mockk<Model>(relaxed = true)
+        every { modelFactory.createModel(any(), any(), any(), any()) } returns mockk<Model>(relaxed = true)
         val plugin = FakeAgentPlugin("test", pluginTools = pluginTools, pluginToolsets = pluginToolsets)
         val pluginRuntimeProvider = FakePluginRuntimeProvider(plugins = listOf(plugin))
 

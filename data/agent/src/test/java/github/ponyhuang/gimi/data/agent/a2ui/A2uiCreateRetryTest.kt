@@ -43,7 +43,7 @@ class A2uiCreateRetryTest {
         }
         val factory = mockk<DefaultAgentLLMModelFactory> {
             every { selectModelConfig(any()) } returns mockk(relaxed = true)
-            every { createModel(any(), any()) } returns model
+            every { createModel(any(), any(), any(), any()) } returns model
         }
         val retry = A2uiCreateRetry(AgentModelRuntime(factory), mockk(relaxed = true), sessions)
 

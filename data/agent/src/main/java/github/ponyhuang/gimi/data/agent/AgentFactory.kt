@@ -59,11 +59,14 @@ class AgentFactory @Inject constructor(
     /** 按 [spec] 装配 [AgentRuntime]。 */
     suspend fun create(spec: AgentBuildSpec): AgentRuntime {
         val modelConfig = agentLLMModelFactory.selectModelConfig(spec.selection)
+        val isChatbot = spec.profile == AgentProfile.CHATBOT
         val model = agentLLMModelFactory.createModel(
             modelConfig,
-            // Chatbot 形态用厂商随回答返回的会话标题，省掉标题插件的独立快模型请求。
-            conversationTitleEnabled = spec.profile == AgentProfile.CHATBOT,
-            chatbotConnectionId = spec.selection?.connectionId.takeIf { spec.profile == AgentProfile.CHATBOT },
+            // Chatbot 用厂商随回答返回的标题，省掉标题插件的独立快模型请求；
+            // latest_reminder 仅 Chatbot 支持，助手形态的 deepseek-v4-pro 会 400 拒绝。
+            conversationTitleEnabled = isChatbot,
+            chatbotConnectionId = spec.selection?.connectionId.takeIf { isChatbot },
+            latestReminderEnabled = isChatbot,
         )
         val agent = when (spec.profile) {
             AgentProfile.ASSISTANT -> assistantAgent(model, spec)
@@ -121,7 +124,7 @@ class AgentFactory @Inject constructor(
         toolsets: List<Toolset>,
         subAgents: List<BaseAgent>,
     ): BaseAgent = LlmAgent(
-        name = github.ponyhuang.gimi.domain.conversation.runtime.AgentSessionIdentity.ASSISTANT_NAME,
+        name = AgentSessionIdentity.ASSISTANT_NAME,
         model = model,
         generateContentConfig = GenerateContentConfig(
             thinkingConfig = if (spec.thinkingEnabled) {

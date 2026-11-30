@@ -26,11 +26,13 @@ class AgentModelRuntime @Inject constructor(
     fun forRecommendationJson(config: ModelConfig): ModelConfig = models.forRecommendationJson(config)
 
     /**
-     * 装配模型；[conversationTitleEnabled] 为 true 时请求厂商随回答返回会话标题。
+     * 装配模型；[conversationTitleEnabled] 为 true 时请求厂商随回答返回会话标题，
+     * [latestReminderEnabled] 为 true 时注入 DeepSeek latest_reminder（仅 Chatbot 形态）。
      */
     fun createModel(
         cfg: ModelConfig,
         conversationTitleEnabled: Boolean = false,
         chatbotConnectionId: String? = null,
-    ): Model = models.createModel(cfg, conversationTitleEnabled, chatbotConnectionId)
+        latestReminderEnabled: Boolean = false,
+    ): Model = models.createModel(cfg, conversationTitleEnabled, chatbotConnectionId, latestReminderEnabled)
 }

@@ -72,11 +72,14 @@ class DefaultAgentLLMModelFactory @Inject constructor(
      *
      * @param conversationTitleEnabled 是否请求厂商随回答返回会话标题（DeepSeek 内联标题）。
      *   仅 Chatbot 形态开启：助手形态的标题由标题插件的独立快模型请求生成。
+     * @param latestReminderEnabled 是否注入 DeepSeek latest_reminder 用户元信息。
+     *   仅 Chatbot 形态开启：助手形态可用 deepseek-v4-pro 等模型，厂商拒绝该消息（400）。
      */
     fun createModel(
         cfg: ModelConfig,
         conversationTitleEnabled: Boolean = false,
         chatbotConnectionId: String? = null,
+        latestReminderEnabled: Boolean = false,
     ): Model {
         val replayScope = chatbotConnectionId?.let { connectionId ->
             val identity = listOf(cfg.templateId, cfg.baseType.name, cfg.serviceId, connectionId, cfg.fullBaseUrl)
@@ -116,8 +119,9 @@ class DefaultAgentLLMModelFactory @Inject constructor(
 
                 ApiProtocol.Anthropic ->
                     if (isOfficialDeepSeekAnthropicEndpoint(cfg.toRuntimeMetadata())) {
-                        // 仅官方端点走 DeepSeek 专属适配器：首轮注入 title 参数、转换器注入
-                        // latest_reminder；第三方代理回落通用 Claude 适配器，零扩展字段风险。
+                        // 仅官方端点走 DeepSeek 专属适配器：title 与 latest_reminder 都是
+                        // Chatbot 专属扩展，助手形态默认不注入（v4-pro 等模型会 400 拒绝）。
+                        // 第三方代理回落通用 Claude 适配器，零扩展字段风险。
                         DeepSeekMessageChat(
                             name = cfg.modelId,
                             conversationTitleEnabled = conversationTitleEnabled,
@@ -125,7 +129,7 @@ class DefaultAgentLLMModelFactory @Inject constructor(
                             requestConverter = DeepSeekMessageToolLoadingRequestConverter(
                                 cfg.modelId,
                                 toolLoadingMode(cfg.toRuntimeMetadata()),
-                                latestReminder = { latestReminderContent() },
+                                latestReminder = if (latestReminderEnabled) ({ latestReminderContent() }) else null,
                                 webSearchReplayScope = replayScope,
                             )::convert,
                             client = AnthropicOkHttpClient.builder()

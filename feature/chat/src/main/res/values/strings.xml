@@ -290,6 +290,8 @@
     <string name="chat_a2ui_link_failed">无法打开链接</string>
     <string name="chat_a2ui_audio">音频</string>
     <string name="chat_a2ui_music_open_netease">在音乐客户端中打开</string>
+    <string name="chat_a2ui_music_provider_netease">网易云音乐</string>
+    <string name="chat_a2ui_music_provider_spotify">Spotify Connect</string>
     <string name="chat_a2ui_music_like">红心收藏</string>
     <string name="chat_a2ui_music_unlike">取消红心收藏</string>
     <string name="chat_a2ui_music_play">播放</string>

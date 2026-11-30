@@ -280,6 +280,8 @@
     <string name="chat_a2ui_link_failed">Unable to open link</string>
     <string name="chat_a2ui_audio">Audio</string>
     <string name="chat_a2ui_music_open_netease">Open in music app</string>
+    <string name="chat_a2ui_music_provider_netease">NetEase Music</string>
+    <string name="chat_a2ui_music_provider_spotify">Spotify Connect</string>
     <string name="chat_a2ui_music_like">Add to Liked Songs</string>
     <string name="chat_a2ui_music_unlike">Remove from Liked Songs</string>
     <string name="chat_a2ui_music_play">Play</string>

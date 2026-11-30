@@ -1,11 +1,9 @@
 package github.ponyhuang.gimi.feature.chat.a2ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,13 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -66,21 +65,46 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-private val chartColors = listOf(
-    Color(0xFF8B5CF6),
-    Color(0xFF38BDF8),
-    Color(0xFF34D399),
+// M3 调和图表色板（浅色/深色自适应明度，避免在 Tonal 容器上刺眼）
+private val ChartColorsLight = listOf(
+    Color(0xFF3B82F6),
+    Color(0xFF14B8A6),
     Color(0xFFF59E0B),
+    Color(0xFF6366F1),
+    Color(0xFFEC4899),
+)
+
+private val ChartColorsDark = listOf(
+    Color(0xFF60A5FA),
+    Color(0xFF2DD4BF),
+    Color(0xFFFBBF24),
+    Color(0xFF818CF8),
     Color(0xFFF472B6),
 )
 
-private val CandlePositiveDark = Color(0xFF34D399)
-private val CandlePositiveLight = Color(0xFF059669)
-private val CandleNegativeDark = Color(0xFFF87171)
+private val CandlePositiveDark = Color(0xFF2DD4BF)
+private val CandlePositiveLight = Color(0xFF0D9488)
+private val CandleNegativeDark = Color(0xFFFB7185)
 private val CandleNegativeLight = Color(0xFFE11D48)
 
+/**
+ * 单条柱状图采样点。
+ *
+ * @property x 类目轴标签
+ * @property series 数据系列名称
+ * @property y 数值
+ */
 private data class BarDatum(val x: String, val series: String, val y: Double)
 
+/**
+ * 单根 K 线（OHLC）采样点。
+ *
+ * @property date 日期文本
+ * @property open 开盘价
+ * @property high 最高价
+ * @property low 最低价
+ * @property close 收盘价
+ */
 private data class CandleDatum(
     val date: String,
     val open: Double,
@@ -100,16 +124,14 @@ private fun ChartCardFrame(
     aside: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val darkTheme = LocalGimiDarkTheme.current
     val colors = MaterialTheme.colorScheme
-    val cardBg = if (darkTheme) colors.surfaceContainerLow else colors.surfaceContainerLowest
 
+    // 方案 A：M3 Tonal 无框容器（surfaceContainerLow），靠色阶明度差与画布区分层级
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = cardBg,
+        color = colors.surfaceContainerLow,
         contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
         Column(
             modifier = Modifier
@@ -164,6 +186,8 @@ private fun ChartCardFrame(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BarChart(values: CardValues, modifier: Modifier) {
+    val darkTheme = LocalGimiDarkTheme.current
+    val chartPalette = if (darkTheme) ChartColorsDark else ChartColorsLight
     val format = values.text("format")
     val unit = values.text("unit")
     val stacked = values.flag("stacked")
@@ -178,8 +202,8 @@ internal fun BarChart(values: CardValues, modifier: Modifier) {
     val groupedByCat = remember(rawRows) { rawRows.groupBy { it.x } }
     val seriesNames = remember(rawRows) { rawRows.map { it.series }.distinct() }
     val multi = seriesNames.size > 1
-    val palette = remember(seriesNames) {
-        seriesNames.mapIndexed { idx, name -> name to chartColors[idx % chartColors.size] }.toMap()
+    val palette = remember(seriesNames, chartPalette) {
+        seriesNames.mapIndexed { idx, name -> name to chartPalette[idx % chartPalette.size] }.toMap()
     }
 
     var selectedIndex by remember(rawRows) { mutableStateOf<Int?>(null) }
@@ -283,7 +307,7 @@ internal fun BarChart(values: CardValues, modifier: Modifier) {
                 },
         ) {
             if (size.width <= 0f || size.height <= 0f || categories.isEmpty()) return@Canvas
-            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()), 0f)
+            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()), 0f)
 
             if (horizontal) {
                 val leftPad = 68.dp.toPx()
@@ -309,7 +333,7 @@ internal fun BarChart(values: CardValues, modifier: Modifier) {
                 categories.forEachIndexed { catIdx, cat ->
                     val group = groupedByCat[cat].orEmpty()
                     val catTop = topPad + catIdx * slotH
-                    val measuredCat = textMeasurer.measure(cat, axisLabelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = androidx.compose.ui.unit.Constraints(maxWidth = (leftPad - 8.dp.toPx()).toInt().coerceAtLeast(1)))
+                    val measuredCat = textMeasurer.measure(cat, axisLabelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = (leftPad - 8.dp.toPx()).toInt().coerceAtLeast(1)))
                     drawText(measuredCat, topLeft = Offset((leftPad - measuredCat.size.width - 8.dp.toPx()).coerceAtLeast(0f), catTop + (slotH - measuredCat.size.height) / 2f))
 
                     val innerH = slotH * 0.70f
@@ -369,7 +393,7 @@ internal fun BarChart(values: CardValues, modifier: Modifier) {
                         axisLabelStyle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        constraints = androidx.compose.ui.unit.Constraints(maxWidth = (slotW - 4.dp.toPx()).toInt().coerceAtLeast(1)),
+                        constraints = Constraints(maxWidth = (slotW - 4.dp.toPx()).toInt().coerceAtLeast(1)),
                     )
                     drawText(
                         measuredCat,
@@ -426,6 +450,8 @@ internal fun BarChart(values: CardValues, modifier: Modifier) {
 
 @Composable
 internal fun PieChart(values: CardValues, modifier: Modifier) {
+    val darkTheme = LocalGimiDarkTheme.current
+    val chartPalette = if (darkTheme) ChartColorsDark else ChartColorsLight
     val segments = values.rows("data").mapNotNull { row ->
         row.number("value")?.takeIf { it >= 0 }?.let { row.text("label") to it }
     }
@@ -437,7 +463,8 @@ internal fun PieChart(values: CardValues, modifier: Modifier) {
     var selected by remember(segments) { mutableStateOf<Int?>(null) }
 
     val colors = MaterialTheme.colorScheme
-    val chartSize = (values.number("height")?.toInt() ?: 152).coerceIn(110, 220).dp
+    val wellBg = if (darkTheme) colors.surfaceContainer else colors.surfaceContainerLowest
+    val chartSize = (values.number("height")?.toInt() ?: 148).coerceIn(110, 220).dp
 
     ChartCardFrame(
         title = values.text("title"),
@@ -487,7 +514,7 @@ internal fun PieChart(values: CardValues, modifier: Modifier) {
                     segments.forEachIndexed { index, (_, value) ->
                         val rawSweep = (360.0 * (value / total)).toFloat()
                         val sweep = (rawSweep - gapDeg).coerceAtLeast(1f)
-                        val color = chartColors[index % chartColors.size]
+                        val color = chartPalette[index % chartPalette.size]
                             .copy(alpha = if (selected == null || selected == index) 1f else 0.35f)
                         if (donut) {
                             drawArc(
@@ -527,8 +554,8 @@ internal fun PieChart(values: CardValues, modifier: Modifier) {
                         Text(
                             text = formatChartValue(activeValue, centerFmt, unit),
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
                                 fontFeatureSettings = "tnum",
                             ),
                             color = colors.onSurface,
@@ -547,7 +574,10 @@ internal fun PieChart(values: CardValues, modifier: Modifier) {
             }
 
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .background(wellBg, MaterialTheme.shapes.medium)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 segments.forEachIndexed { index, (label, value) ->
@@ -563,6 +593,7 @@ internal fun PieChart(values: CardValues, modifier: Modifier) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.extraSmall)
                             .selectable(selected == index) {
                                 selected = if (selected == index) null else index
                             }
@@ -574,8 +605,8 @@ internal fun PieChart(values: CardValues, modifier: Modifier) {
                             Modifier
                                 .size(8.dp)
                                 .background(
-                                    chartColors[index % chartColors.size].copy(alpha = if (isDimmed) 0.35f else 1f),
-                                    RoundedCornerShape(3.dp),
+                                    chartPalette[index % chartPalette.size].copy(alpha = if (isDimmed) 0.35f else 1f),
+                                    CircleShape,
                                 ),
                         )
                         Text(
@@ -589,14 +620,13 @@ internal fun PieChart(values: CardValues, modifier: Modifier) {
                         Text(
                             text = formatChartValue(value, rowFmt, if (rowFmt == "currency") "" else unit),
                             style = MaterialTheme.typography.bodySmall.copy(
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.SemiBold,
                                 fontFeatureSettings = "tnum",
                             ),
                             color = colors.onSurface.copy(alpha = if (isDimmed) 0.5f else 1f),
                         )
                         Text(
-                            text = sharePct,
-                            modifier = Modifier.width(38.dp),
+                            text = "($sharePct)",
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = colors.onSurfaceVariant,
                             textAlign = TextAlign.End,
@@ -665,22 +695,40 @@ internal fun CandlestickChart(values: CardValues, modifier: Modifier) {
         empty = candles.isEmpty(),
         aside = lastCandle?.let { last ->
             {
-                Column(horizontalAlignment = Alignment.End) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
                     Text(
                         text = formatChartValue(last.close, format, unit),
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum",
                         ),
                         color = colors.onSurface,
                     )
                     val sign = if (periodChangePct >= 0) "+" else ""
-                    val changeColor = if (periodChangePct >= 0) positiveColor else negativeColor
+                    val badgeBg = if (periodChangePct >= 0) {
+                        if (darkTheme) Color(0x2E14B8A6) else Color(0xFFCCFBF1)
+                    } else {
+                        if (darkTheme) Color(0x33F43F5E) else Color(0xFFFFE4E6)
+                    }
+                    val badgeText = if (periodChangePct >= 0) {
+                        if (darkTheme) Color(0xFF99F6E4) else Color(0xFF115E59)
+                    } else {
+                        if (darkTheme) Color(0xFFFECDD3) else Color(0xFF9F1239)
+                    }
                     Text(
                         text = "$sign${String.format(Locale.US, "%.2f", periodChangePct)}% ${stringResource(R.string.chat_a2ui_over_period)}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = changeColor,
+                        modifier = Modifier
+                            .background(badgeBg, MaterialTheme.shapes.small)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = badgeText,
                     )
                 }
             }
@@ -742,7 +790,7 @@ internal fun CandlestickChart(values: CardValues, modifier: Modifier) {
                         val topPad = topPadding.toPx()
                         val plotH = (size.height - topPad - bottomPadding.toPx()).coerceAtLeast(1f)
                         val slotW = size.width / candles.size
-                        val dashEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()), 0f)
+                        val dashEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()), 0f)
                         ticks.forEach { tick ->
                             val fraction = ((tick - axisMin) / axisSpan).toFloat().coerceIn(0f, 1f)
                             val y = topPad + plotH - fraction * plotH
@@ -786,7 +834,7 @@ internal fun CandlestickChart(values: CardValues, modifier: Modifier) {
                                 color = color,
                                 topLeft = Offset(centerX - candleW / 2f, topY),
                                 size = Size(candleW, bodyH),
-                                cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()),
+                                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
                             )
                         }
                     }
@@ -820,13 +868,13 @@ private fun ChartSelectionBanner(
 ) {
     val darkTheme = LocalGimiDarkTheme.current
     val colors = MaterialTheme.colorScheme
-    val bg = if (darkTheme) colors.surfaceContainer else colors.surfaceContainerLow
+    val bg = if (darkTheme) colors.surfaceContainer else colors.surfaceContainerLowest
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(bg, RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .background(bg, MaterialTheme.shapes.medium)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

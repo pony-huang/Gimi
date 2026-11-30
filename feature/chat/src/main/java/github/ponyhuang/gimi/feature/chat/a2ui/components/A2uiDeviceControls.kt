@@ -3,24 +3,43 @@ package github.ponyhuang.gimi.feature.chat.a2ui.components
 import androidx.a2ui.compose.runtime.A2uiComponentProperties
 import androidx.a2ui.compose.runtime.A2uiComponentScope
 import androidx.a2ui.compose.ui.A2uiComponent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import github.ponyhuang.gimi.domain.a2ui.A2uiFlashlightState
@@ -88,32 +107,113 @@ private fun MediaVolumeControl(
     onChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth()) {
-        val label = stringResource(R.string.chat_a2ui_device_volume)
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        if (volume == null) {
-            Text(stringResource(R.string.chat_a2ui_device_unavailable), style = MaterialTheme.typography.bodySmall)
-            return@Column
-        }
-        var draft by remember(volume.minimum, volume.maximum) { mutableStateOf<Float?>(null) }
-        val value = draft ?: volume.level.toFloat()
-        val range = volume.maximum - volume.minimum
-        val percent = if (range > 0) ((value - volume.minimum) * 100 / range).roundToInt() else 0
-        Text(stringResource(R.string.chat_a2ui_device_percent, percent), style = MaterialTheme.typography.bodySmall)
-        if (range > 0) {
-            Slider(
-                value = value,
-                onValueChange = { draft = it },
-                onValueChangeFinished = {
-                    val target = draft?.roundToInt()
-                    draft = null
-                    if (target != null && target != volume.level) onChange(target)
-                },
-                enabled = volume.adjustable && !changing,
-                valueRange = volume.minimum.toFloat()..volume.maximum.toFloat(),
-                steps = range - 1,
-                modifier = Modifier.semantics { contentDescription = label },
-            )
+    val colors = MaterialTheme.colorScheme
+    val label = stringResource(R.string.chat_a2ui_device_volume)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainerLow,
+        contentColor = colors.onSurface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (volume == null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(colors.secondaryContainer, RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = null,
+                            tint = colors.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        )
+                        Text(
+                            text = stringResource(R.string.chat_a2ui_device_unavailable),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+                return@Column
+            }
+
+            var draft by remember(volume.minimum, volume.maximum) { mutableStateOf<Float?>(null) }
+            val value = draft ?: volume.level.toFloat()
+            val range = volume.maximum - volume.minimum
+            val percent = if (range > 0) ((value - volume.minimum) * 100 / range).roundToInt() else 0
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(colors.secondaryContainer, RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = null,
+                            tint = colors.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                }
+                M3TonalBadge(
+                    text = stringResource(R.string.chat_a2ui_device_percent, percent),
+                    tone = "neutral",
+                )
+            }
+
+            if (range > 0) {
+                Slider(
+                    value = value,
+                    onValueChange = { draft = it },
+                    onValueChangeFinished = {
+                        val target = draft?.roundToInt()
+                        draft = null
+                        if (target != null && target != volume.level) onChange(target)
+                    },
+                    enabled = volume.adjustable && !changing,
+                    valueRange = volume.minimum.toFloat()..volume.maximum.toFloat(),
+                    steps = range - 1,
+                    modifier = Modifier.semantics { contentDescription = label },
+                )
+            }
         }
     }
 }
@@ -127,6 +227,7 @@ private fun FlashlightControl(
     openSettings: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     val label = stringResource(R.string.chat_a2ui_device_flashlight)
     if (state == A2uiFlashlightState.On || state == A2uiFlashlightState.Off) {
         SettingSwitch(
@@ -135,21 +236,79 @@ private fun FlashlightControl(
             checked = state == A2uiFlashlightState.On,
             update = if (changing) null else { enabled -> enabled?.let(onChange) },
             modifier = modifier,
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.FlashlightOn,
+                    contentDescription = null,
+                    tint = colors.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
         )
         return
     }
-    Column(modifier.fillMaxWidth()) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        Text(stringResource(when (state) {
-            A2uiFlashlightState.Loading -> R.string.chat_a2ui_device_reading
-            A2uiFlashlightState.PermissionRequired, A2uiFlashlightState.PermissionUnavailable ->
-                R.string.chat_a2ui_device_camera_required
-            else -> R.string.chat_a2ui_device_unavailable
-        }), style = MaterialTheme.typography.bodySmall)
-        if (state == A2uiFlashlightState.PermissionRequired) {
-            TextButton(onClick = requestPermission) {
-                Text(stringResource(if (openSettings) R.string.chat_a2ui_device_camera_settings
-                else R.string.chat_a2ui_device_camera_grant))
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainerLow,
+        contentColor = colors.onSurface,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(colors.secondaryContainer, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FlashlightOn,
+                    contentDescription = null,
+                    tint = colors.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
+                Text(
+                    text = stringResource(
+                        when (state) {
+                            A2uiFlashlightState.Loading -> R.string.chat_a2ui_device_reading
+                            A2uiFlashlightState.PermissionRequired, A2uiFlashlightState.PermissionUnavailable ->
+                                R.string.chat_a2ui_device_camera_required
+                            else -> R.string.chat_a2ui_device_unavailable
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            if (state == A2uiFlashlightState.PermissionRequired) {
+                FilledTonalButton(
+                    onClick = requestPermission,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 34.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (openSettings) R.string.chat_a2ui_device_camera_settings
+                            else R.string.chat_a2ui_device_camera_grant,
+                        ),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                }
             }
         }
     }

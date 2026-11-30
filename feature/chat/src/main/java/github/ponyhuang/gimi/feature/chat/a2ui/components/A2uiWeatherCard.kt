@@ -1,9 +1,7 @@
 package github.ponyhuang.gimi.feature.chat.a2ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +18,6 @@ import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.DeviceThermostat
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.WaterDrop
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -64,12 +61,28 @@ private enum class WeatherKind {
     Storm,
 }
 
+/**
+ * 天气卡片单项环境指标（体感、湿度、风速）。
+ *
+ * @property icon 指标图标
+ * @property label 指标名称
+ * @property value 格式化后的指标值
+ */
 private data class WeatherDetailMetric(
     val icon: ImageVector,
     val label: String,
     val value: String,
 )
 
+/**
+ * 多日天气预报行数据。
+ *
+ * @property label 日期或星期标签
+ * @property icon 天气类型
+ * @property precip 降水概率百分比
+ * @property min 最低温
+ * @property max 最高温
+ */
 private data class DailyForecastEntry(
     val label: String,
     val icon: WeatherKind,
@@ -83,10 +96,10 @@ private val SunYellow = Color(0xFFFBBF24)
 private val CloudSlate = Color(0xFF94A3B8)
 private val RainSky = Color(0xFF38BDF8)
 private val SnowIce = Color(0xFF7DD3FC)
-private val StormViolet = Color(0xFFA78BFA)
+private val StormViolet = Color(0xFF818CF8)
 private val PrecipLight = Color(0xFF0284C7)
-private val PrecipDark = Color(0xFF7DD3FC)
-private val RangeGradient = listOf(Color(0xFF38BDF8), Color(0xFFA3E635), Color(0xFFFB923C))
+private val PrecipDark = Color(0xFF38BDF8)
+private val RangeGradient = listOf(Color(0xFF3B82F6), Color(0xFF14B8A6), Color(0xFFF59E0B))
 
 @Composable
 internal fun WeatherCard(values: CardValues, modifier: Modifier) {
@@ -96,9 +109,9 @@ internal fun WeatherCard(values: CardValues, modifier: Modifier) {
     val condition = values.text("condition")
     val kind = resolveWeatherKind(values.text("icon"), condition)
 
-    val cardBg = if (darkTheme) colors.surfaceContainerLow else colors.surfaceContainerLowest
-    val wellBg = if (darkTheme) colors.surfaceContainer else colors.surfaceContainerLow
-    val dividerColor = colors.outlineVariant.copy(alpha = 0.65f)
+    // 方案 A：M3 Tonal 无框容器 + 内嵌分组子容器（wellBg）
+    val cardBg = colors.surfaceContainerLow
+    val wellBg = if (darkTheme) colors.surfaceContainer else colors.surfaceContainerLowest
     val precipColor = if (darkTheme) PrecipDark else PrecipLight
 
     val details = buildList {
@@ -132,73 +145,45 @@ internal fun WeatherCard(values: CardValues, modifier: Modifier) {
         shape = MaterialTheme.shapes.large,
         color = cardBg,
         contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            // 右上角天气氛围径向光晕，提示当前天气冷暖基调
-            AmbientWeatherGlow(kind = kind, modifier = Modifier.matchParentSize())
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            WeatherHeroSection(
+                location = values.text("location"),
+                temp = values.number("temp"),
+                unit = unit,
+                condition = condition,
+                high = values.number("high"),
+                low = values.number("low"),
+                kind = kind,
+                wellBg = wellBg,
+            )
 
-            Column(modifier = Modifier.fillMaxWidth()) {
-                WeatherHeroSection(
-                    location = values.text("location"),
-                    temp = values.number("temp"),
-                    unit = unit,
-                    condition = condition,
-                    high = values.number("high"),
-                    low = values.number("low"),
-                    kind = kind,
+            if (details.isNotEmpty()) {
+                WeatherDetailsRow(details = details, wellBg = wellBg)
+            }
+
+            if (hourly.isNotEmpty()) {
+                WeatherHourlyStrip(
+                    hourly = hourly,
+                    precipColor = precipColor,
+                    wellBg = wellBg,
                 )
+            }
 
-                if (details.isNotEmpty()) {
-                    WeatherDetailsRow(details = details, wellBg = wellBg)
-                }
-
-                if (hourly.isNotEmpty()) {
-                    HorizontalDivider(color = dividerColor)
-                    WeatherHourlyStrip(
-                        hourly = hourly,
-                        precipColor = precipColor,
-                        activeSlotBg = colors.onSurface.copy(alpha = 0.05f),
-                        activeSlotBorder = colors.outlineVariant.copy(alpha = 0.85f),
-                    )
-                }
-
-                if (daily.isNotEmpty()) {
-                    HorizontalDivider(color = dividerColor)
-                    WeatherDailyList(
-                        daily = daily,
-                        precipColor = precipColor,
-                        trackColor = colors.onSurface.copy(alpha = 0.08f),
-                    )
-                }
+            if (daily.isNotEmpty()) {
+                WeatherDailyList(
+                    daily = daily,
+                    precipColor = precipColor,
+                    wellBg = wellBg,
+                    trackColor = colors.surfaceContainerHighest,
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun AmbientWeatherGlow(kind: WeatherKind, modifier: Modifier = Modifier) {
-    val tint = when (kind) {
-        WeatherKind.Sun -> SunAmber.copy(alpha = 0.24f)
-        WeatherKind.CloudSun -> SunAmber.copy(alpha = 0.19f)
-        WeatherKind.Cloud, WeatherKind.Fog -> CloudSlate.copy(alpha = 0.16f)
-        WeatherKind.Drizzle, WeatherKind.Rain -> RainSky.copy(alpha = 0.22f)
-        WeatherKind.Snow -> SnowIce.copy(alpha = 0.22f)
-        WeatherKind.Storm -> StormViolet.copy(alpha = 0.22f)
-    }
-    Canvas(modifier = modifier) {
-        if (size.width <= 0f || size.height <= 0f) return@Canvas
-        val radius = 150.dp.toPx()
-        val center = Offset(x = size.width - 24.dp.toPx(), y = 12.dp.toPx())
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(tint, Color.Transparent),
-                center = center,
-                radius = radius,
-            ),
-            radius = radius,
-            center = center,
-        )
     }
 }
 
@@ -211,14 +196,13 @@ private fun WeatherHeroSection(
     high: Double?,
     low: Double?,
     kind: WeatherKind,
+    wellBg: Color,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             if (location.isNotBlank()) {
@@ -246,58 +230,62 @@ private fun WeatherHeroSection(
             }
 
             Row(
-                modifier = Modifier.padding(top = 6.dp),
+                modifier = Modifier.padding(top = 4.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 Text(
                     text = temp?.let { "${it.roundToInt()}" } ?: "--",
                     style = TextStyle(
-                        fontSize = 56.sp,
+                        fontSize = 48.sp,
                         fontWeight = FontWeight.SemiBold,
-                        lineHeight = 54.sp,
-                        letterSpacing = (-2).sp,
+                        lineHeight = 48.sp,
+                        letterSpacing = (-1.5).sp,
                         fontFeatureSettings = "tnum",
                     ),
                     color = colors.onSurface,
                 )
                 Text(
                     text = "°$unit",
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(top = 4.dp, start = 2.dp),
                     style = TextStyle(
-                        fontSize = 20.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                     ),
                     color = colors.onSurfaceVariant,
                 )
             }
 
-            if (condition.isNotBlank()) {
-                Text(
-                    text = condition,
-                    modifier = Modifier.padding(top = 8.dp),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = colors.onSurface,
-                )
-            }
-
             val hlParts = listOfNotNull(
+                condition.takeIf { it.isNotBlank() },
                 high?.let { stringResource(R.string.chat_a2ui_weather_high, "${it.roundToInt()}°") },
                 low?.let { stringResource(R.string.chat_a2ui_weather_low, "${it.roundToInt()}°") },
             )
             if (hlParts.isNotEmpty()) {
                 Text(
-                    text = hlParts.joinToString("  ·  "),
-                    modifier = Modifier.padding(top = 2.dp),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = colors.onSurfaceVariant,
+                    text = hlParts.joinToString(" · "),
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = colors.onSurface,
                 )
             }
         }
 
-        WeatherVectorIcon(
-            kind = kind,
-            modifier = Modifier.size(72.dp),
-        )
+        // 右侧 M3 Tonal 图标圆角座
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .background(wellBg, RoundedCornerShape(20.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            WeatherVectorIcon(
+                kind = kind,
+                modifier = Modifier.size(38.dp),
+            )
+        }
     }
 }
 
@@ -305,45 +293,45 @@ private fun WeatherHeroSection(
 private fun WeatherDetailsRow(details: List<WeatherDetailMetric>, wellBg: Color) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         details.forEach { metric ->
-            Row(
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .background(wellBg, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    .background(wellBg, MaterialTheme.shapes.medium)
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Icon(
-                    imageVector = metric.icon,
-                    contentDescription = null,
-                    tint = colors.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
-                )
-                Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = metric.icon,
+                        contentDescription = null,
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(12.dp),
+                    )
                     Text(
                         text = metric.label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        text = metric.value,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = colors.onSurface,
-                        maxLines = 1,
-                    )
                 }
+                Text(
+                    text = metric.value,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = colors.onSurface,
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -353,16 +341,16 @@ private fun WeatherDetailsRow(details: List<WeatherDetailMetric>, wellBg: Color)
 private fun WeatherHourlyStrip(
     hourly: List<CardValues>,
     precipColor: Color,
-    activeSlotBg: Color,
-    activeSlotBorder: Color,
+    wellBg: Color,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(wellBg, MaterialTheme.shapes.medium)
             .boundedHorizontalScroll()
-            .padding(horizontal = 10.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         hourly.forEachIndexed { index, slot ->
             val isFirst = index == 0
@@ -371,26 +359,26 @@ private fun WeatherHourlyStrip(
                 .widthIn(min = 52.dp)
                 .then(
                     if (isFirst) {
-                        Modifier
-                            .background(activeSlotBg, slotShape)
-                            .border(1.dp, activeSlotBorder, slotShape)
+                        Modifier.background(colors.secondaryContainer, slotShape)
                     } else {
                         Modifier
                     },
                 )
-                .padding(horizontal = 4.dp, vertical = 8.dp)
+                .padding(horizontal = 6.dp, vertical = 7.dp)
+
+            val contentTint = if (isFirst) colors.onSecondaryContainer else colors.onSurface
 
             Column(
                 modifier = slotModifier,
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text(
                     text = slot.text("label"),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = if (isFirst) FontWeight.Medium else FontWeight.Normal,
+                        fontWeight = if (isFirst) FontWeight.SemiBold else FontWeight.Normal,
                     ),
-                    color = if (isFirst) colors.onSurface else colors.onSurfaceVariant,
+                    color = if (isFirst) contentTint else colors.onSurfaceVariant,
                     maxLines = 1,
                 )
                 WeatherVectorIcon(
@@ -401,22 +389,24 @@ private fun WeatherHourlyStrip(
                     text = "${slot.number("temp")?.roundToInt() ?: "--"}°",
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         fontFeatureSettings = "tnum",
                     ),
-                    color = colors.onSurface,
+                    color = contentTint,
                 )
                 val precip = slot.number("precip")?.takeIf { it > 0.0 }
-                // 无降水时保留占位高度，避免逐小时卡片基线上下错位
-                Text(
-                    text = "${precip?.roundToInt() ?: 0}%",
-                    modifier = Modifier.alpha(if (precip != null) 1f else 0f),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = precipColor,
-                )
+                if (hourly.any { (it.number("precip") ?: 0.0) > 0.0 }) {
+                    // 仅当存在降水槽位时统一保留底部行高，保证基线齐平
+                    Text(
+                        text = "${precip?.roundToInt() ?: 0}%",
+                        modifier = Modifier.alpha(if (precip != null) 1f else 0f),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = precipColor,
+                    )
+                }
             }
         }
     }
@@ -426,6 +416,7 @@ private fun WeatherHourlyStrip(
 private fun WeatherDailyList(
     daily: List<DailyForecastEntry>,
     precipColor: Color,
+    wellBg: Color,
     trackColor: Color,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -436,7 +427,8 @@ private fun WeatherDailyList(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .background(wellBg, MaterialTheme.shapes.medium)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         daily.forEach { day ->
             val leftFraction = ((day.min - globalMin) / span).toFloat().coerceIn(0f, 1f)
@@ -446,13 +438,13 @@ private fun WeatherDailyList(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 7.dp),
+                    .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = day.label,
-                    modifier = Modifier.width(44.dp),
+                    modifier = Modifier.width(42.dp),
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
@@ -466,7 +458,7 @@ private fun WeatherDailyList(
                 }
                 Text(
                     text = day.precip?.let { "${it.roundToInt()}%" }.orEmpty(),
-                    modifier = Modifier.width(34.dp),
+                    modifier = Modifier.width(32.dp),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = 10.5.sp,
                         fontFeatureSettings = "tnum",
@@ -475,7 +467,7 @@ private fun WeatherDailyList(
                 )
                 Text(
                     text = "${day.min.roundToInt()}°",
-                    modifier = Modifier.width(32.dp),
+                    modifier = Modifier.width(30.dp),
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontSize = 12.5.sp,
                         fontFeatureSettings = "tnum",
@@ -486,7 +478,7 @@ private fun WeatherDailyList(
                 Canvas(
                     modifier = Modifier
                         .weight(1f)
-                        .height(5.dp),
+                        .height(6.dp),
                 ) {
                     if (size.width <= 0f || size.height <= 0f) return@Canvas
                     val corner = CornerRadius(size.height / 2f, size.height / 2f)
@@ -509,10 +501,10 @@ private fun WeatherDailyList(
                 }
                 Text(
                     text = "${day.max.roundToInt()}°",
-                    modifier = Modifier.width(32.dp),
+                    modifier = Modifier.width(30.dp),
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         fontFeatureSettings = "tnum",
                     ),
                     color = colors.onSurface,

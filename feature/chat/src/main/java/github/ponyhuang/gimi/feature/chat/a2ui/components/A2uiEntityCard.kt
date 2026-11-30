@@ -12,9 +12,7 @@ import androidx.a2ui.model.schema.A2uiSchemaKeyword
 import androidx.a2ui.model.schema.A2uiStringSchema
 import androidx.a2ui.model.schema.commontypes.A2uiDataBindingSchema
 import androidx.a2ui.model.schema.commontypes.A2uiFunctionCallSchema
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,16 +27,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.StarHalf
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,13 +51,27 @@ import coil3.compose.AsyncImage
 import github.ponyhuang.gimi.ui.theme.LocalGimiDarkTheme
 import java.util.Locale
 
-private val StarGold = Color(0xFFF59E0B)
+private val StarGoldLight = Color(0xFFD97706)
+private val StarGoldDark = Color(0xFFFBBF24)
 
+/**
+ * 实体详情卡顶部状态徽标。
+ *
+ * @property label 徽标文案
+ * @property color 语义色调标识（success、warning、error、info 等）
+ */
 internal data class EntityBadge(
     val label: String,
     val color: String = "",
 )
 
+/**
+ * 实体详情卡底部操作按钮描述。
+ *
+ * @property label 按钮文案
+ * @property href 可选跳转 URL
+ * @property variant 样式变体（solid / primary 为主按钮，其余为 M3 Tonal 次按钮）
+ */
 internal data class EntityAction(
     val label: String,
     val href: String = "",
@@ -278,25 +288,23 @@ internal fun EntityCard(
     onActionClick: (EntityAction) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val darkTheme = LocalGimiDarkTheme.current
     val colors = MaterialTheme.colorScheme
-    val cardBg = if (darkTheme) colors.surfaceContainerLow else colors.surfaceContainerLowest
     val aspect = parseAspectRatio(imageAspectRatio)
 
+    // 方案 A：M3 Tonal 无框容器（surfaceContainerLow）
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .then(if (onCardClick != null) Modifier.clickable(onClick = onCardClick) else Modifier),
         shape = MaterialTheme.shapes.large,
-        color = cardBg,
+        color = colors.surfaceContainerLow,
         contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
         if (horizontal) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
@@ -306,8 +314,8 @@ internal fun EntityCard(
                         contentDescription = title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(104.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(96.dp)
+                            .clip(MaterialTheme.shapes.medium)
                             .background(colors.surfaceContainer),
                     )
                 }
@@ -411,7 +419,18 @@ private fun EntityCardBody(
         )
 
         if (rating != null) {
-            EntityRatingRow(rating = rating, ratingCount = ratingCount)
+            EntityRatingRow(rating = rating, ratingCount = ratingCount, meta = meta)
+        } else if (meta.isNotBlank()) {
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
 
         if (description.isNotBlank()) {
@@ -423,19 +442,6 @@ private fun EntityCardBody(
                 ),
                 color = colors.onSurfaceVariant,
                 maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        if (meta.isNotBlank()) {
-            Text(
-                text = meta,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = colors.onSurface,
-                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -456,25 +462,23 @@ private fun EntityCardBody(
                             onClick = { onActionClick(action) },
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                            modifier = Modifier.heightIn(min = 34.dp),
+                            modifier = Modifier.heightIn(min = 36.dp),
                         ) {
                             Text(
                                 text = action.label,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             )
                         }
                     } else {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = { onActionClick(action) },
                             shape = CircleShape,
-                            border = BorderStroke(1.dp, colors.outlineVariant),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                            modifier = Modifier.heightIn(min = 34.dp),
+                            modifier = Modifier.heightIn(min = 36.dp),
                         ) {
                             Text(
                                 text = action.label,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             )
                         }
                     }
@@ -486,27 +490,42 @@ private fun EntityCardBody(
 
 @Composable
 private fun EntityBadgePill(badge: EntityBadge) {
-    val tint = when (badge.color.lowercase()) {
-        "success", "green", "positive" -> Emerald
-        "warning", "amber", "yellow" -> StarGold
-        "error", "danger", "red", "negative" -> Rose
-        "info", "blue", "sky" -> Sky
-        else -> Violet
+    val darkTheme = LocalGimiDarkTheme.current
+    val colors = MaterialTheme.colorScheme
+    val (bg, fg) = when (badge.color.lowercase()) {
+        "success", "green", "positive" -> if (darkTheme) {
+            Color(0x2E14B8A6) to Color(0xFF99F6E4)
+        } else {
+            Color(0xFFCCFBF1) to Color(0xFF115E59)
+        }
+        "warning", "amber", "yellow" -> if (darkTheme) {
+            Color(0x2EF59E0B) to Color(0xFFFDE68A)
+        } else {
+            Color(0xFFFEF3C7) to Color(0xFF92400E)
+        }
+        "error", "danger", "red", "negative" -> colors.errorContainer to colors.onErrorContainer
+        "info", "blue", "sky" -> if (darkTheme) {
+            Color(0x2E0EA5E9) to Color(0xFFBAE6FD)
+        } else {
+            Color(0xFFE0F2FE) to Color(0xFF075985)
+        }
+        else -> colors.secondaryContainer to colors.onSecondaryContainer
     }
     Text(
         text = badge.label,
         modifier = Modifier
-            .background(tint.copy(alpha = 0.14f), CircleShape)
-            .border(1.dp, tint.copy(alpha = 0.35f), CircleShape)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-        color = tint,
+            .background(bg, MaterialTheme.shapes.small)
+            .padding(horizontal = 9.dp, vertical = 3.dp),
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+        color = fg,
         maxLines = 1,
     )
 }
 
 @Composable
-private fun EntityRatingRow(rating: Double, ratingCount: Int?) {
+private fun EntityRatingRow(rating: Double, ratingCount: Int?, meta: String = "") {
+    val darkTheme = LocalGimiDarkTheme.current
+    val starGold = if (darkTheme) StarGoldDark else StarGoldLight
     val colors = MaterialTheme.colorScheme
     val clamped = rating.coerceIn(0.0, 5.0)
     Row(
@@ -519,7 +538,7 @@ private fun EntityRatingRow(rating: Double, ratingCount: Int?) {
                 clamped >= i - 0.75 -> Icons.AutoMirrored.Rounded.StarHalf
                 else -> Icons.Rounded.StarOutline
             }
-            val tint = if (clamped >= i - 0.75) StarGold else colors.outlineVariant
+            val tint = if (clamped >= i - 0.75) starGold else colors.outlineVariant
             Icon(
                 imageVector = icon,
                 contentDescription = null,
@@ -532,6 +551,10 @@ private fun EntityRatingRow(rating: Double, ratingCount: Int?) {
             if (ratingCount != null && ratingCount > 0) {
                 append(" ($ratingCount)")
             }
+            if (meta.isNotBlank()) {
+                append(" · ")
+                append(meta)
+            }
         }
         Text(
             text = ratingText,
@@ -541,6 +564,8 @@ private fun EntityRatingRow(rating: Double, ratingCount: Int?) {
                 fontFeatureSettings = "tnum",
             ),
             color = colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

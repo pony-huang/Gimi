@@ -40,8 +40,10 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -714,30 +716,24 @@ fun ChatScaffold(
     }
 }
 
-/** 回到底部的悬浮入口，复用聊天顶栏与输入胶囊的中性容器样式。 */
+/** 回到底部的悬浮入口：采用 M3 Tonal 浮动小按钮（surfaceContainerHigh + 12.dp 圆角）。 */
 @Composable
 private fun ChatScrollToLatestButton(onClick: () -> Unit) {
-    Box(
-        modifier = Modifier.size(48.dp),
-        contentAlignment = Alignment.Center,
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .size(42.dp)
+            .testTag("chat_scroll_to_latest"),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 2.dp,
     ) {
-        Surface(
-            modifier = Modifier.size(44.dp),
-            shape = CircleShape,
-            color = chatCapsuleColor(),
-            border = chatCapsuleBorder(),
-        ) {}
-        IconButton(
-            onClick = onClick,
-            modifier = Modifier
-                .size(48.dp)
-                .testTag("chat_scroll_to_latest"),
-        ) {
+        Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
                 contentDescription = stringResource(R.string.chat_fab_back_to_latest),
                 modifier = Modifier.size(22.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -773,8 +769,8 @@ internal fun ChatFloatingTopBar(
         Brush.verticalGradient(
             colorStops = arrayOf(
                 0.0f to background,
-                0.55f to background.copy(alpha = 0.9f),
-                0.8f to background.copy(alpha = 0.4f),
+                0.65f to background.copy(alpha = 0.96f),
+                0.85f to background.copy(alpha = 0.65f),
                 1.0f to Color.Transparent,
             ),
         )
@@ -812,6 +808,10 @@ internal fun ChatHeaderActions(
     chatMode: github.ponyhuang.gimi.domain.conversation.model.ChatMode? = null,
     onChatModeChange: (github.ponyhuang.gimi.domain.conversation.model.ChatMode) -> Unit = {},
 ) {
+    val tonalColors = IconButtonDefaults.filledTonalIconButtonColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -820,25 +820,18 @@ internal fun ChatHeaderActions(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 与输入胶囊共用容器色和描边，浅色主题下靠描边勾出边界；保留 48dp 点击区。
-        Box(contentAlignment = Alignment.Center) {
-            Surface(
-                modifier = Modifier.matchParentSize().padding(vertical = 2.dp),
-                shape = CircleShape,
-                color = chatCapsuleColor(),
-                border = chatCapsuleBorder(),
-            ) {}
-            IconButton(
-                onClick = onOpenDrawer,
-                modifier = Modifier.size(48.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Menu,
-                    contentDescription = stringResource(R.string.chat_open_drawer),
-                    modifier = Modifier.size(24.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        // M3 FilledTonalIconButton：与中间模式切换胶囊同高（40dp）、同容器色（surfaceContainer）、无硬线框，
+        // 既避免滚动正文穿透图标造成重叠，又与 M3 Tonal 色阶体系完全一致。
+        FilledTonalIconButton(
+            onClick = onOpenDrawer,
+            modifier = Modifier.size(40.dp),
+            colors = tonalColors,
+        ) {
+            Icon(
+                imageVector = Icons.Default.Menu,
+                contentDescription = stringResource(R.string.chat_open_drawer),
+                modifier = Modifier.size(22.dp),
+            )
         }
 
         if (chatMode != null) {
@@ -848,28 +841,17 @@ internal fun ChatHeaderActions(
             }
         }
 
-        Box(contentAlignment = Alignment.Center) {
-            Surface(
-                modifier = Modifier.matchParentSize().padding(vertical = 2.dp),
-                shape = CircleShape,
-                color = chatCapsuleColor(),
-                border = chatCapsuleBorder(),
-            ) {}
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // 新建会话：与抽屉「新对话」行共用同一枚加号图标，两处入口视觉一致。
-                IconButton(
-                    onClick = onNewConversation,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_chat_add),
-                        contentDescription = stringResource(R.string.chat_new_conversation),
-                        modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-            }
+        // 新建会话：与左侧菜单对称采用 40dp M3 FilledTonalIconButton。
+        FilledTonalIconButton(
+            onClick = onNewConversation,
+            modifier = Modifier.size(40.dp),
+            colors = tonalColors,
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.ic_chat_add),
+                contentDescription = stringResource(R.string.chat_new_conversation),
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }

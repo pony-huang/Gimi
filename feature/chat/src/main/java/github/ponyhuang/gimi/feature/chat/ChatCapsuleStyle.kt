@@ -4,19 +4,22 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-
-/** 上下聊天胶囊共用 M3 中性容器色，浅色接近白色，深色随主题适配。 */
-@Composable
-internal fun chatCapsuleColor(): Color = MaterialTheme.colorScheme.surfaceContainerLow
+import github.ponyhuang.gimi.ui.theme.LocalGimiDarkTheme
 
 /**
- * 胶囊描边：容器色在浅色主题下接近页面背景，需要 1dp 中性描边才能勾出边界。
- * 取 outline（浅色 #D4D4D4 / 深色 #3C3C41）半透明，浮卡观感更接近纸面细线。
- * 顶栏操作胶囊、输入胶囊、待发送面板与回到底部按钮共用，避免上下边界表现不一致。
+ * 聊天输入舱与挂起面板共用的 M3 Tonal Surface 容器色：
+ * 浅色用 [MaterialTheme.colorScheme.surfaceContainer]（`#EFEFF1`）与宣纸白画布（`#FAFAFA`）自然拉开明度差；
+ * 深色用 [MaterialTheme.colorScheme.surfaceContainerLow]（`#161618`）浮于徽墨黑画布（`#0D0D0F`）之上。
  */
 @Composable
-internal fun chatCapsuleBorder(): BorderStroke = BorderStroke(
-    width = 1.dp,
-    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-)
+internal fun chatCapsuleColor(): Color = if (LocalGimiDarkTheme.current) {
+    MaterialTheme.colorScheme.surfaceContainerLow
+} else {
+    MaterialTheme.colorScheme.surfaceContainer
+}
+
+/**
+ * 胶囊描边：遵循 M3 Tonal Surface 规范，依靠 5 级容器色阶区分层级，不再叠加粗 outline 线框。
+ */
+@Composable
+internal fun chatCapsuleBorder(): BorderStroke? = null

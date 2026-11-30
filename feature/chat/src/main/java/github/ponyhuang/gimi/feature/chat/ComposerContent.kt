@@ -78,22 +78,23 @@ internal fun DefaultComposerLeadingContent(params: ComposerLeadingContentParams)
     val colorScheme = MaterialTheme.colorScheme
     // 会话工具配置未加载完时禁用附件入口，保证弹窗打开即持有可编辑配置。
     val isEnabled = !params.isGenerating && params.configurationReady
-    IconButton(
+    FilledTonalIconButton(
         enabled = isEnabled,
         onClick = params.onAttachmentsClick,
         modifier = Modifier
-            .size(40.dp)
+            .size(36.dp)
             .testTag("chat_composer_add"),
-        colors = IconButtonDefaults.iconButtonColors(
-            containerColor = composerActionContainerColor(),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = colorScheme.surfaceContainerHigh,
             contentColor = composerActionIconColor(colorScheme, enabled = true),
-            disabledContainerColor = composerActionContainerColor(),
+            disabledContainerColor = colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),
             disabledContentColor = composerActionIconColor(colorScheme, enabled = false),
         ),
     ) {
         Icon(
             painter = painterResource(R.drawable.stream_ai_compose_ic_add),
             contentDescription = stringResource(R.string.stream_ai_compose_composer_add_attachments_button),
+            modifier = Modifier.size(18.dp),
             tint = composerActionIconColor(colorScheme, enabled = isEnabled),
         )
     }
@@ -141,10 +142,10 @@ internal fun DefaultComposerInputContent(
 
     Column(
         modifier = modifier.padding(
-            start = 10.dp,
-            end = 10.dp,
-            top = 5.dp,
-            bottom = 5.dp,
+            start = 12.dp,
+            end = 12.dp,
+            top = 10.dp,
+            bottom = 8.dp,
         ),
     ) {
         SnackbarHost(hostState = snackbarHostState)
@@ -256,15 +257,15 @@ internal fun DefaultComposerInputContent(
                         )
                     } else {
                         params.onOpenVoice?.let { onOpenVoice ->
-                            // 实时语音入口紧邻麦克风录音按钮右侧：采用 MD3 FilledTonalIconButton 区分于语音转写与发送主按钮。
-                            FilledTonalIconButton(
+                            // 实时语音入口：在空闲态作为底部输入舱的主动作锚点（M3 FilledIconButton primary/onPrimary）。
+                            FilledIconButton(
                                 onClick = onOpenVoice,
                                 modifier = Modifier
                                     .size(40.dp)
                                     .testTag("chat_composer_voice_call"),
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
                                 ),
                             ) {
                                 Icon(

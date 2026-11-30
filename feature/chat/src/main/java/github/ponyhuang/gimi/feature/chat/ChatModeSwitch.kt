@@ -17,68 +17,82 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import github.ponyhuang.gimi.domain.conversation.model.ChatMode
+import github.ponyhuang.gimi.ui.theme.LocalGimiDarkTheme
 import kotlin.math.roundToInt
 
-/** 分段控件整体高度与圆角；白色滑块在容器内按档位整段平移。 */
-private val ChatModeSwitchHeight = 44.dp
-private val ChatModeSwitchCornerRadius = 24.dp
-private val ChatModeThumbCornerRadius = 20.dp
+/** 分段控件整体高度与圆角；柔和色阶滑块在容器内按档位整段平移。 */
+private val ChatModeSwitchHeight = 40.dp
+private val ChatModeSwitchCornerRadius = 20.dp
+private val ChatModeThumbCornerRadius = 17.dp
 
 /** 每档文字的左右留白：决定自适应宽度下的呼吸感。 */
-private val ChatModeSegmentHorizontalPadding = 12.dp
+private val ChatModeSegmentHorizontalPadding = 16.dp
 
 /**
- * 页面模式与历史筛选共用的分段控件。
+ * 页面模式分段控件（M3 Tonal Surface 风格）。
  *
- * 容器宽度自适应内容：段宽取各档文字较宽者加内边距，任何语言、字号下文字都完整可读；
- * 调用方给定固定宽度（如抽屉 `fillMaxWidth`）时按给定宽度等分。
- * 选中指示不再依赖逐项背景切换，而是一枚滑块在两档之间弹性平移（档位分数 0 ↔ 1），
- * 文字颜色随选中态渐变；顶栏与抽屉共用同一实现，切档动画保持一致。
+ * 轨道采用 [MaterialTheme.colorScheme.surfaceContainer]，选中滑块在浅色主题下抬升为纯白
+ * [MaterialTheme.colorScheme.surfaceContainerLowest]（辅以微阴影），深色主题下抬升为
+ * [MaterialTheme.colorScheme.surfaceContainerHighest]，避免在顶栏出现刺眼的纯黑高对比块。
  */
 @Composable
 internal fun ChatModeSwitch(mode: ChatMode, onModeChange: (ChatMode) -> Unit, modifier: Modifier = Modifier) {
-    // 滑块位置以档位分数表达：0 = 左档（助手），1 = 右档（Chatbot），
-    // 弹簧动画让切档像系统 Switch 一样跟手滑动；实际 x 在 measure 后按段宽换算。
+    val isDark = LocalGimiDarkTheme.current
     val selectedIndex = ChatMode.entries.indexOf(mode).coerceIn(0, ChatMode.entries.lastIndex)
     val slide by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "chatModeThumbSlide",
     )
+    val thumbColor = if (isDark) {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    }
 
     Layout(
         content = {
-            // 滑块：无自绘内容，宽度由 measure 阶段按段宽定住后随 slide 平移。
+            // 滑块：采用柔和 Tonal 色阶抬升，无自绘内容，宽度由 measure 阶段按段宽定住后随 slide 平移。
             Box(
                 Modifier
+                    .then(
+                        if (!isDark) {
+                            Modifier.shadow(1.dp, RoundedCornerShape(ChatModeThumbCornerRadius), clip = false)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .clip(RoundedCornerShape(ChatModeThumbCornerRadius))
-                    .background(MaterialTheme.colorScheme.primary),
+                    .background(thumbColor),
             )
             ChatMode.entries.forEach { value ->
                 val selected = mode == value
                 val contentColor by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+                    targetValue = if (selected) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     animationSpec = tween(durationMillis = 180),
                     label = "chatModeLabel",
                 )
                 Text(
                     text = stringResource(if (value == ChatMode.ASSISTANT) R.string.chat_mode_assistant else R.string.chat_mode_chatbot),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = contentColor,
                     maxLines = 1,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .clip(RoundedCornerShape(ChatModeThumbCornerRadius))
                         .selectable(selected, role = Role.Tab, onClick = { onModeChange(value) })
-                        .padding(horizontal = ChatModeSegmentHorizontalPadding, vertical = 10.dp),
+                        .padding(horizontal = ChatModeSegmentHorizontalPadding, vertical = 7.dp),
                 )
             }
         },
@@ -105,7 +119,7 @@ internal fun ChatModeSwitch(mode: ChatMode, onModeChange: (ChatMode) -> Unit, mo
         modifier = modifier
             .height(ChatModeSwitchHeight)
             .clip(RoundedCornerShape(ChatModeSwitchCornerRadius))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(4.dp),
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(3.dp),
     )
 }

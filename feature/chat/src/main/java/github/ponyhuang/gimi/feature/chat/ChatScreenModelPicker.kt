@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -17,7 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -104,25 +106,27 @@ fun ModelStatusDisplay(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(enabled = onClick != null) { onClick?.invoke() }
-            .heightIn(min = 36.dp)
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .heightIn(min = 34.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         if (isActive) {
             LLMModelServiceIcon(
                 serviceId = serviceId.orEmpty(),
                 modifier = Modifier
-                    .size(22.dp)
+                    .size(20.dp)
                     .alpha(iconAlpha),
-                contentPadding = 4.dp,
+                contentPadding = 3.dp,
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(5.dp))
         }
         Text(
             text = modelName ?: emptyText,
             modifier = Modifier.weight(1f, fill = false),
             style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
             color = when {
                 isActive -> MaterialTheme.colorScheme.onSurface
                 isLoading -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -132,19 +136,23 @@ fun ModelStatusDisplay(
             overflow = TextOverflow.Ellipsis,
         )
         if (isActive && effortLabel != null) {
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(6.dp))
             Text(
                 text = effortLabel,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
             )
         }
         if (isActive) {
-            Spacer(Modifier.width(2.dp))
+            Spacer(Modifier.width(3.dp))
             Icon(
-                imageVector = Icons.Default.ArrowDropDown,
+                imageVector = Icons.Default.KeyboardArrowDown,
                 contentDescription = stringResource(R.string.chat_model_picker_change),
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

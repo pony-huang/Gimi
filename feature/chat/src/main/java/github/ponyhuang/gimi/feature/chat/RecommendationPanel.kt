@@ -1,12 +1,16 @@
 package github.ponyhuang.gimi.feature.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Create
@@ -30,28 +34,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import github.ponyhuang.gimi.domain.recommendation.model.AgentRecommendation
 import github.ponyhuang.gimi.domain.recommendation.model.RecommendationCategory
 import github.ponyhuang.gimi.ui.theme.GimiTheme
-import github.ponyhuang.gimi.ui.theme.LocalUserBubbleColors
 
 /**
- * 空会话中的全局推荐列表：单列右对齐的紧凑小气泡，点击即把 prompt 作为用户消息发出。
- *
- * 条目与 ChatMessageBubble 的 USER 气泡同构（LocalUserBubbleColors + shapes.large +
- * 320dp 宽度上限），用"发出这条消息"的视觉语义替代旧版满宽大药丸。
- *
- * 面板本身不带外边距：横向内缩由调用方给出（跟随胶囊的收放动画对齐边缘），
- * 纵向留白由列表的 contentPadding 负责，这样面板可以贴着输入胶囊向上堆叠。
+ * 空会话中的全局推荐面板（M3 Tonal Suggestion Cards + 顶部居中欢迎锚点）：
+ * - 上方提供轻量品牌欢迎锚点（星标徽章 + 标题），平衡空会话首屏视觉重心；
+ * - 下方紧贴输入舱展示 M3 `surfaceContainer` 建议卡片（14sp `bodyMedium` + 分类图标容器），
+ *   消除旧版 11sp 小灰块“像已发出历史消息残影”的错觉。
  */
 @Composable
 internal fun RecommendationPanel(
@@ -62,16 +64,45 @@ internal fun RecommendationPanel(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp), // 与 ChatMessageBubble 用户气泡的横向内缩对齐
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.stream_ai_compose_composer_input_placeholder),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+        }
         Text(
             text = stringResource(R.string.chat_recommendations_title),
             style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp),
         )
-        // 小气泡不额外占满默认的 48dp 高度，否则缩小正文会把空隙转移到气泡外。
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
             recommendations.forEach { recommendation ->
                 RecommendationAction(
@@ -89,46 +120,50 @@ private fun RecommendationAction(
     recommendation: AgentRecommendation,
     onClick: () -> Unit,
 ) {
-    // 气泡正文截断到两行，长按弹浮层补全。TooltipBox 在 PointerEventPass.Initial
-    // 里消费长按事件，抬手不会连带触发按钮的点击发送。
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
             TooltipAnchorPosition.Above,
         ),
-        // 用 PlainTooltip 而不是 RichTooltip：后者的容器色和卡片几乎同色，浮层会糊在列表里。
-        // 反色气泡能一眼分清层级；默认 200dp 太窄，放宽到能容下整段 prompt。
         tooltip = {
             PlainTooltip(maxWidth = 320.dp) {
                 Text(text = recommendation.prompt)
             }
         },
         state = rememberTooltipState(isPersistent = true),
-        modifier = Modifier.widthIn(max = 320.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        // 与用户消息气泡同构的紧凑右对齐小气泡：宽度随文字收缩而非铺满一行，
-        // 配色/圆角直接复用 LocalUserBubbleColors + shapes.large，保证"点击即发送"的语义一致。
         Surface(
             onClick = onClick,
             modifier = Modifier
+                .fillMaxWidth()
                 .semantics { contentDescription = recommendation.prompt }
                 .testTag("recommendation-${recommendation.id}"),
             shape = MaterialTheme.shapes.large,
-            color = LocalUserBubbleColors.current.container,
-            contentColor = LocalUserBubbleColors.current.onContainer,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = recommendation.category.icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = recommendation.category.icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
                     text = recommendation.prompt,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

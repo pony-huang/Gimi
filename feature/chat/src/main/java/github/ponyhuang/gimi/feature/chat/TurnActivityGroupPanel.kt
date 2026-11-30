@@ -83,11 +83,11 @@ internal fun TurnActivityGroupPanel(
         steps.size,
     )
 
-    // 收起时融入聊天背景，展开后由同一个 Surface 包含状态与详情。
+    // 收起时采用 M3 surfaceContainer 柔和胶囊底色，展开后扩展为满宽面板。
     Surface(
         modifier = if (expanded && steps.isNotEmpty()) modifier.fillMaxWidth() else modifier,
         shape = RoundedCornerShape(if (expanded && steps.isNotEmpty()) 16.dp else 50.dp),
-        color = if (expanded) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent,
+        color = if (expanded) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = if (expanded) {
             BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
@@ -97,11 +97,18 @@ internal fun TurnActivityGroupPanel(
     ) {
         Column {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onToggle)
-                    .heightIn(min = 30.dp)
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                modifier = if (expanded && steps.isNotEmpty()) {
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onToggle)
+                        .heightIn(min = 32.dp)
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                } else {
+                    Modifier
+                        .clickable(onClick = onToggle)
+                        .heightIn(min = 32.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -111,12 +118,12 @@ internal fun TurnActivityGroupPanel(
                     Icon(
                         imageVector = if (completed) Icons.Default.CheckCircle else Icons.Default.Psychology,
                         contentDescription = null,
-                        modifier = Modifier.size(13.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = if (expanded && steps.isNotEmpty()) Modifier.weight(1f) else Modifier,
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -124,7 +131,7 @@ internal fun TurnActivityGroupPanel(
                         text = label,
                         modifier = Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -141,7 +148,7 @@ internal fun TurnActivityGroupPanel(
                     contentDescription = stringResource(
                         if (expanded) R.string.chat_timeline_collapse else R.string.chat_timeline_expand,
                     ),
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

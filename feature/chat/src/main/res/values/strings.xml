@@ -158,6 +158,9 @@
     <!-- MessageBubble 助手回复操作 -->
     <string name="chat_message_copied">已复制</string>
     <string name="chat_message_copy">复制回复</string>
+    <string name="chat_error_copy">复制错误信息</string>
+    <string name="chat_error_expand">展开完整信息</string>
+    <string name="chat_error_collapse">收起</string>
     <string name="chat_message_pause_playback">暂停朗读</string>
     <string name="chat_message_resume_playback">继续朗读</string>
     <string name="chat_message_play_reply">朗读回复</string>

@@ -150,6 +150,9 @@
 
     <string name="chat_message_copied">Copied</string>
     <string name="chat_message_copy">Copy reply</string>
+    <string name="chat_error_copy">Copy error</string>
+    <string name="chat_error_expand">Show full error</string>
+    <string name="chat_error_collapse">Collapse</string>
     <string name="chat_message_pause_playback">Pause playback</string>
     <string name="chat_message_resume_playback">Resume playback</string>
     <string name="chat_message_play_reply">Read reply aloud</string>

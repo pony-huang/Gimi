@@ -18,6 +18,8 @@ jobs:
           fetch-depth: 0
 
       - name: Check release tooling and architecture
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 -m unittest discover -s .github/scripts -p 'test_*.py'
           python3 .github/scripts/check_architecture.py

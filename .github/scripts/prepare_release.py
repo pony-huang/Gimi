@@ -26,15 +26,17 @@ def run(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
-def previous_tag(base):
-    """取 base 可达的最高语义版本 tag 作为对比基线；无历史 tag 时返回占位（首版）。
+def previous_tag(base, base_version):
+    """取 base 可达且不高于当前版本的最高 tag，忽略已更正的误发标签。
 
     用完整 refname 解析：分支与 tag 同名时 %(refname:short) 会被 git 消歧成
     `tags/vX.Y.Z`，按短名匹配版本正则会失配。
     """
     output = run('git', 'tag', '--merged', base, '--format=%(refname)')
-    candidates = [tag.removeprefix('refs/tags/') for tag in output.splitlines()
-                  if release.VERSION.fullmatch(tag.removeprefix('refs/tags/').removeprefix('v'))]
+    ceiling = release.version_key(base_version)
+    tags = [ref.removeprefix('refs/tags/') for ref in output.splitlines()]
+    candidates = [tag for tag in tags if release.VERSION.fullmatch(tag.removeprefix('v'))
+                  and release.version_key(tag.removeprefix('v')) <= ceiling]
     return max(candidates, key=lambda tag: release.version_key(tag.removeprefix('v')), default='v0.0.0')
 
 
@@ -54,12 +56,11 @@ def commit_subjects(base, previous_tag):
     return [line for line in output.splitlines() if line]
 
 
-def changelog_section(version, subjects, repository, base, today=None):
+def changelog_section(version, subjects, repository, base_tag, today=None):
     """按 Conventional Commits 分组生成 CHANGELOG 章节：feat/fix 各成一节，未归类的杂项提交不进正文（发版前人工整理）。
 
     标题用既有链接式格式，notes() 的章节提取规则依赖它。
     """
-    base_tag = previous_tag(base)
     sections = []
     for title, types in GROUPS:
         bullets = [f'- {SUBJECT.match(subject).group(3)}' for subject in subjects
@@ -100,7 +101,9 @@ def bump(version, repository, base):
         VERSION_CODE.sub(lambda match: f'{match[1]}{code}{match[3]}', properties), encoding='utf-8')
     changelog = (root / 'CHANGELOG.md').read_text(encoding='utf-8')
     marker = changelog.index('## ')
-    updated = changelog[:marker] + changelog_section(version, commit_subjects(base, f'v{base_version}'), repository, base) + '\n' + changelog[marker:]
+    section = changelog_section(
+        version, commit_subjects(base, f'v{base_version}'), repository, previous_tag(base, base_version))
+    updated = changelog[:marker] + section + '\n' + changelog[marker:]
     (root / 'CHANGELOG.md').write_text(updated, encoding='utf-8')
     # notes() 要求章节正文非空；这里提前走一次发布前同款校验，拦截空章节。
     release.notes(updated, version)

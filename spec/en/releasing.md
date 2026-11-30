@@ -72,6 +72,11 @@ section generated from the Conventional Commits since the highest reachable vers
 summaries into Chinese user-facing notes, add notes about permissions, plugins, protocols, and
 data resets, then commit them with the release branch.
 
+To correct an unpublished version already merged into main, cancel its release workflow first.
+Correct the version name and changelog, and increment `releaseVersionCode` again. CI checks that
+the corrected version exceeds every published release, including prereleases. Changelog generation
+ignores reachable tags higher than the version being bumped.
+
 Before merging the release branch:
 
 1. Confirm `releaseVersionCode` in `gradle.properties` was incremented. Publication checks

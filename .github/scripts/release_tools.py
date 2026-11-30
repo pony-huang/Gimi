@@ -10,7 +10,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
 VERSION = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(beta|rc)\.([1-9]\d*(?:\.(?:0|[1-9]\d*))*))?')
-PLUGINS = ('spotify', 'zhihu', 'xiaohongshu', 'v2ex', 'weibo', 'netease')
+PLUGINS = ('spotify', 'zhihu', 'xiaohongshu', 'v2ex', 'weibo', 'netease', 'maps')
 PLUGIN_CATALOG = Path('data/plugin/src/main/assets/plugin_catalog.json')
 
 

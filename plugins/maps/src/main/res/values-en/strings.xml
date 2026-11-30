@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="maps_plugin_name">Maps</string>
+    <string name="maps_baidu">Baidu Maps</string>
+    <string name="maps_amap">Amap</string>
+    <string name="maps_tencent">Tencent Maps</string>
+    <string name="maps_baidu_key">Baidu Maps AK</string>
+    <string name="maps_amap_key">Amap Key</string>
+    <string name="maps_tencent_key">Tencent Maps Key</string>
+    <string name="maps_enable_provider">Enable %1$s</string>
+    <string name="maps_test_provider">Test %1$s connection</string>
+</resources>

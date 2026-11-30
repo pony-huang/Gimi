@@ -8,6 +8,7 @@
 
 | 插件 | 对接平台 | 官方地址 |
 |---|---|---|
+| `maps` | 百度地图、高德地图、腾讯地图 | [MCP 接入](maps.md) |
 | `netease` | 网易云音乐 | <https://music.163.com>（接口使用详解：[netease.md](netease.md)） |
 | `spotify` | Spotify Web API | <https://developer.spotify.com/documentation/web-api>（详细接入参考：[spotify.md](spotify.md)） |
 | `v2ex` | V2EX API v2 | <https://www.v2ex.com>（令牌管理：<https://www.v2ex.com/settings/tokens>） |

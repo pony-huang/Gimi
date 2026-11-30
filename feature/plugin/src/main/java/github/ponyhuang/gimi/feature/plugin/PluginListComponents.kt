@@ -40,6 +40,7 @@ import github.ponyhuang.gimi.ui.theme.LocalGimiDarkTheme
  * 不用 `res/drawable-night/` 限定符：手动锁定夜间时系统 uiMode 不命中。
  */
 internal fun pluginStoreIconResource(iconKey: String, darkTheme: Boolean): Int = when (iconKey) {
+    "maps" -> if (darkTheme) R.drawable.ic_plugin_maps_night else R.drawable.ic_plugin_maps
     "netease" -> R.drawable.ic_plugin_netease
     "spotify" -> R.drawable.ic_plugin_spotify
     "zhihu" -> R.drawable.ic_plugin_zhihu
@@ -57,7 +58,7 @@ internal fun localized(text: LocalizedText): String =
 /**
  * 插件图标容器：统一圆角方片，宽版品牌图等比缩放。
  *
- * [installedIcon] 来自已安装插件 APK 的真实图标；未安装条目使用内置矢量图。
+ * [installedIcon] 来自已安装插件 APK；地图使用内置的日夜图标以跟随 Gimi 主题。
  */
 @Composable
 internal fun PluginIcon(
@@ -73,7 +74,7 @@ internal fun PluginIcon(
             .background(MaterialTheme.colorScheme.surfaceContainer),
         contentAlignment = Alignment.Center,
     ) {
-        if (installedIcon != null) {
+        if (installedIcon != null && iconKey != "maps") {
             Image(
                 bitmap = installedIcon,
                 contentDescription = null,
@@ -207,5 +208,14 @@ private fun NeteasePluginIconPreview() {
         Surface {
             PluginIcon(iconKey = "netease", size = 56.dp)
         }
+    }
+}
+
+@Preview(name = "Maps · Light")
+@Preview(name = "Maps · Dark", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun MapsPluginIconPreview() {
+    GimiTheme {
+        PluginIcon(iconKey = "maps", size = 40.dp)
     }
 }

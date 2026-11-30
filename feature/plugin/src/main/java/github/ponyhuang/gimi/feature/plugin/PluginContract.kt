@@ -5,6 +5,7 @@ import github.ponyhuang.gimi.domain.plugin.model.PluginCatalogSource
 import github.ponyhuang.gimi.domain.plugin.model.PluginConfigFieldDescriptor
 import github.ponyhuang.gimi.domain.plugin.model.PluginDescriptor
 import github.ponyhuang.gimi.domain.plugin.model.PluginInstallFailure
+import github.ponyhuang.gimi.domain.plugin.model.PluginMcpTestResult
 import github.ponyhuang.gimi.domain.plugin.model.isUpdateFor
 
 /** 单个条目的安装阶段；失败状态保留原因供卡片展示。 */
@@ -179,12 +180,15 @@ data class PluginActionCallbackUiState(
  * @property id 动作标识。
  * @property label 按钮文案。
  * @property running 是否正在执行（执行中按钮禁用）。
+ * @property mcpResult 本次草稿对应的地图连接测试结果。
  */
 data class PluginActionUiState(
     val id: String,
     val label: String,
     val running: Boolean = false,
     val params: Map<String, Any> = emptyMap(),
+    val testsMcpConnection: Boolean = false,
+    val mcpResult: PluginMcpTestResult? = null,
 )
 
 /**
@@ -234,5 +238,6 @@ sealed interface PluginConfigNotice {
     data class ShowToast(
         val message: String? = null,
         val messageRes: Int? = null,
+        val toolCount: Int? = null,
     ) : PluginConfigNotice
 }

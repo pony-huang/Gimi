@@ -8,6 +8,7 @@ The app ships a set of installable plugins under the `plugins/` directory. Each 
 
 | Plugin | Integrates with | Official address |
 |---|---|---|
+| `maps` | Baidu Maps, Amap, Tencent Maps | [MCP integration](maps.md) |
 | `netease` | NetEase Cloud Music | <https://music.163.com> (API usage detail: [netease.md](netease.md)) |
 | `spotify` | Spotify Web API | <https://developer.spotify.com/documentation/web-api> (detailed integration reference: [spotify.md](spotify.md)) |
 | `v2ex` | V2EX API v2 | <https://www.v2ex.com> (tokens: <https://www.v2ex.com/settings/tokens>) |

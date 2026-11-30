@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -56,12 +57,33 @@ fun PluginConfigRoute(
         viewModel.onAction(PluginConfigAction.DismissActionCallback)
     }
     val noticeMessage = (state.notice as? PluginConfigNotice.ShowToast)?.let { notice ->
-        notice.message ?: notice.messageRes?.let(context::getString).orEmpty()
+        notice.message ?: notice.messageRes?.let { res ->
+            val toolCount = notice.toolCount
+            if (toolCount == null) stringResource(res) else stringResource(res, toolCount)
+        }
     }
     LaunchedEffect(state.notice, noticeMessage) {
         val message = noticeMessage ?: return@LaunchedEffect
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         viewModel.onAction(PluginConfigAction.ConsumeNotice)
+    }
+    if (pluginId == MAPS_PLUGIN_ID) {
+        val uriHandler = LocalUriHandler.current
+        val linkError = stringResource(R.string.plugin_maps_open_docs_failed)
+        MapsConfigScreen(
+            state = state.takeIf { it.pluginId == pluginId } ?: PluginConfigUiState(),
+            onAction = viewModel::onAction,
+            onOpenDocs = { url ->
+                try {
+                    uriHandler.openUri(url)
+                } catch (_: IllegalArgumentException) {
+                    Toast.makeText(context, linkError, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onBack = onBack,
+            modifier = modifier,
+        )
+        return
     }
     PluginOAuthConfigRoute(
         config = state,

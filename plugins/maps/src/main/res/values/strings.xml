@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="maps_plugin_name">地图</string>
+    <string name="maps_baidu">百度地图</string>
+    <string name="maps_amap">高德地图</string>
+    <string name="maps_tencent">腾讯地图</string>
+    <string name="maps_baidu_key">百度地图 AK</string>
+    <string name="maps_amap_key">高德地图 Key</string>
+    <string name="maps_tencent_key">腾讯地图 Key</string>
+    <string name="maps_enable_provider">启用%1$s</string>
+    <string name="maps_test_provider">测试%1$s连接</string>
+</resources>

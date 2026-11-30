@@ -33,5 +33,5 @@ internal fun PluginConfigField.toDescriptor(): PluginConfigFieldDescriptor = whe
 }
 
 /** 把 plugin-api 的 [PluginConfigAction] 投影为 domain 层的 [PluginActionDescriptor]。 */
-internal fun PluginConfigAction.toActionDescriptor(): PluginActionDescriptor =
-    PluginActionDescriptor(id = id, label = label)
+internal fun PluginConfigAction.toActionDescriptor(testsMcpConnection: Boolean = false): PluginActionDescriptor =
+    PluginActionDescriptor(id = id, label = label, testsMcpConnection = testsMcpConnection)

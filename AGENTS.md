@@ -244,5 +244,6 @@ Load specs on demand:
 | [Realtime voice state, devices, and lifecycle](spec/en/voice/runtime.md) | changing the voice state machine, audio device routing, foreground service, or timeout/retry/cancellation semantics |
 | [Realtime voice test coverage](spec/en/voice/testing.md) | writing, moving, or deleting realtime voice tests, or judging what only device verification can cover |
 | [Plugins](spec/en/plugin/plugins.md) | adding or changing a plugin, or its integrated platform |
+| [Maps plugin](spec/en/plugin/maps.md) | changing map providers or the plugin MCP contract |
 | [Testing and verification](spec/en/testing.md) | writing or evaluating tests, diagnosing cross-platform failures, changing HTTP/paid integrations |
 | [Releasing](spec/en/releasing.md) | changing CI/CD workflows or release wiring, version PRs, prereleases, tag-based releases, or resolving module boundary violations |

@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import github.ponyhuang.gimi.domain.plugin.model.PluginActionCallback
 import github.ponyhuang.gimi.domain.plugin.model.PluginActionExecution
 import github.ponyhuang.gimi.domain.plugin.model.PluginConfigFieldDescriptor
+import github.ponyhuang.gimi.domain.plugin.model.PluginMcpTestResult
 import github.ponyhuang.gimi.domain.plugin.repository.PluginRepository
 import github.ponyhuang.gimi.feature.plugin.R
 import javax.inject.Inject
@@ -22,7 +23,7 @@ class PluginConfigViewModel @Inject constructor(
 ) : ViewModel() {
     private val _state = MutableStateFlow(PluginConfigUiState())
     val state: StateFlow<PluginConfigUiState> = _state.asStateFlow()
-
+    private var configGeneration = 0
 
     /**
      * 按 pluginId 载入配置描述、已存值与动作。每次进入配置页都从 repository 重新读，
@@ -31,6 +32,7 @@ class PluginConfigViewModel @Inject constructor(
      * 编辑中的覆盖问题由 LaunchedEffect(pluginId) 只在 pluginId 变化时触发来兜底。
      */
     fun load(pluginId: String) {
+        configGeneration++
         val descriptor = repository.configDescriptor(pluginId)
         val stored = repository.configValues(pluginId)
         _state.value = PluginConfigUiState(
@@ -46,24 +48,14 @@ class PluginConfigViewModel @Inject constructor(
                 )
             },
             actions = descriptor?.actions.orEmpty().map { action ->
-                PluginActionUiState(id = action.id, label = action.label)
+                PluginActionUiState(id = action.id, label = action.label, testsMcpConnection = action.testsMcpConnection)
             },
         )
     }
 
     fun onAction(action: PluginConfigAction) {
         when (action) {
-            is PluginConfigAction.SetValue -> _state.update { state ->
-                state.copy(
-                    fields = state.fields.map { field ->
-                        if (field.key == action.key) {
-                            field.copy(value = sanitizeFieldValue(field, action.value))
-                        } else {
-                            field
-                        }
-                    },
-                )
-            }
+            is PluginConfigAction.SetValue -> setValue(action.key, action.value)
             PluginConfigAction.Save -> {
                 // 落库前按字段声明清洗：select 只允许选项值，文本限长，防止越权/超长值直接 configure 给插件。
                 val values = _state.value.fields.associate { field ->
@@ -76,6 +68,20 @@ class PluginConfigViewModel @Inject constructor(
             is PluginConfigAction.ReceiveActionCallback -> receiveActionCallback(action.actionId, action.values)
             PluginConfigAction.DismissActionCallback -> _state.update { it.copy(callback = null) }
             PluginConfigAction.ConsumeNotice -> _state.update { it.copy(notice = null) }
+        }
+    }
+
+    private fun setValue(key: String, value: String) {
+        _state.update { state ->
+            val field = state.fields.firstOrNull { it.key == key } ?: return@update state
+            val sanitized = sanitizeFieldValue(field, value)
+            if (field.value == sanitized) return@update state
+            val mapActionId = MapsProvider.entries.firstOrNull { it.credentialKey == key }
+                ?.testActionId?.takeIf { state.pluginId == MAPS_PLUGIN_ID }
+            state.copy(
+                fields = state.fields.map { if (it.key == key) it.copy(value = sanitized) else it },
+                actions = state.actions.map { if (it.id == mapActionId) it.copy(mcpResult = null) else it },
+            )
         }
     }
 
@@ -99,20 +105,44 @@ class PluginConfigViewModel @Inject constructor(
                 claimed = true
                 state.copy(
                     actions = state.actions.map { action ->
-                        if (action.id == actionId) action.copy(running = true) else action
+                        if (action.id == actionId) action.copy(running = true, mcpResult = null) else action
                     },
                 )
             }
         }
         if (!claimed) return
+        val current = _state.value
+        val action = current.actions.first { it.id == actionId }
+        val generation = configGeneration
+        val mapProvider = MapsProvider.entries.firstOrNull { it.testActionId == actionId }
+            ?.takeIf { current.pluginId == MAPS_PLUGIN_ID && action.testsMcpConnection }
+        val testedKey = current.fields.firstOrNull { it.key == mapProvider?.credentialKey }?.value
         viewModelScope.launch {
             try {
+                if (action.testsMcpConnection) {
+                    val draft = current.fields.associate { it.key to it.value }
+                    val result = repository.testMcpConnection(current.pluginId, actionId, draft)
+                    if (mapProvider != null) {
+                        showMapTestResult(mapProvider, testedKey, generation, result)
+                        return@launch
+                    }
+                    val notice = when (result) {
+                        is PluginMcpTestResult.Connected -> PluginConfigNotice.ShowToast(
+                            messageRes = R.string.plugin_mcp_test_success, toolCount = result.toolCount,
+                        )
+                        PluginMcpTestResult.MissingCredentials ->
+                            PluginConfigNotice.ShowToast(messageRes = R.string.plugin_mcp_test_missing_credentials)
+                        PluginMcpTestResult.Failed ->
+                            PluginConfigNotice.ShowToast(messageRes = R.string.plugin_mcp_test_failed)
+                    }
+                    _state.update { if (it.pluginId == current.pluginId) it.copy(notice = notice) else it }
+                    return@launch
+                }
                 if (actionId == OAUTH_LOGIN_ACTION) {
-                    val current = _state.value
                     // 授权必须使用当前表单值，避免用户多点一次保存或误用旧凭证。
                     repository.updateConfig(current.pluginId, current.fields.associate { it.key to it.value })
                 }
-                val execution = repository.runAction(_state.value.pluginId, actionId)
+                val execution = repository.runAction(current.pluginId, actionId)
                 when (execution) {
                     is PluginActionExecution.Completed -> {
                         _state.update { it.copy(notice = PluginConfigNotice.ShowToast(message = execution.outcome.message)) }
@@ -134,11 +164,15 @@ class PluginConfigViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                // 动作失败不能静默：不抛出（launch 内异常会崩宿主），以失败提示收尾。
-                _state.update { it.copy(notice = PluginConfigNotice.ShowToast(message = error.message ?: error.toString())) }
+                if (mapProvider != null) {
+                    showMapTestResult(mapProvider, testedKey, generation, PluginMcpTestResult.Failed)
+                } else if (configGeneration == generation) {
+                    _state.update { it.copy(notice = PluginConfigNotice.ShowToast(message = error.message ?: error.toString())) }
+                }
             } finally {
                 // 无论成败/取消都必须复位 running 位，否则动作按钮永久禁用。
                 _state.update { state ->
+                    if (configGeneration != generation) return@update state
                     state.copy(
                         actions = state.actions.map { action ->
                             if (action.id == actionId) action.copy(running = false) else action
@@ -146,6 +180,22 @@ class PluginConfigViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    private fun showMapTestResult(
+        provider: MapsProvider,
+        testedKey: String?,
+        generation: Int,
+        result: PluginMcpTestResult,
+    ) {
+        _state.update { state ->
+            val currentKey = state.fields.firstOrNull { it.key == provider.credentialKey }?.value
+            // 重新进入页面或改了正在测试的密钥后，旧结果不再对应当前配置。
+            if (configGeneration != generation || currentKey != testedKey) return@update state
+            state.copy(actions = state.actions.map { action ->
+                if (action.id == provider.testActionId) action.copy(mcpResult = result) else action
+            })
         }
     }
 

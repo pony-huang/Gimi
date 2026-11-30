@@ -2,6 +2,29 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "key": "maps",
+      "packageName": "github.ponyhuang.gimi.plugin.maps",
+      "title": "地图",
+      "summary": {
+        "zh": "百度、高德和腾讯地图的地点搜索与路线规划",
+        "en": "Place search and directions from Baidu Maps, Amap, and Tencent Maps"
+      },
+      "description": {
+        "zh": "为百度、高德和腾讯地图分别填写密钥、测试连接并启用服务。Agent 可以通过已启用的服务查询地点和规划路线。",
+        "en": "Configure a key, test the connection, and enable each map provider independently. The agent can use enabled providers to find places and plan routes."
+      },
+      "highlights": [
+        { "zh": "三家地图服务独立启用", "en": "Enable the three map providers independently" },
+        { "zh": "保存前测试 MCP 连接", "en": "Test the MCP connection before saving" }
+      ],
+      "sortOrder": 70,
+      "pluginVersion": 1,
+      "releaseAssetPrefix": "Gimi-plugin-maps-v",
+      "repoUrl": "https://github.com/pony-huang/Gimi",
+      "iconKey": "maps",
+      "tags": ["地图", "MCP", "导航", "地点搜索", "路线规划"]
+    },
+    {
       "key": "zhihu",
       "packageName": "github.ponyhuang.gimi.plugin.zhihu",
       "title": "知乎",

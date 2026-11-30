@@ -48,7 +48,7 @@ jobs:
           ./gradlew :app:assembleDebug \
             :plugins:zhihu:compileDebugKotlin :plugins:spotify:compileDebugKotlin \
             :plugins:xiaohongshu:compileDebugKotlin :plugins:v2ex:compileDebugKotlin \
-            :plugins:weibo:compileDebugKotlin :plugins:netease:compileDebugKotlin \
+            :plugins:weibo:compileDebugKotlin :plugins:netease:compileDebugKotlin :plugins:maps:compileDebugKotlin \
             --max-workers=2 --console=plain --stacktrace
 
       - name: Lint

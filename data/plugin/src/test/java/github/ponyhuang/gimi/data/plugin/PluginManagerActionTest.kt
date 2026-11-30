@@ -2,13 +2,21 @@ package github.ponyhuang.gimi.data.plugin
 
 import android.content.Context
 import android.content.SharedPreferences
+import github.ponyhuang.gimi.domain.mcp.model.McpProbeResult
+import github.ponyhuang.gimi.domain.mcp.repository.McpConnectionTester
+import github.ponyhuang.gimi.domain.plugin.model.PluginMcpTestResult
 import github.ponyhuang.gimi.domain.plugin.model.PluginActionCallback
 import github.ponyhuang.gimi.domain.plugin.model.PluginActionExecution
 import github.ponyhuang.gimi.pluginapi.AgentPlugin
 import github.ponyhuang.gimi.pluginapi.PluginActionCallbackRequest
 import github.ponyhuang.gimi.pluginapi.PluginActionResult
 import github.ponyhuang.gimi.pluginapi.PluginConfig
+import github.ponyhuang.gimi.pluginapi.PluginConfigAction
 import github.ponyhuang.gimi.pluginapi.PluginConfigActionExecution
+import github.ponyhuang.gimi.pluginapi.PluginMcpEndpoint
+import github.ponyhuang.gimi.pluginapi.PluginMcpProvider
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
@@ -101,7 +109,7 @@ class PluginManagerActionTest {
         every { context.getSharedPreferences(any(), any()) } returns preferences
         val configStore = mockk<PluginConfigStore>()
         every { configStore.valuesFor("test") } returns mapOf("endpoint" to "saved")
-        val manager = PluginManager(loader, context, configStore)
+        val manager = PluginManager(loader, context, configStore, mockk())
         assertEquals(60L, manager.plugins.value.single().versionCode)
         assertEquals(listOf("test"), manager.refresh())
         val descriptor = manager.plugins.value.single()
@@ -115,7 +123,29 @@ class PluginManagerActionTest {
         org.junit.Assert.assertTrue(manager.enabledPlugins().single() === replacement)
     }
 
-    private fun manager(plugin: AgentPlugin): PluginManager {
+    @Test
+    fun probeUsesOnlyTheSelectedDraftEndpointAndSanitizesFailure() = runTest {
+        val tester = mockk<McpConnectionTester>()
+        coEvery { tester.test(match { it.endpointUrl == "https://maps.example/mcp?key=draft" }) } returns
+            McpProbeResult(reachable = false, errorMessage = "sensitive service details")
+        val plugin = object : PluginMcpProvider {
+            override val pluginId = "test"
+            override val version = 1
+            override val config = PluginConfig(actions = listOf(PluginConfigAction("probe", "Test")))
+            override val mcpTestActionIds = setOf("probe")
+            override fun activeMcpEndpoints() = emptyList<PluginMcpEndpoint>()
+            override fun mcpTestEndpoint(actionId: String, draft: Map<String, String>) =
+                draft["key"]?.let { PluginMcpEndpoint("server", "Maps", "https://maps.example/mcp?key=$it") }
+        }
+        val manager = manager(plugin, tester)
+
+        assertEquals(true, manager.configDescriptor("test")?.actions?.single()?.testsMcpConnection)
+        assertEquals(PluginMcpTestResult.MissingCredentials, manager.testMcpConnection("test", "probe", emptyMap()))
+        assertEquals(PluginMcpTestResult.Failed, manager.testMcpConnection("test", "probe", mapOf("key" to "draft")))
+        coVerify(exactly = 1) { tester.test(any()) }
+    }
+
+    private fun manager(plugin: AgentPlugin, tester: McpConnectionTester = mockk()): PluginManager {
         val preferences = mockk<SharedPreferences>(relaxed = true)
         every { preferences.getStringSet(any(), any()) } returns emptySet()
         // PluginManager init { } 会向 Context 注册包变化 BroadcastReceiver；
@@ -126,7 +156,7 @@ class PluginManagerActionTest {
             override fun load(): List<LoadedPlugin> = listOf(LoadedPlugin("test.package", plugin))
             override fun refresh(): List<LoadedPlugin> = emptyList()
         }
-        return PluginManager(loader, context, mockk(relaxed = true))
+        return PluginManager(loader, context, mockk(relaxed = true), tester)
     }
 
     private fun fakePlugin(

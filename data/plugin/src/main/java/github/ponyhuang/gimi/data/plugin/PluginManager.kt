@@ -8,17 +8,21 @@ import androidx.core.content.edit
 import com.google.adk.kt.tools.BaseTool
 import com.google.adk.kt.tools.Toolset
 import dagger.hilt.android.qualifiers.ApplicationContext
+import github.ponyhuang.gimi.domain.mcp.model.McpServer
+import github.ponyhuang.gimi.domain.mcp.repository.McpConnectionTester
 import github.ponyhuang.gimi.domain.plugin.model.PluginActionCallback
 import github.ponyhuang.gimi.domain.plugin.model.PluginActionCallbackRequest
 import github.ponyhuang.gimi.domain.plugin.model.PluginActionExecution
 import github.ponyhuang.gimi.domain.plugin.model.PluginActionOutcome
 import github.ponyhuang.gimi.domain.plugin.model.PluginConfigDescriptor
 import github.ponyhuang.gimi.domain.plugin.model.PluginDescriptor
+import github.ponyhuang.gimi.domain.plugin.model.PluginMcpTestResult
 import github.ponyhuang.gimi.domain.plugin.repository.PluginRepository
 import github.ponyhuang.gimi.domain.plugin.runtime.PluginRuntimeProvider
 import github.ponyhuang.gimi.domain.plugin.runtime.PluginRuntimeSnapshot
 import github.ponyhuang.gimi.pluginapi.AgentPlugin
 import github.ponyhuang.gimi.pluginapi.PluginConfigActionExecution
+import github.ponyhuang.gimi.pluginapi.PluginMcpProvider
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -50,6 +54,7 @@ class PluginManager @Inject constructor(
     private val loader: PluginLoader,
     @ApplicationContext private val context: Context,
     private val configStore: PluginConfigStore,
+    private val mcpConnectionTester: McpConnectionTester,
 ) : PluginRepository, PluginRuntimeProvider<AgentPlugin> {
 
     private val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -141,16 +146,36 @@ class PluginManager @Inject constructor(
         added.map { it.plugin.pluginId }
     }
 
-    override fun configDescriptor(pluginId: String): PluginConfigDescriptor? =
-        loaded.firstOrNull { it.plugin.pluginId == pluginId }
-            ?.plugin
-            ?.config
-            ?.let { config ->
-                PluginConfigDescriptor(
-                    fields = config.fields.map { field -> field.toDescriptor() },
-                    actions = config.actions.map { action -> action.toActionDescriptor() },
-                )
-            }
+    override fun configDescriptor(pluginId: String): PluginConfigDescriptor? {
+        val plugin = loaded.firstOrNull { it.plugin.pluginId == pluginId }?.plugin ?: return null
+        val config = plugin.config
+        val mcpTestActionIds = (plugin as? PluginMcpProvider)?.mcpTestActionIds.orEmpty()
+        return PluginConfigDescriptor(
+            fields = config.fields.map { field -> field.toDescriptor() },
+            actions = config.actions.map { action -> action.toActionDescriptor(action.id in mcpTestActionIds) },
+        )
+    }
+
+    override suspend fun testMcpConnection(
+        pluginId: String,
+        actionId: String,
+        draft: Map<String, String>,
+    ): PluginMcpTestResult {
+        val plugin = loaded.firstOrNull { it.plugin.pluginId == pluginId }?.plugin as? PluginMcpProvider
+            ?: return PluginMcpTestResult.Failed
+        if (actionId !in plugin.mcpTestActionIds) return PluginMcpTestResult.Failed
+        return try {
+            val endpoint = plugin.mcpTestEndpoint(actionId, draft)
+                ?: return PluginMcpTestResult.MissingCredentials
+            val result = mcpConnectionTester.test(McpServer(name = endpoint.displayName, endpointUrl = endpoint.url))
+            if (result.reachable) PluginMcpTestResult.Connected(result.tools.size) else PluginMcpTestResult.Failed
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // 端点包含凭据，测试失败仅返回供 UI 本地化的结果。
+            PluginMcpTestResult.Failed
+        }
+    }
 
     override suspend fun runAction(pluginId: String, actionId: String): PluginActionExecution? {
         val plugin = loaded.firstOrNull { it.plugin.pluginId == pluginId }?.plugin ?: return null

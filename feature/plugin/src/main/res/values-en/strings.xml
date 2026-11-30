@@ -89,4 +89,23 @@
     <string name="plugin_detail_version_unknown">Unknown</string>
     <string name="plugin_authorization_waiting">Waiting for confirmation. Sign-in status updates automatically.</string>
     <string name="plugin_authorization_expired">The sign-in link expired. Please sign in again.</string>
+    <string name="plugin_mcp_test_success">Connected. Tools found: %1$d</string>
+    <string name="plugin_mcp_test_missing_credentials">Enter the map provider key first</string>
+    <string name="plugin_mcp_test_failed">Connection failed. Check your network and provider key.</string>
+    <string name="plugin_maps_config_title">Map settings</string>
+    <string name="plugin_maps_config_intro">Set up and enable any provider to get started. You can enable multiple providers.</string>
+    <string name="plugin_maps_baidu">Baidu Maps</string>
+    <string name="plugin_maps_amap">Amap</string>
+    <string name="plugin_maps_tencent">Tencent Maps</string>
+    <string name="plugin_maps_baidu_credential">Server AK</string>
+    <string name="plugin_maps_amap_credential">Web Service Key</string>
+    <string name="plugin_maps_tencent_credential">WebService API Key</string>
+    <string name="plugin_maps_enable_provider">Enable %1$s</string>
+    <string name="plugin_maps_provider_docs">Official setup guide for %1$s</string>
+    <string name="plugin_maps_provider_test">Test %1$s connection</string>
+    <string name="plugin_maps_official_docs">Official setup guide</string>
+    <string name="plugin_maps_credential_placeholder">Enter provider key</string>
+    <string name="plugin_maps_test">Test connection</string>
+    <string name="plugin_maps_testing">Testing…</string>
+    <string name="plugin_maps_open_docs_failed">Could not open the official setup guide</string>
 </resources>

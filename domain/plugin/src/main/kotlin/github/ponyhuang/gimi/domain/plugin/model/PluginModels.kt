@@ -67,7 +67,20 @@ data class PluginConfigDescriptor(
 data class PluginActionDescriptor(
     val id: String,
     val label: String,
+    val testsMcpConnection: Boolean = false,
 )
+
+/** 使用配置草稿完成宿主 MCP 工具发现后的脱敏结果。 */
+sealed interface PluginMcpTestResult {
+    /** MCP 可连接，包含本次发现的工具数量。 */
+    data class Connected(val toolCount: Int) : PluginMcpTestResult
+
+    /** 配置草稿缺少访问凭据。 */
+    data object MissingCredentials : PluginMcpTestResult
+
+    /** MCP 握手或工具发现失败。 */
+    data object Failed : PluginMcpTestResult
+}
 
 /**
  * 配置页动作的最终执行结果。

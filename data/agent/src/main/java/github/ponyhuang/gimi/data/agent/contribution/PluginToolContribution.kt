@@ -8,6 +8,7 @@ import github.ponyhuang.gimi.data.agent.AgentBuildSpec
 import github.ponyhuang.gimi.data.agent.AgentContribution
 import github.ponyhuang.gimi.data.agent.AgentToolCatalogContext
 import github.ponyhuang.gimi.data.agent.AgentToolCatalogEntry
+import github.ponyhuang.gimi.data.agent.PluginMcpToolsets
 import github.ponyhuang.gimi.data.agent.tools.search.ToolCandidateSource
 import github.ponyhuang.gimi.data.agent.tools.search.ToolsetCandidateSource
 import github.ponyhuang.gimi.domain.conversation.model.ToolAccessMode
@@ -31,13 +32,22 @@ class PluginToolContribution @Inject constructor(
     private val pluginRuntimeProvider: PluginRuntimeProvider<AgentPlugin>,
 ) : AgentContribution {
 
+    private val mcpToolsets = PluginMcpToolsets()
+
     override val id: String = ID
 
     override fun revision(): Any = pluginRuntimeProvider.runtime.value.revision
 
     override fun toolsets(spec: AgentBuildSpec): List<Toolset> =
         if (spec.toolAccessMode == ToolAccessMode.ALWAYS_AVAILABLE) {
-            spec.pluginRuntime.enabledPlugins.flatMap { plugin -> plugin.toolSets() }
+            spec.pluginRuntime.enabledPlugins.flatMap { plugin -> plugin.toolSets() } +
+                mcpToolsets.resolve(spec.pluginRuntime).map { handle ->
+                    val remote = handle.toolset
+                    object : Toolset by remote {
+                        override suspend fun getTools(readonlyContext: ReadonlyContext?): List<BaseTool> =
+                            cancellationAwareRunCatching { remote.getTools(readonlyContext) }.getOrDefault(emptyList())
+                    }
+                }
         } else emptyList()
 
     override fun tools(spec: AgentBuildSpec): List<BaseTool> =
@@ -47,7 +57,7 @@ class PluginToolContribution @Inject constructor(
 
     override suspend fun candidateSources(spec: AgentBuildSpec): List<ToolCandidateSource> {
         if (spec.toolAccessMode != ToolAccessMode.ON_DEMAND) return emptyList()
-        return spec.pluginRuntime.enabledPlugins.flatMap { plugin ->
+        val pluginSources = spec.pluginRuntime.enabledPlugins.flatMap { plugin ->
             val directTools = object : Toolset {
                 override suspend fun getTools(readonlyContext: ReadonlyContext?): List<BaseTool> = plugin.tools()
             }
@@ -62,6 +72,9 @@ class PluginToolContribution @Inject constructor(
                 )
             }
         }
+        return pluginSources + mcpToolsets.resolve(spec.pluginRuntime).map { handle ->
+            ToolsetCandidateSource("plugin:mcp:${handle.serverId}", handle.displayName, handle.toolset)
+        }
     }
 
     override suspend fun toolCatalog(context: AgentToolCatalogContext): List<AgentToolCatalogEntry> {
@@ -69,6 +82,7 @@ class PluginToolContribution @Inject constructor(
         val directTools = runtime.enabledPlugins.flatMap { plugin -> plugin.tools() }
         val toolsetTools = runtime.enabledPlugins
             .flatMap { plugin -> plugin.toolSets() }
+            .plus(mcpToolsets.resolve(runtime).map { it.toolset })
             // getTools 是 suspend 调用：取消必须继续传播，只有真实失败才回退为空列表。
             .flatMap { toolset ->
                 cancellationAwareRunCatching { toolset.getTools(null) }.getOrDefault(emptyList())

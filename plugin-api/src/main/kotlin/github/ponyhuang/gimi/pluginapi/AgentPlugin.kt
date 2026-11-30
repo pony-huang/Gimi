@@ -14,9 +14,8 @@ import com.google.adk.kt.tools.Toolset
  * 协助完成交互，再由 [onConfigActionCallback] 把结果回传插件。宿主交互的具体实现不属于
  * 插件生命周期契约，插件只需声明请求并解释回调参数。
  *
- * 预留扩展点（后续填充默认实现）：
- * - MCP 注入：插件声明要注入会话的 MCP 服务器；
- * - 工具注入配置：插件声明要注册的工具。
+ * MCP 插件可实现 [PluginMcpProvider] 声明由宿主管理的远端连接。
+ *
  */
 interface AgentPlugin : Plugin {
 

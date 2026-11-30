@@ -89,4 +89,23 @@
     <string name="plugin_detail_version_unknown">未知</string>
     <string name="plugin_authorization_waiting">等待客户端确认，登录状态将自动更新</string>
     <string name="plugin_authorization_expired">登录链接已过期，请重新登录</string>
+    <string name="plugin_mcp_test_success">连接成功，发现 %1$d 项工具</string>
+    <string name="plugin_mcp_test_missing_credentials">请先填写地图服务密钥</string>
+    <string name="plugin_mcp_test_failed">连接失败，请检查网络和地图服务密钥</string>
+    <string name="plugin_maps_config_title">地图配置</string>
+    <string name="plugin_maps_config_intro">配置并启用任意一家即可使用，也可同时启用多家。</string>
+    <string name="plugin_maps_baidu">百度地图</string>
+    <string name="plugin_maps_amap">高德地图</string>
+    <string name="plugin_maps_tencent">腾讯地图</string>
+    <string name="plugin_maps_baidu_credential">服务端 AK</string>
+    <string name="plugin_maps_amap_credential">Web 服务 Key</string>
+    <string name="plugin_maps_tencent_credential">WebService API Key</string>
+    <string name="plugin_maps_enable_provider">启用%1$s</string>
+    <string name="plugin_maps_provider_docs">%1$s官方接入文档</string>
+    <string name="plugin_maps_provider_test">测试%1$s连接</string>
+    <string name="plugin_maps_official_docs">官方接入文档</string>
+    <string name="plugin_maps_credential_placeholder">输入地图密钥</string>
+    <string name="plugin_maps_test">测试连接</string>
+    <string name="plugin_maps_testing">正在测试…</string>
+    <string name="plugin_maps_open_docs_failed">无法打开官方接入文档</string>
 </resources>

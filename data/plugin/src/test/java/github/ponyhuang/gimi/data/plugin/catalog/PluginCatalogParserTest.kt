@@ -196,7 +196,7 @@ class PluginCatalogParserTest {
 
         val entries = parser.parse(file.readText())
         assertEquals(
-            setOf("spotify", "zhihu", "v2ex", "weibo", "xiaohongshu", "netease"),
+            setOf("spotify", "zhihu", "v2ex", "weibo", "xiaohongshu", "netease", "maps"),
             entries.map { it.key }.toSet(),
         )
         assertEquals(entries.size, entries.map { it.key }.toSet().size)

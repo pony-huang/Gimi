@@ -5,6 +5,7 @@ import github.ponyhuang.gimi.domain.plugin.model.PluginActionCallback
 import github.ponyhuang.gimi.domain.plugin.model.PluginActionExecution
 import github.ponyhuang.gimi.domain.plugin.model.PluginConfigDescriptor
 import github.ponyhuang.gimi.domain.plugin.model.PluginDescriptor
+import github.ponyhuang.gimi.domain.plugin.model.PluginMcpTestResult
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -35,6 +36,13 @@ interface PluginRepository {
      * @return 插件不存在或动作未知时返回 null。
      */
     suspend fun runAction(pluginId: String, actionId: String): PluginActionExecution?
+
+    /** 使用配置页草稿探测插件的 MCP 服务，无需启用或保存。 */
+    suspend fun testMcpConnection(
+        pluginId: String,
+        actionId: String,
+        draft: Map<String, String>,
+    ): PluginMcpTestResult = PluginMcpTestResult.Failed
 
     /**
      * 重新发现已安装插件，无需重启即把新装插件纳入列表与 Agent 运行。

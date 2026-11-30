@@ -9,6 +9,7 @@ import github.ponyhuang.gimi.domain.plugin.model.PluginActionOutcome
 import github.ponyhuang.gimi.domain.plugin.model.PluginConfigDescriptor
 import github.ponyhuang.gimi.domain.plugin.model.PluginConfigFieldDescriptor
 import github.ponyhuang.gimi.domain.plugin.model.PluginDescriptor
+import github.ponyhuang.gimi.domain.plugin.model.PluginMcpTestResult
 import github.ponyhuang.gimi.domain.plugin.repository.PluginRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -270,16 +271,84 @@ class PluginConfigViewModelTest {
         assertEquals(listOf("config", "action"), repository.callOrder)
     }
 
+    @Test
+    fun mapTestUsesUnsavedKeyAndShowsResultOnlyInItsOwnCard() = runTest {
+        val repository = fakeMapsRepository()
+        val viewModel = PluginConfigViewModel(repository)
+        viewModel.load("maps")
+        viewModel.onAction(PluginConfigAction.SetValue("baidu_key", "draft"))
+
+        viewModel.onAction(PluginConfigAction.RunAction("test_baidu"))
+        advanceUntilIdle()
+
+        assertEquals("draft", repository.probeCall?.third?.get("baidu_key"))
+        assertEquals("false", repository.probeCall?.third?.get("baidu_enabled"))
+        assertEquals(null, repository.updatedConfig)
+        assertEquals(emptyList<Pair<String, String>>(), repository.runActionCalls)
+        assertEquals(PluginMcpTestResult.Connected(2), viewModel.state.value.actions.first().mcpResult)
+        assertEquals(null, viewModel.state.value.actions.last().mcpResult)
+        assertEquals(null, viewModel.state.value.notice)
+    }
+
+    @Test
+    fun mapCardClearsItsResultWhenItsKeyChanges() = runTest {
+        val viewModel = PluginConfigViewModel(fakeMapsRepository())
+        viewModel.load("maps")
+        viewModel.onAction(PluginConfigAction.RunAction("test_baidu"))
+        advanceUntilIdle()
+        viewModel.onAction(PluginConfigAction.RunAction("test_amap"))
+        advanceUntilIdle()
+
+        viewModel.onAction(PluginConfigAction.SetValue("baidu_key", "replacement"))
+
+        assertEquals(null, viewModel.state.value.actions.first().mcpResult)
+        assertEquals(PluginMcpTestResult.Connected(2), viewModel.state.value.actions.last().mcpResult)
+    }
+
+    @Test
+    fun mapTestDiscardsResultIfItsKeyChangesWhileConnecting() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val viewModel = PluginConfigViewModel(fakeMapsRepository { gate.await() })
+        viewModel.load("maps")
+        viewModel.onAction(PluginConfigAction.RunAction("test_baidu"))
+        advanceUntilIdle()
+        viewModel.onAction(PluginConfigAction.SetValue("baidu_key", "replacement"))
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        val action = viewModel.state.value.actions.first()
+        assertEquals(null, action.mcpResult)
+        assertEquals(false, action.running)
+    }
+
+    private fun fakeMapsRepository(beforeProbe: suspend () -> Unit = {}) = FakePluginRepository(
+        descriptor = PluginConfigDescriptor(
+            fields = listOf(
+                PluginConfigFieldDescriptor("baidu_key", "AK", PluginConfigFieldDescriptor.Kind.TEXT, secret = true),
+                PluginConfigFieldDescriptor("baidu_enabled", "Enabled", PluginConfigFieldDescriptor.Kind.TOGGLE, defaultValue = "false"),
+                PluginConfigFieldDescriptor("amap_key", "Key", PluginConfigFieldDescriptor.Kind.TEXT, secret = true),
+            ),
+            actions = listOf(
+                PluginActionDescriptor("test_baidu", "Test", testsMcpConnection = true),
+                PluginActionDescriptor("test_amap", "Test", testsMcpConnection = true),
+            ),
+        ),
+        stored = mapOf("baidu_key" to "saved", "amap_key" to "saved"),
+        beforeProbe = beforeProbe,
+    )
+
     private class FakePluginRepository(
         private val descriptor: PluginConfigDescriptor = PluginConfigDescriptor(),
         var stored: Map<String, String> = emptyMap(),
         private val runExecution: PluginActionExecution? = null,
         private val callbackOutcome: PluginActionOutcome? = null,
+        private val beforeProbe: suspend () -> Unit = {},
     ) : PluginRepository {
         val pluginsFlow = MutableStateFlow<List<PluginDescriptor>>(emptyList())
         override val plugins: StateFlow<List<PluginDescriptor>> = pluginsFlow
         override val revision: StateFlow<Long> = MutableStateFlow(0L)
         var updatedConfig: Pair<String, Map<String, String>>? = null
+        var probeCall: Triple<String, String, Map<String, String>>? = null
         val runActionCalls = mutableListOf<Pair<String, String>>()
         val callOrder = mutableListOf<String>()
         val actionCallbackCalls = mutableListOf<Triple<String, String, PluginActionCallback>>()
@@ -296,6 +365,16 @@ class PluginConfigViewModelTest {
             callOrder += "action"
             runActionCalls += pluginId to actionId
             return runExecution
+        }
+
+        override suspend fun testMcpConnection(
+            pluginId: String,
+            actionId: String,
+            draft: Map<String, String>,
+        ): PluginMcpTestResult {
+            probeCall = Triple(pluginId, actionId, draft)
+            beforeProbe()
+            return PluginMcpTestResult.Connected(2)
         }
 
         override suspend fun refresh(): List<String> = emptyList()

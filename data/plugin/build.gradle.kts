@@ -22,6 +22,7 @@ dependencies {
     // SPI 仅供本模块加载和实现插件使用；真实消费者需显式声明 :plugin-api。
     implementation(project(":plugin-api"))
     implementation(project(":domain:plugin"))
+    implementation(project(":domain:mcp"))
     implementation(libs.javax.inject)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)

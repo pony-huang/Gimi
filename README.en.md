@@ -29,45 +29,44 @@ English · [简体中文](README.md)
 
 ## Screenshots
 
-### Chat & History
+### Chat & Files
 
-Switch between Assistant and Chatbot modes, customize characters, use dark theme, and browse conversation history.
+Switch between Assistant and Chatbot modes, customize characters, and upload documents or PDFs for follow-up Q&A.
 
 <div align="center">
 <table>
 <tr>
 <td><img src="docs/screenshots/assistant-chat.jpg" width="220" alt="Assistant chat" /><br /><sub>Assistant chat</sub></td>
 <td><img src="docs/screenshots/chatbot-persona.jpg" width="220" alt="Chatbot persona" /><br /><sub>Chatbot persona</sub></td>
-<td><img src="docs/screenshots/chatbot-mode-dark.png" width="220" alt="Chatbot in dark mode" /><br /><sub>Chatbot in dark mode</sub></td>
-<td><img src="docs/screenshots/conversation-drawer.png" width="220" alt="Conversation history" /><br /><sub>Conversation history</sub></td>
+<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot file summary" /><br /><sub>Chatbot file summary</sub></td>
+<td><img src="docs/screenshots/file-pdf-summary.jpg" width="220" alt="PDF document summary" /><br /><sub>PDF document summary</sub></td>
 </tr>
 </table>
 </div>
 
-### Files, Voice & Calls
+### Voice & Calls
 
-Upload documents for follow-up Q&A, clone voices with Qwen or MiniMax, and make voice calls in light or dark mode.
+Clone voices with Qwen or MiniMax and talk naturally in real-time voice calls.
 
 <div align="center">
 <table>
 <tr>
-<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot file summary" /><br /><sub>Chatbot file summary</sub></td>
 <td><img src="docs/screenshots/voice-cloning.jpg" width="220" alt="Qwen voice cloning" /><br /><sub>Qwen voice cloning</sub></td>
 <td><img src="docs/screenshots/voice-cascaded.png" width="220" alt="Voice call" /><br /><sub>Voice call</sub></td>
-<td><img src="docs/screenshots/voice-cascaded-dark.png" width="220" alt="Voice call, dark mode" /><br /><sub>Voice call, dark mode</sub></td>
 </tr>
 </table>
 </div>
 
 ### A2UI Interactive Cards
 
-Render interactive native cards inline in chat for playback controls, search results, and more.
+Render interactive native cards inline in chat for playback controls, search results, weather forecasts, and more.
 
 <div align="center">
 <table>
 <tr>
 <td><img src="docs/screenshots/a2ui-spotify-card.jpg" width="220" alt="A2UI music playback card" /><br /><sub>A2UI music playback card</sub></td>
 <td><img src="docs/screenshots/a2ui-xhs-search.jpg" width="220" alt="A2UI Xiaohongshu search card" /><br /><sub>A2UI Xiaohongshu search card</sub></td>
+<td><img src="docs/screenshots/a2ui-weather-card.jpg" width="220" alt="A2UI weather forecast card" /><br /><sub>A2UI weather forecast card</sub></td>
 </tr>
 </table>
 </div>

@@ -29,45 +29,44 @@
 
 ## 界面预览
 
-### 对话与历史
+### 对话与文件
 
-支持助手与 Chatbot 双模式切换、自定义角色、深色主题与对话历史检索。
+支持助手与 Chatbot 双模式切换、自定义角色，以及文档上传、PDF 解析与追问。
 
 <div align="center">
 <table>
 <tr>
 <td><img src="docs/screenshots/assistant-chat.jpg" width="220" alt="助手对话" /><br /><sub>助手对话</sub></td>
 <td><img src="docs/screenshots/chatbot-persona.jpg" width="220" alt="Chatbot 角色对话" /><br /><sub>Chatbot 角色对话</sub></td>
-<td><img src="docs/screenshots/chatbot-mode-dark.png" width="220" alt="Chatbot 深色模式" /><br /><sub>Chatbot 深色模式</sub></td>
-<td><img src="docs/screenshots/conversation-drawer.png" width="220" alt="对话历史" /><br /><sub>对话历史</sub></td>
+<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot 文件总结" /><br /><sub>Chatbot 文件总结</sub></td>
+<td><img src="docs/screenshots/file-pdf-summary.jpg" width="220" alt="PDF 文档解析" /><br /><sub>PDF 文档解析</sub></td>
 </tr>
 </table>
 </div>
 
-### 文件、音色与语音通话
+### 语音与音色
 
-支持文档上传追问、千问与 MiniMax 音色复刻，以及明暗双主题的实时语音通话。
+支持千问与 MiniMax 音色复刻，以及实时语音通话。
 
 <div align="center">
 <table>
 <tr>
-<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot 文件总结" /><br /><sub>Chatbot 文件总结</sub></td>
 <td><img src="docs/screenshots/voice-cloning.jpg" width="220" alt="千问音色复刻" /><br /><sub>千问音色复刻</sub></td>
 <td><img src="docs/screenshots/voice-cascaded.png" width="220" alt="语音通话" /><br /><sub>语音通话</sub></td>
-<td><img src="docs/screenshots/voice-cascaded-dark.png" width="220" alt="语音通话深色模式" /><br /><sub>语音通话深色模式</sub></td>
 </tr>
 </table>
 </div>
 
 ### A2UI 交互卡片
 
-在对话中直接渲染可交互的原生卡片，支持音乐控制、内容检索结果展示等场景。
+在对话中直接渲染可交互的原生卡片，支持音乐控制、内容检索与天气预报等场景。
 
 <div align="center">
 <table>
 <tr>
 <td><img src="docs/screenshots/a2ui-spotify-card.jpg" width="220" alt="A2UI 音乐播放卡片" /><br /><sub>A2UI 音乐播放卡片</sub></td>
 <td><img src="docs/screenshots/a2ui-xhs-search.jpg" width="220" alt="A2UI 小红书搜索结果卡片" /><br /><sub>A2UI 小红书搜索结果卡片</sub></td>
+<td><img src="docs/screenshots/a2ui-weather-card.jpg" width="220" alt="A2UI 天气预报卡片" /><br /><sub>A2UI 天气预报卡片</sub></td>
 </tr>
 </table>
 </div>

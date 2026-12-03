@@ -27,25 +27,61 @@
 - **个性化与记忆**：为每个对话选择模型和可用工具，按需调整思考强度。开启记忆后，可让 Gimi 参考保存在本机或 Mem0 云端的信息。
 - **搜索历史与朗读回复**：从左上角搜索旧对话并接着聊，也可以开启自动朗读。
 
+## 界面预览
+
+### 对话与历史
+
+支持助手与 Chatbot 双模式切换、自定义角色、深色主题与对话历史检索。
+
 <div align="center">
 <table>
 <tr>
 <td><img src="docs/screenshots/assistant-chat.jpg" width="220" alt="助手对话" /><br /><sub>助手对话</sub></td>
 <td><img src="docs/screenshots/chatbot-persona.jpg" width="220" alt="Chatbot 角色对话" /><br /><sub>Chatbot 角色对话</sub></td>
+<td><img src="docs/screenshots/chatbot-mode-dark.png" width="220" alt="Chatbot 深色模式" /><br /><sub>Chatbot 深色模式</sub></td>
 <td><img src="docs/screenshots/conversation-drawer.png" width="220" alt="对话历史" /><br /><sub>对话历史</sub></td>
-<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot 文件总结" /><br /><sub>Chatbot 文件总结</sub></td>
 </tr>
+</table>
+</div>
+
+### 文件、音色与语音通话
+
+支持文档上传追问、千问与 MiniMax 音色复刻，以及明暗双主题的实时语音通话。
+
+<div align="center">
+<table>
 <tr>
+<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot 文件总结" /><br /><sub>Chatbot 文件总结</sub></td>
+<td><img src="docs/screenshots/voice-cloning.jpg" width="220" alt="千问音色复刻" /><br /><sub>千问音色复刻</sub></td>
 <td><img src="docs/screenshots/voice-cascaded.png" width="220" alt="语音通话" /><br /><sub>语音通话</sub></td>
 <td><img src="docs/screenshots/voice-cascaded-dark.png" width="220" alt="语音通话深色模式" /><br /><sub>语音通话深色模式</sub></td>
-<td><img src="docs/screenshots/voice-cloning.jpg" width="220" alt="千问音色复刻" /><br /><sub>千问音色复刻</sub></td>
-<td><img src="docs/screenshots/chatbot-mode-dark.png" width="220" alt="Chatbot 深色模式" /><br /><sub>Chatbot 深色模式</sub></td>
 </tr>
+</table>
+</div>
+
+### A2UI 交互卡片
+
+在对话中直接渲染可交互的原生卡片，支持音乐控制、内容检索结果展示等场景。
+
+<div align="center">
+<table>
+<tr>
+<td><img src="docs/screenshots/a2ui-spotify-card.jpg" width="220" alt="A2UI 音乐播放卡片" /><br /><sub>A2UI 音乐播放卡片</sub></td>
+<td><img src="docs/screenshots/a2ui-xhs-search.jpg" width="220" alt="A2UI 小红书搜索结果卡片" /><br /><sub>A2UI 小红书搜索结果卡片</sub></td>
+</tr>
+</table>
+</div>
+
+### 模型服务与扩展
+
+内置多家模型服务配置、插件管理以及通过 Shizuku 在后台操作其他应用。
+
+<div align="center">
+<table>
 <tr>
 <td><img src="docs/screenshots/add-service.jpg" width="220" alt="添加模型服务" /><br /><sub>添加模型服务</sub></td>
-<td><img src="docs/screenshots/mobileuse-background-control.png" width="220" alt="在后台操作其他应用" /><br /><sub>在后台操作其他应用</sub></td>
-<td><img src="docs/screenshots/a2ui-spotify-card.jpg" width="220" alt="A2UI 音乐播放卡片" /><br /><sub>A2UI 音乐播放卡片</sub></td>
 <td><img src="docs/screenshots/plugins.jpg" width="220" alt="插件管理" /><br /><sub>插件管理</sub></td>
+<td><img src="docs/screenshots/mobileuse-background-control.png" width="220" alt="在后台操作其他应用" /><br /><sub>在后台操作其他应用</sub></td>
 </tr>
 </table>
 </div>

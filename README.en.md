@@ -27,25 +27,61 @@ English · [简体中文](README.md)
 - **Personalization and memory**: Choose models and tools for individual chats and adjust how much the model thinks when that option is available. Turn on memory to let Gimi use information saved on your device or in the cloud with Mem0.
 - **Chat history and read-aloud**: Search for past chats from the top-left corner and pick up where you left off. You can also turn on automatic read-aloud for replies.
 
+## Screenshots
+
+### Chat & History
+
+Switch between Assistant and Chatbot modes, customize characters, use dark theme, and browse conversation history.
+
 <div align="center">
 <table>
 <tr>
 <td><img src="docs/screenshots/assistant-chat.jpg" width="220" alt="Assistant chat" /><br /><sub>Assistant chat</sub></td>
 <td><img src="docs/screenshots/chatbot-persona.jpg" width="220" alt="Chatbot persona" /><br /><sub>Chatbot persona</sub></td>
+<td><img src="docs/screenshots/chatbot-mode-dark.png" width="220" alt="Chatbot in dark mode" /><br /><sub>Chatbot in dark mode</sub></td>
 <td><img src="docs/screenshots/conversation-drawer.png" width="220" alt="Conversation history" /><br /><sub>Conversation history</sub></td>
-<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot file summary" /><br /><sub>Chatbot file summary</sub></td>
 </tr>
+</table>
+</div>
+
+### Files, Voice & Calls
+
+Upload documents for follow-up Q&A, clone voices with Qwen or MiniMax, and make voice calls in light or dark mode.
+
+<div align="center">
+<table>
 <tr>
+<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot file summary" /><br /><sub>Chatbot file summary</sub></td>
+<td><img src="docs/screenshots/voice-cloning.jpg" width="220" alt="Qwen voice cloning" /><br /><sub>Qwen voice cloning</sub></td>
 <td><img src="docs/screenshots/voice-cascaded.png" width="220" alt="Voice call" /><br /><sub>Voice call</sub></td>
 <td><img src="docs/screenshots/voice-cascaded-dark.png" width="220" alt="Voice call, dark mode" /><br /><sub>Voice call, dark mode</sub></td>
-<td><img src="docs/screenshots/voice-cloning.jpg" width="220" alt="Qwen voice cloning" /><br /><sub>Qwen voice cloning</sub></td>
-<td><img src="docs/screenshots/chatbot-mode-dark.png" width="220" alt="Chatbot in dark mode" /><br /><sub>Chatbot in dark mode</sub></td>
 </tr>
+</table>
+</div>
+
+### A2UI Interactive Cards
+
+Render interactive native cards inline in chat for playback controls, search results, and more.
+
+<div align="center">
+<table>
+<tr>
+<td><img src="docs/screenshots/a2ui-spotify-card.jpg" width="220" alt="A2UI music playback card" /><br /><sub>A2UI music playback card</sub></td>
+<td><img src="docs/screenshots/a2ui-xhs-search.jpg" width="220" alt="A2UI Xiaohongshu search card" /><br /><sub>A2UI Xiaohongshu search card</sub></td>
+</tr>
+</table>
+</div>
+
+### Models & Extensions
+
+Configure built-in model providers, manage plugins, and operate other apps in the background with Shizuku.
+
+<div align="center">
+<table>
 <tr>
 <td><img src="docs/screenshots/add-service.jpg" width="220" alt="Add service" /><br /><sub>Add service</sub></td>
-<td><img src="docs/screenshots/mobileuse-background-control.png" width="220" alt="Control another app in the background" /><br /><sub>Background app control</sub></td>
-<td><img src="docs/screenshots/a2ui-spotify-card.jpg" width="220" alt="A2UI music playback card" /><br /><sub>A2UI music playback card</sub></td>
 <td><img src="docs/screenshots/plugins.jpg" width="220" alt="Plugins" /><br /><sub>Plugins</sub></td>
+<td><img src="docs/screenshots/mobileuse-background-control.png" width="220" alt="Control another app in the background" /><br /><sub>Background app control</sub></td>
 </tr>
 </table>
 </div>

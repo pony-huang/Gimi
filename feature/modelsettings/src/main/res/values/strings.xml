@@ -257,7 +257,7 @@
     <string name="modelsettings_field_workspace">业务空间 ID（可选）</string>
     <string name="modelsettings_vendor_managed_endpoint">官方端点由服务提供，无需填写地址。</string>
     <string name="modelsettings_connections_save_hint">返回服务详情后，保存修改使配置生效。</string>
-    <string name="modelsettings_test_run">测试连接</string>
+    <string name="modelsettings_test_run">检测连通</string>
     <string name="modelsettings_test_retry">重新测试</string>
     <string name="modelsettings_testing">测试中</string>
     <string name="modelsettings_test_untested">未测试</string>

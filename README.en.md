@@ -21,31 +21,68 @@ English · [简体中文](README.md)
 
 - **Two chat modes**: Use **Chatbot** to chat, rewrite text, or customize a character. Use **Assistant** to check your calendar, set alarms, find files, or complete tasks with the tools you enable.
 - **A2UI interactive cards**: Assistant can create cards you can use right in the chat. Play music, browse playlists, adjust the volume, toggle the flashlight, or check the weather.
-- **Voice calls**: Talk out loud in **Chatbot**, with the same conversation and character as in text chat. You can interrupt a reply or keep talking while using another app. The microphone button also lets you dictate a message.
+- **Voice calls**: Talk out loud in **Chatbot**, with the same conversation and character as in text chat. You can interrupt a reply or keep talking while using another app, choose model-specific voices (including voice cloning for Qwen and MiniMax), or use the microphone button to dictate a message.
 - **Web search and file questions**: With a supported service, search the web, summarize a document, or ask follow-up questions about an uploaded file. If your model supports images, you can also ask about a photo you take or pick from your gallery.
 - **Phone tools and background tasks**: Ask Assistant to manage your calendar, alarms, or phone settings. With **Request approval** enabled, actions that need confirmation wait for your approval. Some tasks can continue in the background and notify you when approval is needed or the task is complete.
 - **Personalization and memory**: Choose models and tools for individual chats and adjust how much the model thinks when that option is available. Turn on memory to let Gimi use information saved on your device or in the cloud with Mem0.
 - **Chat history and read-aloud**: Search for past chats from the top-left corner and pick up where you left off. You can also turn on automatic read-aloud for replies.
 
+## Screenshots
+
+### Chat & History
+
+Switch between Assistant and Chatbot modes, customize characters, use dark theme, and browse conversation history.
+
 <div align="center">
 <table>
 <tr>
-<td><img src="docs/screenshots/assistant-chat.png" width="220" alt="Assistant chat" /><br /><sub>Assistant chat</sub></td>
-<td><img src="docs/screenshots/chatbot-persona.png" width="220" alt="Chatbot persona" /><br /><sub>Chatbot persona</sub></td>
+<td><img src="docs/screenshots/assistant-chat.jpg" width="220" alt="Assistant chat" /><br /><sub>Assistant chat</sub></td>
+<td><img src="docs/screenshots/chatbot-persona.jpg" width="220" alt="Chatbot persona" /><br /><sub>Chatbot persona</sub></td>
+<td><img src="docs/screenshots/chatbot-mode-dark.png" width="220" alt="Chatbot in dark mode" /><br /><sub>Chatbot in dark mode</sub></td>
 <td><img src="docs/screenshots/conversation-drawer.png" width="220" alt="Conversation history" /><br /><sub>Conversation history</sub></td>
-<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot file summary" /><br /><sub>Chatbot file summary</sub></td>
 </tr>
+</table>
+</div>
+
+### Files, Voice & Calls
+
+Upload documents for follow-up Q&A, clone voices with Qwen or MiniMax, and make voice calls in light or dark mode.
+
+<div align="center">
+<table>
 <tr>
+<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot file summary" /><br /><sub>Chatbot file summary</sub></td>
+<td><img src="docs/screenshots/voice-cloning.jpg" width="220" alt="Qwen voice cloning" /><br /><sub>Qwen voice cloning</sub></td>
 <td><img src="docs/screenshots/voice-cascaded.png" width="220" alt="Voice call" /><br /><sub>Voice call</sub></td>
 <td><img src="docs/screenshots/voice-cascaded-dark.png" width="220" alt="Voice call, dark mode" /><br /><sub>Voice call, dark mode</sub></td>
-<td><img src="docs/screenshots/voice-settings.png" width="220" alt="Voice settings" /><br /><sub>Voice settings</sub></td>
-<td><img src="docs/screenshots/chatbot-mode-dark.png" width="220" alt="Chatbot in dark mode" /><br /><sub>Chatbot in dark mode</sub></td>
 </tr>
+</table>
+</div>
+
+### A2UI Interactive Cards
+
+Render interactive native cards inline in chat for playback controls, search results, and more.
+
+<div align="center">
+<table>
 <tr>
-<td><img src="docs/screenshots/add-service.png" width="220" alt="Add service" /><br /><sub>Add service</sub></td>
+<td><img src="docs/screenshots/a2ui-spotify-card.jpg" width="220" alt="A2UI music playback card" /><br /><sub>A2UI music playback card</sub></td>
+<td><img src="docs/screenshots/a2ui-xhs-search.jpg" width="220" alt="A2UI Xiaohongshu search card" /><br /><sub>A2UI Xiaohongshu search card</sub></td>
+</tr>
+</table>
+</div>
+
+### Models & Extensions
+
+Configure built-in model providers, manage plugins, run commands in a local Linux environment, and operate other apps in the background with Shizuku.
+
+<div align="center">
+<table>
+<tr>
+<td><img src="docs/screenshots/add-service.jpg" width="220" alt="Add service" /><br /><sub>Add service</sub></td>
+<td><img src="docs/screenshots/plugins.jpg" width="220" alt="Plugins" /><br /><sub>Plugins</sub></td>
+<td><img src="docs/screenshots/local-environment.jpg" width="220" alt="Local Linux environment" /><br /><sub>Local Linux environment</sub></td>
 <td><img src="docs/screenshots/mobileuse-background-control.png" width="220" alt="Control another app in the background" /><br /><sub>Background app control</sub></td>
-<td><img src="docs/screenshots/a2ui-spotify-card.png" width="220" alt="A2UI music playback card" /><br /><sub>A2UI music playback card</sub></td>
-<td><img src="docs/screenshots/a2ui-playlist-sheet.png" width="220" alt="Playlists" /><br /><sub>Playlists</sub></td>
 </tr>
 </table>
 </div>
@@ -58,7 +95,7 @@ English · [简体中文](README.md)
 | **Remote assistants (A2A)** | Hand off tasks to another AI assistant you have connected. |
 | **Plugins** | Add and manage maps, music, and community features under **Settings → Plugins**. |
 | **Skills** | Add instructions and resources so Assistant can follow specific steps for a task. |
-| **Execution environments** | Work with files and run scripts on your phone or through the E2B cloud service. |
+| **Execution environments** | Work with files and run scripts in a local Linux environment on your phone (with a standalone terminal) or through the E2B cloud service. |
 | **Shizuku** | With setup, permissions, and a model that supports images, Assistant can operate other apps in the background. |
 | **AppFunctions** | On supported devices running Android 16 or later, use features that other apps make available, with system authorization. |
 
@@ -96,21 +133,24 @@ You’ll need a device running **Android 14 or later** and an **API key**. An AP
 
 Gimi has built-in setup options for OpenAI, Anthropic (Claude), DeepSeek, Moonshot (Kimi), GLM, MiniMax, MiMo, and Qwen. You can add multiple services and pick a different model for each conversation. Features such as web search, file uploads, and voice depend on the service and model you choose.
 
+Presets: <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/openai.svg" width="16" alt="OpenAI" /> **OpenAI** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/anthropic.svg" width="16" alt="Anthropic" /> **Anthropic** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/deepseek-color.svg" width="16" alt="DeepSeek" /> **DeepSeek** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/kimi-color.svg" width="16" alt="Kimi" /> **Kimi** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/zhipu-color.svg" width="16" alt="GLM" /> **GLM** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/minimax-color.svg" width="16" alt="MiniMax" /> **MiniMax** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/xiaomimimo.svg" width="16" alt="MiMo" /> **MiMo** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/qwen-color.svg" width="16" alt="Qwen" /> **Qwen**
+
 ### File uploads
 
-If your service supports file uploads, you can enable them in the service details. You can ask follow-up questions about a file in the same conversation, or view and delete uploaded files.
+Services such as OpenAI, Anthropic, DeepSeek, Kimi, Qwen, and MiniMax support file uploads, which you can enable in the service details. You can ask follow-up questions about a file in the same conversation, or view and delete uploaded files.
 
 ### Official provider tools
 
-Some providers also offer tools to search the web, read pages, or generate images. Enable the tools you need under **Settings → Models**, then open **Add to chat → Official tools** in a conversation to choose which ones to use there.
+Some providers also offer tools to search the web, read pages, generate images, or clone voices. Enable the tools you need under **Settings → Models**, then open **Add to chat → Official tools** in a conversation to choose which ones to use (your choices are saved automatically for new conversations).
 
 | Provider | Official tools |
 |---|---|
 | DeepSeek | Web search and fetch |
 | Anthropic | Web search |
-| MiniMax | Web search, text-to-image, reference-image generation |
+| MiniMax | Web search, text-to-image, reference-image generation, voice cloning |
 | GLM | Web search and webpage reading |
 | Kimi | Search and web fetch |
+| Qwen | Voice cloning |
 
 ## Privacy and permissions
 

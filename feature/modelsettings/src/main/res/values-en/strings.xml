@@ -245,7 +245,7 @@
     <string name="modelsettings_field_workspace">Workspace ID (optional)</string>
     <string name="modelsettings_vendor_managed_endpoint">The official endpoint is provided by the service; no address needed.</string>
     <string name="modelsettings_connections_save_hint">Return to the service details and save to apply changes.</string>
-    <string name="modelsettings_test_run">Test connection</string>
+    <string name="modelsettings_test_run">Check connectivity</string>
     <string name="modelsettings_test_retry">Retry</string>
     <string name="modelsettings_testing">Testing</string>
     <string name="modelsettings_test_untested">Not tested</string>

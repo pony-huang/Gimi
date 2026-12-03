@@ -21,31 +21,68 @@
 
 - **双对话模式**：用 **Chatbot** 日常聊天、改写文字或自定义角色。用 **助手** 查日程、设闹钟、找文件，或配合已启用的工具完成任务。
 - **A2UI 交互卡片**：助手可以在聊天里生成可操作的卡片。你可以直接点播歌曲、浏览歌单、调节音量或开关手电筒，也能用卡片查看天气。
-- **语音通话**：在 **Chatbot** 里边说边聊。文字和语音共用对话和角色，回复时可以开口打断，也可以切到后台继续通话。麦克风按钮还能把口述转成文字。
+- **语音通话**：在 **Chatbot** 里边说边聊。文字和语音共用对话和角色，回复时可以开口打断，也可以切到后台继续通话。支持按模型选择音色（含千问、MiniMax 音色复刻），麦克风按钮还能把口述转成文字。
 - **联网搜索与文件问答**：使用支持的服务查网页、总结文档，对同一份已上传的文件继续追问。支持图片的模型也能回答拍摄照片或相册图片里的问题。
 - **手机工具与后台任务**：让助手管理日历、闹钟或手机设置。选择 **请求批准** 后，需要确认的操作会等你同意。部分任务可以在后台继续，并通过通知请求确认或提醒你查看结果。
 - **个性化与记忆**：为每个对话选择模型和可用工具，按需调整思考强度。开启记忆后，可让 Gimi 参考保存在本机或 Mem0 云端的信息。
 - **搜索历史与朗读回复**：从左上角搜索旧对话并接着聊，也可以开启自动朗读。
 
+## 界面预览
+
+### 对话与历史
+
+支持助手与 Chatbot 双模式切换、自定义角色、深色主题与对话历史检索。
+
 <div align="center">
 <table>
 <tr>
-<td><img src="docs/screenshots/assistant-chat.png" width="220" alt="助手对话" /><br /><sub>助手对话</sub></td>
-<td><img src="docs/screenshots/chatbot-persona.png" width="220" alt="Chatbot 角色对话" /><br /><sub>Chatbot 角色对话</sub></td>
+<td><img src="docs/screenshots/assistant-chat.jpg" width="220" alt="助手对话" /><br /><sub>助手对话</sub></td>
+<td><img src="docs/screenshots/chatbot-persona.jpg" width="220" alt="Chatbot 角色对话" /><br /><sub>Chatbot 角色对话</sub></td>
+<td><img src="docs/screenshots/chatbot-mode-dark.png" width="220" alt="Chatbot 深色模式" /><br /><sub>Chatbot 深色模式</sub></td>
 <td><img src="docs/screenshots/conversation-drawer.png" width="220" alt="对话历史" /><br /><sub>对话历史</sub></td>
-<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot 文件总结" /><br /><sub>Chatbot 文件总结</sub></td>
 </tr>
+</table>
+</div>
+
+### 文件、音色与语音通话
+
+支持文档上传追问、千问与 MiniMax 音色复刻，以及明暗双主题的实时语音通话。
+
+<div align="center">
+<table>
 <tr>
+<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot 文件总结" /><br /><sub>Chatbot 文件总结</sub></td>
+<td><img src="docs/screenshots/voice-cloning.jpg" width="220" alt="千问音色复刻" /><br /><sub>千问音色复刻</sub></td>
 <td><img src="docs/screenshots/voice-cascaded.png" width="220" alt="语音通话" /><br /><sub>语音通话</sub></td>
 <td><img src="docs/screenshots/voice-cascaded-dark.png" width="220" alt="语音通话深色模式" /><br /><sub>语音通话深色模式</sub></td>
-<td><img src="docs/screenshots/voice-settings.png" width="220" alt="语音设置" /><br /><sub>语音设置</sub></td>
-<td><img src="docs/screenshots/chatbot-mode-dark.png" width="220" alt="Chatbot 深色模式" /><br /><sub>Chatbot 深色模式</sub></td>
 </tr>
+</table>
+</div>
+
+### A2UI 交互卡片
+
+在对话中直接渲染可交互的原生卡片，支持音乐控制、内容检索结果展示等场景。
+
+<div align="center">
+<table>
 <tr>
-<td><img src="docs/screenshots/add-service.png" width="220" alt="添加模型服务" /><br /><sub>添加模型服务</sub></td>
+<td><img src="docs/screenshots/a2ui-spotify-card.jpg" width="220" alt="A2UI 音乐播放卡片" /><br /><sub>A2UI 音乐播放卡片</sub></td>
+<td><img src="docs/screenshots/a2ui-xhs-search.jpg" width="220" alt="A2UI 小红书搜索结果卡片" /><br /><sub>A2UI 小红书搜索结果卡片</sub></td>
+</tr>
+</table>
+</div>
+
+### 模型服务与扩展
+
+内置多家模型服务配置、插件管理、本地 Linux 环境执行命令以及通过 Shizuku 在后台操作其他应用。
+
+<div align="center">
+<table>
+<tr>
+<td><img src="docs/screenshots/add-service.jpg" width="220" alt="添加模型服务" /><br /><sub>添加模型服务</sub></td>
+<td><img src="docs/screenshots/plugins.jpg" width="220" alt="插件管理" /><br /><sub>插件管理</sub></td>
+<td><img src="docs/screenshots/local-environment.jpg" width="220" alt="本地 Linux 环境" /><br /><sub>本地 Linux 环境</sub></td>
 <td><img src="docs/screenshots/mobileuse-background-control.png" width="220" alt="在后台操作其他应用" /><br /><sub>在后台操作其他应用</sub></td>
-<td><img src="docs/screenshots/a2ui-spotify-card.png" width="220" alt="A2UI 音乐播放卡片" /><br /><sub>A2UI 音乐播放卡片</sub></td>
-<td><img src="docs/screenshots/a2ui-playlist-sheet.png" width="220" alt="歌单列表" /><br /><sub>歌单列表</sub></td>
 </tr>
 </table>
 </div>
@@ -58,7 +95,7 @@
 | **远程助手（A2A）** | 把任务交给你已连接的其他 AI 助手。 |
 | **插件** | 在 **设置 → 插件** 中添加和管理地图、音乐、社区等功能。 |
 | **技能** | 添加说明和资源，让助手按指定步骤完成某类任务。 |
-| **运行环境** | 可以在手机上或借助 E2B 云服务处理文件、运行脚本。 |
+| **运行环境** | 可以在手机上的本地 Linux 环境（含独立交互终端）或借助 E2B 云服务处理文件、运行脚本。 |
 | **Shizuku** | 完成设置并授予所需权限后，助手可以在后台操作其他应用。需要支持图片的模型。 |
 | **AppFunctions** | 在支持的 Android 16 或更新版本设备上，经系统授权后可以使用其他应用开放的功能。 |
 
@@ -96,21 +133,24 @@
 
 应用内置 OpenAI、Anthropic（Claude）、DeepSeek、Moonshot（Kimi）、GLM、MiniMax、MiMo 和千问（Qwen）的配置。你可以添加多个服务，也可以为不同对话选择不同模型。联网搜索、文件上传和语音等功能取决于你选用的服务和模型。
 
+内置预设：<img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/openai.svg" width="16" alt="OpenAI" /> **OpenAI** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/anthropic.svg" width="16" alt="Anthropic" /> **Anthropic** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/deepseek-color.svg" width="16" alt="DeepSeek" /> **DeepSeek** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/kimi-color.svg" width="16" alt="Kimi" /> **Kimi** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/zhipu-color.svg" width="16" alt="GLM" /> **GLM** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/minimax-color.svg" width="16" alt="MiniMax" /> **MiniMax** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/xiaomimimo.svg" width="16" alt="MiMo" /> **MiMo** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/qwen-color.svg" width="16" alt="Qwen" /> **千问 Qwen**
+
 ### 文件上传
 
-如果选用的服务支持文件上传，可以在服务详情开启。上传后可以在同一对话里继续追问，也可以查看和删除已上传的文件。
+OpenAI、Anthropic、DeepSeek、Kimi、千问（Qwen）和 MiniMax 等服务支持文件上传，可在服务详情开启。上传后可以在同一对话里继续追问，也可以查看和删除已上传的文件。
 
 ### 官方服务商工具
 
-部分服务商还提供联网搜索、读取网页或生成图片等工具。可在 **设置 → 模型服务** 中打开所需的工具，再到聊天里的 **添加到聊天 → 官方工具** 选择本次对话要用的工具。
+部分服务商还提供联网搜索、读取网页、生成图片或音色复刻等工具。可在 **设置 → 模型服务** 中打开所需的工具，再到聊天里的 **添加到聊天 → 官方工具** 选择要用的工具（选择会自动记住，无需每次新建对话重复选择）。
 
 | 服务商 | 官方工具 |
 |---|---|
 | DeepSeek | 联网搜索、网页抓取 |
 | Anthropic | 联网搜索 |
-| MiniMax | 联网搜索、文生图、参考图生成 |
+| MiniMax | 联网搜索、文生图、参考图生成、音色复刻 |
 | GLM | 联网搜索、网页读取 |
 | Kimi | 联网搜索、网页抓取 |
+| 千问（Qwen） | 音色复刻 |
 
 ## 隐私与权限
 

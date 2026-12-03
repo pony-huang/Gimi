@@ -38,7 +38,6 @@ Switch between Assistant and Chatbot modes, customize characters, and upload doc
 <tr>
 <td><img src="docs/screenshots/assistant-chat.jpg" width="220" alt="Assistant chat" /><br /><sub>Assistant chat</sub></td>
 <td><img src="docs/screenshots/chatbot-persona.jpg" width="220" alt="Chatbot persona" /><br /><sub>Chatbot persona</sub></td>
-<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot file summary" /><br /><sub>Chatbot file summary</sub></td>
 <td><img src="docs/screenshots/file-pdf-summary.jpg" width="220" alt="PDF document summary" /><br /><sub>PDF document summary</sub></td>
 </tr>
 </table>

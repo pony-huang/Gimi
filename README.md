@@ -38,7 +38,6 @@
 <tr>
 <td><img src="docs/screenshots/assistant-chat.jpg" width="220" alt="助手对话" /><br /><sub>助手对话</sub></td>
 <td><img src="docs/screenshots/chatbot-persona.jpg" width="220" alt="Chatbot 角色对话" /><br /><sub>Chatbot 角色对话</sub></td>
-<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot 文件总结" /><br /><sub>Chatbot 文件总结</sub></td>
 <td><img src="docs/screenshots/file-pdf-summary.jpg" width="220" alt="PDF 文档解析" /><br /><sub>PDF 文档解析</sub></td>
 </tr>
 </table>

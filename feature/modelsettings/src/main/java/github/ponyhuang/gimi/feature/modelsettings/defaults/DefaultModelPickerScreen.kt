@@ -80,11 +80,6 @@ fun DefaultModelPickerScreen(
     val sttLabel = stringResource(R.string.modelsettings_capability_stt)
     val asrLabel = stringResource(R.string.modelsettings_capability_asr)
     val ttsLabel = stringResource(R.string.modelsettings_capability_tts)
-    val capabilityLabels = mapOf(
-        ModelCapability.STT to sttLabel,
-        ModelCapability.ASR to asrLabel,
-        ModelCapability.TTS to ttsLabel,
-    )
     val unsupportedMessages = mapOf(
         ModelCapability.STT to stringResource(R.string.modelsettings_model_capability_not_supported, sttLabel),
         ModelCapability.ASR to stringResource(R.string.modelsettings_model_capability_not_supported, asrLabel),
@@ -161,7 +156,6 @@ fun DefaultModelPickerScreen(
                         val isFirst = index == 0
                         val isLast = index == filteredRows.lastIndex
                         val subtitle = buildList {
-                            row.capability?.let { capabilityLabels[it] }?.let { add(it) }
                             add(row.instance.name)
                             if (!row.isSupported) {
                                 row.capability?.let { unsupportedMessages[it] }?.let { add(it) }

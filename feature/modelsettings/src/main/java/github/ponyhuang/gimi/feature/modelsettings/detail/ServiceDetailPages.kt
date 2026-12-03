@@ -386,6 +386,10 @@ private fun ManualAddCard(onClick: () -> Unit) {
 /** 接口设置页：每条连接的协议、端点、凭据来源与连接测试。 */
 @Composable
 internal fun ConnectionsPage(state: ModelServiceDetailUiState, onAction: (ModelServiceDetailAction) -> Unit) {
+    PreferenceSectionNote(
+        text = stringResource(R.string.modelsettings_connections_save_hint),
+        modifier = Modifier.padding(top = 12.dp),
+    )
     val orderedConnections = state.connections.sortedByDescending(ConnectionEditor::isConversation)
     orderedConnections.forEachIndexed { index, editor ->
         PreferenceSectionTitle(stringResource(capabilityLabelRes(editor.connection.capability)))
@@ -498,7 +502,6 @@ internal fun ConnectionsPage(state: ModelServiceDetailUiState, onAction: (ModelS
             Spacer(Modifier.padding(top = 8.dp))
         }
     }
-    PreferenceSectionNote(stringResource(R.string.modelsettings_connections_save_hint))
 }
 
 @Composable
@@ -532,27 +535,31 @@ private fun ConnectionTestRow(
         }
         val label = when {
             test.isRunning -> stringResource(R.string.modelsettings_testing)
-            !isApplicable -> stringResource(R.string.modelsettings_test_untested)
+            !isApplicable -> null
             else -> when (test.result) {
                 ServiceConnectionResult.Succeeded -> stringResource(R.string.modelsettings_test_succeeded)
                 ServiceConnectionResult.AuthFailed -> stringResource(R.string.modelsettings_test_auth_failed)
                 ServiceConnectionResult.NetworkFailed -> stringResource(R.string.modelsettings_test_network_failed)
                 ServiceConnectionResult.Unsupported -> stringResource(R.string.modelsettings_test_unsupported)
-                null -> stringResource(R.string.modelsettings_test_untested)
+                null -> null
             }
         }
-        Text(
-            label,
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (isApplicable && test.result != ServiceConnectionResult.Succeeded &&
-                test.result != null
-            ) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
+        if (label != null) {
+            Text(
+                label,
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isApplicable && test.result != ServiceConnectionResult.Succeeded &&
+                    test.result != null
+                ) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
         if (test.isRunning) {
             TextButton(onClick = onTest, enabled = false) { Text(stringResource(R.string.modelsettings_testing)) }
         } else {

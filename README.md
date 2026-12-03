@@ -74,13 +74,14 @@
 
 ### 模型服务与扩展
 
-内置多家模型服务配置、插件管理以及通过 Shizuku 在后台操作其他应用。
+内置多家模型服务配置、插件管理、本地 Linux 环境执行命令以及通过 Shizuku 在后台操作其他应用。
 
 <div align="center">
 <table>
 <tr>
 <td><img src="docs/screenshots/add-service.jpg" width="220" alt="添加模型服务" /><br /><sub>添加模型服务</sub></td>
 <td><img src="docs/screenshots/plugins.jpg" width="220" alt="插件管理" /><br /><sub>插件管理</sub></td>
+<td><img src="docs/screenshots/local-environment.jpg" width="220" alt="本地 Linux 环境" /><br /><sub>本地 Linux 环境</sub></td>
 <td><img src="docs/screenshots/mobileuse-background-control.png" width="220" alt="在后台操作其他应用" /><br /><sub>在后台操作其他应用</sub></td>
 </tr>
 </table>

@@ -74,13 +74,14 @@ Render interactive native cards inline in chat for playback controls, search res
 
 ### Models & Extensions
 
-Configure built-in model providers, manage plugins, and operate other apps in the background with Shizuku.
+Configure built-in model providers, manage plugins, run commands in a local Linux environment, and operate other apps in the background with Shizuku.
 
 <div align="center">
 <table>
 <tr>
 <td><img src="docs/screenshots/add-service.jpg" width="220" alt="Add service" /><br /><sub>Add service</sub></td>
 <td><img src="docs/screenshots/plugins.jpg" width="220" alt="Plugins" /><br /><sub>Plugins</sub></td>
+<td><img src="docs/screenshots/local-environment.jpg" width="220" alt="Local Linux environment" /><br /><sub>Local Linux environment</sub></td>
 <td><img src="docs/screenshots/mobileuse-background-control.png" width="220" alt="Control another app in the background" /><br /><sub>Background app control</sub></td>
 </tr>
 </table>

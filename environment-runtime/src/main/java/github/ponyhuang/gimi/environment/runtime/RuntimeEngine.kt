@@ -1,14 +1,17 @@
 package github.ponyhuang.gimi.environment.runtime
 
-import android.net.ConnectivityManager
-import android.content.Context
 import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.util.Log
 import github.ponyhuang.gimi.core.security.KeystoreAesGcmStringCipher
 import github.ponyhuang.gimi.domain.environment.validEnvironmentVariables
+import github.ponyhuang.gimi.domain.skills.repository.LOCAL_SKILL_DIRECTORY
+import github.ponyhuang.gimi.domain.skills.repository.SkillLibraryFailure
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -20,23 +23,33 @@ import java.util.concurrent.Future
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
-import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** 独立应用拥有 rootfs、加密变量、进程与任务；主 App 仅持有签名保护的调用接口。 */
 internal class RuntimeEngine private constructor(private val context: Context) {
     private val root = File(context.filesDir, "rootfs")
+    private val skillsDirectory = File(root, LOCAL_SKILL_DIRECTORY.trimStart('/'))
+    private val skills = RuntimeSkillLibrary(skillsDirectory)
     private val marker = File(context.filesDir, "installed")
     private val preferences = context.getSharedPreferences("environment", Context.MODE_PRIVATE)
     private val cipher = KeystoreAesGcmStringCipher("local_environment_variables")
-    private val installing = AtomicBoolean(false)
+    private val installationLock = Any()
+    private var installation: Installation? = null
     @Volatile private var enabled = false
     @Volatile private var progress = 0
     @Volatile private var failed = false
-    @Volatile private var canceled = false
     @Volatile private var pendingOperation: String? = null
     private val pool = Executors.newCachedThreadPool()
+    val terminal = RuntimeTerminal(context)
+
+    private enum class InstallOwner { Agent, Terminal }
+
+    /** 双入口复用一次下载，只有仍请求安装的 Agent 才会在提交后启用。 */
+    private class Installation(owner: InstallOwner) {
+        val owners = mutableSetOf(owner)
+        @Volatile var canceled = false
+    }
     private val processes = ConcurrentHashMap<String, RuntimeProcessControl>()
     /** 会话所有权、执行 Future 与流式输出共同持有，停止时统一回收。 */
     private class Job(
@@ -52,8 +65,8 @@ internal class RuntimeEngine private constructor(private val context: Context) {
     fun enable() { check(marker.isFile); enabled = true }
 
     /**
-     * 登记一次性操作供 [RuntimeActivity] 取用；Activity 因 LAUNCHER 必须 exported，
-     * 操作只能经签名保护的 Provider 预登记，避免不可信 extra 触发安装/启用。
+     * 登记一次性操作供 [RuntimeActivity] 取用。操作只能经签名保护的 Provider
+     * 预登记，避免不可信 extra 触发安装或启用。
      */
     fun requestOperation(operation: String) {
         require(operation == "install" || operation == "enable")
@@ -62,9 +75,10 @@ internal class RuntimeEngine private constructor(private val context: Context) {
     }
     fun takePendingOperation(): String? = pendingOperation.also { pendingOperation = null }
     fun disable() {
-        enabled = false
-        // 安装被用户取消时不算失败，UI 回到未安装态而不是错误态。
-        if (installing.getAndSet(false)) canceled = true
+        synchronized(installationLock) {
+            enabled = false
+            cancelInstall(InstallOwner.Agent)
+        }
         processes.values.forEach { control -> pool.execute { control.terminate() } }
         processes.clear()
         synchronized(jobs) {
@@ -78,9 +92,18 @@ internal class RuntimeEngine private constructor(private val context: Context) {
             "status" -> return Bundle().apply {
                 putBoolean("backgroundRestricted", context.getSystemService(ActivityManager::class.java).isBackgroundRestricted)
                 putBoolean("installed", marker.isFile); putBoolean("enabled", enabled)
-                putBoolean("installing", installing.get()); putInt("progress", progress); putBoolean("installFailed", failed)
+                val install = terminalInstallStatus()
+                putBoolean("installing", install.installing); putInt("progress", install.progress); putBoolean("installFailed", install.failed)
+                putBoolean("terminalActive", terminal.active)
             }
             "enable" -> { disable(); context.stopService(Intent(context, RuntimeService::class.java)); return Bundle() }
+            "stopForUpdate" -> {
+                disable()
+                cancelTerminalInstall()
+                terminal.stopForUpdate()
+                context.stopService(Intent(context, RuntimeService::class.java))
+                return Bundle()
+            }
             "variables" -> return Bundle().apply { putString("json", variables().toString()) }
             "saveVariables" -> {
                 val json = JSONObject(requireNotNull(args.getString("json")))
@@ -103,16 +126,21 @@ internal class RuntimeEngine private constructor(private val context: Context) {
                 return Bundle().apply { putString("json", json.toString()) }
             }
         }
+        if (method in SKILL_OPERATIONS) {
+            if (!enabled || !marker.isFile) {
+                throw SkillLibraryFailure(SkillLibraryFailure.Reason.EnvironmentUnavailable)
+            }
+            require(contained(root, LOCAL_SKILL_DIRECTORY) == File(root.canonicalFile, skillsDirectory.relativeTo(root).path))
+            return callSkillLibrary(method, args)
+        }
         check(enabled && marker.isFile)
         val session = requireNotNull(args.getString("session"))
         val workspace = File(root, "home/workspace/" + digest(session.toByteArray())).apply { mkdirs() }
         return when (method) {
-            "importFile", "prepareSkill" -> {
+            "importFile" -> {
                 val descriptor = requireNotNull(args.getParcelable<android.os.ParcelFileDescriptor>("descriptor"))
                 val path = android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
-                    val exchange = RuntimeFileExchange(workspace)
-                    if (method == "prepareSkill") exchange.prepareSkill(input)
-                    else exchange.importFile(requireNotNull(args.getString("path")), input)
+                    RuntimeFileExchange(workspace).importFile(requireNotNull(args.getString("path")), input)
                 }
                 Bundle().apply { putString("path", "/home/workspace/${digest(session.toByteArray())}/$path") }
             }
@@ -189,6 +217,39 @@ internal class RuntimeEngine private constructor(private val context: Context) {
         }
     }
 
+    private fun callSkillLibrary(method: String, args: Bundle): Bundle {
+        fun name() = requireNotNull(args.getString("name"))
+        fun descriptor() = requireNotNull(args.getParcelable<ParcelFileDescriptor>("descriptor"))
+        return when (method) {
+            "skillContains" -> Bundle().apply { putBoolean("contains", skills.contains(name())) }
+            "skillCatalog" -> {
+                ParcelFileDescriptor.AutoCloseOutputStream(descriptor()).use(skills::copyCatalog)
+                Bundle()
+            }
+            "skillRead" -> {
+                ParcelFileDescriptor.AutoCloseOutputStream(descriptor()).use { output ->
+                    skills.copyEnabledArchive(name(), output)
+                }
+                Bundle()
+            }
+            "skillInstall" -> {
+                ParcelFileDescriptor.AutoCloseInputStream(descriptor()).use { input ->
+                    skills.install(name(), input, args.getBoolean("allowReplace"))
+                }
+                Bundle()
+            }
+            "skillRemove" -> Bundle().also { skills.remove(name()) }
+            "skillSetEnabled" -> Bundle().also { skills.setEnabled(name(), args.getBoolean("enabled")) }
+            "prepareSkill" -> {
+                val prefix = "/home/workspace/" + digest(requireNotNull(args.getString("session")).toByteArray())
+                val workspace = contained(root, prefix).apply { mkdirs() }
+                val path = RuntimeFileExchange(workspace).prepareSkill { output -> skills.copyEnabledArchive(name(), output) }
+                Bundle().apply { putString("path", "$prefix/$path") }
+            }
+            else -> error("Unknown skill operation")
+        }
+    }
+
     /** 导出只打开当前会话文件，描述符通过 Provider.openFile 的返回值转移给调用方。 */
     fun openExportFile(session: String, path: String): android.os.ParcelFileDescriptor {
         check(enabled && marker.isFile)
@@ -202,6 +263,52 @@ internal class RuntimeEngine private constructor(private val context: Context) {
 
     private fun variables(): JSONObject = preferences.getString("variables", null)?.let { JSONObject(cipher.decryptOrThrow(it)) } ?: JSONObject()
 
+    fun openTerminal() {
+        check(marker.isFile)
+        if (terminal.active) return
+        val home = contained(root, TERMINAL_HOME)
+        if (!home.isDirectory && !home.mkdirs()) throw IOException("Unable to create terminal home")
+        refreshDns()
+        val environment = System.getenv().toMutableMap().apply {
+            putAll(prootEnvironment(TERMINAL_HOME))
+            put("TERM", "xterm-256color")
+            put("COLORTERM", "truecolor")
+        }
+        terminal.open(prootCommand(TERMINAL_HOME, "/bin/bash", "-i"), root.absolutePath, environment)
+    }
+
+    private fun refreshDns() {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val network = connectivity.activeNetwork ?: return
+        try {
+            RuntimeDnsConfig.write(root, connectivity.getLinkProperties(network)?.dnsServers.orEmpty())
+        } catch (_: IOException) {
+            Log.w(TAG, "DNS refresh failed; using previous configuration")
+        }
+    }
+
+    private fun prootCommand(workPath: String, vararg command: String): List<String> {
+        // Android SELinux 禁止硬链接时由 PRoot 模拟，保证 dpkg 等标准工具可写入备份。
+        return listOf(
+            "${context.applicationInfo.nativeLibraryDir}/libproot.so",
+            "--link2symlink", "--kill-on-exit", "-0", "-r", root.absolutePath,
+            "-b", "/dev", "-b", "/proc", "-w", workPath,
+        ) + command
+    }
+
+    private fun prootEnvironment(home: String): Map<String, String> {
+        val native = context.applicationInfo.nativeLibraryDir
+        return mapOf(
+            "LD_LIBRARY_PATH" to native,
+            "PROOT_LOADER" to "$native/libproot-loader.so",
+            "PROOT_TMP_DIR" to context.cacheDir.absolutePath,
+            "PROOT_NO_SECCOMP" to "1",
+            "HOME" to home,
+            "PATH" to "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "LANG" to "C.UTF-8",
+        )
+    }
+
     private fun execute(
         session: String,
         command: String,
@@ -213,16 +320,7 @@ internal class RuntimeEngine private constructor(private val context: Context) {
         input: RuntimeJobInput? = null,
     ): Bundle {
         check(enabled); require(command.length <= 100_000 && timeout >= 0)
-        val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        val network = connectivity.activeNetwork
-        if (network != null) {
-            try {
-                RuntimeDnsConfig.write(root, connectivity.getLinkProperties(network)?.dnsServers.orEmpty())
-            } catch (_: IOException) {
-                Log.w(TAG, "DNS refresh failed; using previous configuration")
-            }
-        }
-        val native = context.applicationInfo.nativeLibraryDir
+        refreshDns()
         val workPath = "/home/workspace/" + digest(session.toByteArray())
         val workspace = File(root, workPath.trimStart('/')).apply { mkdirs() }
         // HOME 全局共享、不随会话隔离：工具的登录态/配置（~/.config、~/.netease_mcp_device.json 等）
@@ -233,14 +331,11 @@ internal class RuntimeEngine private constructor(private val context: Context) {
         val guestPidPath = "$workPath/.gimi-jobs/$id.pid"
         val pidFile = contained(workspace, ".gimi-jobs/$id.pid")
         pidFile.parentFile!!.mkdirs()
-        // Android SELinux 禁止硬链接时由 PRoot 模拟，保证 dpkg 等标准工具可写入备份。
-        val builder = ProcessBuilder("$native/libproot.so", "--link2symlink", "--kill-on-exit", "-0", "-r", root.absolutePath,
-            "-b", "/dev", "-b", "/proc", "-w", workPath, "/bin/sh", "-c", shellScript, "gimi", command, if (keepAlive) "1" else "0", guestPidPath)
+        val builder = ProcessBuilder(
+            prootCommand(workPath, "/bin/sh", "-c", shellScript, "gimi", command, if (keepAlive) "1" else "0", guestPidPath),
+        )
         builder.environment().apply {
-            put("LD_LIBRARY_PATH", native); put("PROOT_LOADER", "$native/libproot-loader.so")
-            put("PROOT_TMP_DIR", context.cacheDir.absolutePath); put("PROOT_NO_SECCOMP", "1")
-            put("HOME", homePath); put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
-            put("LANG", "C.UTF-8")
+            putAll(prootEnvironment(homePath))
             val vars = variables(); vars.keys().forEach { put(it, vars.getString(it)) }
         }
         val process = builder.start()
@@ -291,28 +386,73 @@ internal class RuntimeEngine private constructor(private val context: Context) {
         }
     }
 
-    fun install() {
-        if (!installing.compareAndSet(false, true)) return
-        failed = false; canceled = false
+    fun terminalInstallStatus(): RuntimeInstallStatus = synchronized(installationLock) {
+        val request = installation
+        RuntimeInstallStatus(
+            installed = marker.isFile,
+            installing = request != null,
+            progress = progress,
+            failed = failed,
+            canCancel = request?.owners?.contains(InstallOwner.Terminal) == true,
+        )
+    }
+
+    fun install() = install(InstallOwner.Agent)
+
+    fun installFromTerminal() = install(InstallOwner.Terminal)
+
+    fun cancelTerminalInstall() = synchronized(installationLock) { cancelInstall(InstallOwner.Terminal) }
+
+    private fun cancelInstall(owner: InstallOwner) {
+        val request = installation ?: return
+        request.owners.remove(owner)
+        if (request.owners.isEmpty()) request.canceled = true
+    }
+
+    private fun install(owner: InstallOwner) {
+        val request = synchronized(installationLock) {
+            if (marker.isFile) {
+                if (owner == InstallOwner.Agent) enable()
+                return
+            }
+            installation?.let {
+                if (!it.canceled) it.owners.add(owner)
+                return
+            }
+            failed = false
+            progress = 0
+            Installation(owner).also { installation = it }
+        }
         pool.submit {
             try {
-                RootfsInstaller(context).install({ installing.get() }, { progress = it })
-                marker.writeText("debian-trixie-arm64"); enabled = true
+                RootfsInstaller(context).install({ !request.canceled }, { progress = it }) { publishRootfs ->
+                    // 取消和最终提交共用锁，新入口不能覆盖刚完成的 rootfs。
+                    synchronized(installationLock) {
+                        if (request.canceled) throw IOException("Installation canceled")
+                        publishRootfs()
+                        marker.writeText("debian-trixie-arm64")
+                        if (InstallOwner.Agent in request.owners) enabled = true
+                    }
+                }
                 context.contentResolver.notifyChange(DocumentsContract.buildRootsUri(RuntimeDocumentsProvider.AUTHORITY), null)
             } catch (error: IOException) {
                 // 安装是跨进程后台任务：失败原因必须留痕，否则 UI 只有布尔值无法定位。
                 Log.w(TAG, "install failed: ${error.javaClass.simpleName}: ${error.message}")
-                failed = !canceled
+                failed = !request.canceled
             } catch (error: Exception) {
                 // chmod 等抛出的 ErrnoException 不是 IOException；兜底标记失败避免状态卡在安装中。
                 Log.w(TAG, "install crashed: ${error.javaClass.simpleName}: ${error.message}")
-                failed = true
+                failed = !request.canceled
             }
-            finally { installing.set(false); canceled = false }
+            finally { synchronized(installationLock) { installation = null } }
         }
     }
 
     companion object {
+        private const val TERMINAL_HOME = "/home/user"
+        private val SKILL_OPERATIONS = setOf(
+            "skillContains", "skillCatalog", "skillRead", "skillInstall", "skillRemove", "skillSetEnabled", "prepareSkill",
+        )
         private const val TAG = "RuntimeInstall"
         /** 前台 execute 走 binder call 的超时上限；startJob 传 0 表示无界（可 StopJob）不受此限。 */
         private const val MAX_SYNC_TIMEOUT_MILLIS = 600_000L

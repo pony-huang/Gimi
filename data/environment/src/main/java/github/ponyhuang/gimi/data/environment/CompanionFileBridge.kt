@@ -20,11 +20,12 @@ import kotlinx.coroutines.withContext
 import androidx.core.net.toUri
 
 /** 大文件经描述符传输，控制消息只携带会话、路径与状态。 */
-class CompanionFileBridge @Inject constructor(
+internal class CompanionFileBridge @Inject constructor(
     @ApplicationContext private val context: Context,
     private val environment: EnvironmentRepository,
     private val documents: DocumentSearchRepository,
     private val storage: StorageRegistry,
+    private val skills: CompanionSkillLibrary,
 ) : EnvironmentFileBridge {
     private fun call(method: String, args: Bundle): Bundle {
         val result = context.contentResolver.call("content://$RUNTIME_PACKAGE".toUri(), method, null, args)
@@ -59,14 +60,7 @@ class CompanionFileBridge @Inject constructor(
         }
     }
 
-    override suspend fun prepareSkill(session: String, archivePath: String): String = withContext(Dispatchers.IO) {
-        checkReady()
-        ParcelFileDescriptor.open(File(archivePath), ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
-            call("prepareSkill", Bundle().apply {
-                putString("session", session); putParcelable("descriptor", descriptor)
-            }).getString("path") ?: throw IOException("Missing path")
-        }
-    }
+    override suspend fun prepareSkill(session: String, name: String): String = skills.prepareInSession(session, name)
 
     override suspend fun publishFile(session: String, path: String): String = withContext(Dispatchers.IO) {
         checkReady()

@@ -84,6 +84,7 @@ class AndroidChatAttachmentRepository @Inject constructor(
                         AttachmentCategory.IMAGE -> persist(prepareImage(attachment))
                         AttachmentCategory.AUDIO,
                         AttachmentCategory.DOCUMENT,
+                        AttachmentCategory.VIDEO,
                         -> archiveDraftAttachment(
                             workspaceRoot = workspaceRoot,
                             legacyArchiveRoot = attachmentRoot,

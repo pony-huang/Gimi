@@ -7,6 +7,18 @@ data class InstalledSkill(
     val enabled: Boolean = true,
 )
 
+/** 设置页读取本地环境技能库的状态。 */
+sealed interface SkillLibraryState {
+    /** 尚未读到本地环境状态。 */
+    data object Loading : SkillLibraryState
+    /** 本地环境未就绪，技能库暂停使用。 */
+    data object Unavailable : SkillLibraryState
+    /** 本地环境已开启，但技能目录读取失败。 */
+    data object ReadFailed : SkillLibraryState
+    /** 技能库已就绪，包含可能为空的技能列表。 */
+    data class Available(val skills: List<InstalledSkill>) : SkillLibraryState
+}
+
 sealed interface SkillImportSource {
     /**
      * 从 HTTPS 地址获取归档，可从仓库归档中选择一个完整技能目录。
@@ -60,5 +72,6 @@ class SkillImportFailure(
         PreparedImportNotFound,
         ReplacementNotAllowed,
         StorageFailure,
+        EnvironmentUnavailable,
     }
 }

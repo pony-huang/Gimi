@@ -4,10 +4,10 @@ import github.ponyhuang.gimi.domain.skills.model.SkillImportSource
 import github.ponyhuang.gimi.domain.skills.repository.SkillRepository
 import javax.inject.Inject
 
-class ObserveInstalledSkillsUseCase @Inject constructor(
+class ObserveSkillLibraryUseCase @Inject constructor(
     private val repository: SkillRepository,
 ) {
-    operator fun invoke() = repository.observeInstalled()
+    operator fun invoke() = repository.observeLibrary()
 }
 
 class PrepareSkillImportUseCase @Inject constructor(

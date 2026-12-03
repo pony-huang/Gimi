@@ -11,6 +11,7 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.assumedVision
 import github.ponyhuang.gimi.domain.modelcatalog.model.CatalogLoadState
 import github.ponyhuang.gimi.domain.modelcatalog.model.CredentialSource
 import github.ponyhuang.gimi.domain.modelcatalog.model.DeletionImpact
+import github.ponyhuang.gimi.domain.modelcatalog.model.EXTRACTED_TEXT_TEMPLATE_IDS
 import github.ponyhuang.gimi.domain.modelcatalog.model.FILE_UPLOAD_TEMPLATE_IDS
 import github.ponyhuang.gimi.domain.modelcatalog.model.FileIngestMode
 import github.ponyhuang.gimi.domain.modelcatalog.model.DefaultModelRole
@@ -22,7 +23,8 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.ModelServiceDraft
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelServiceInstance
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelServiceTemplate
 import github.ponyhuang.gimi.domain.modelcatalog.model.withDerivedUploadCapabilities
-import github.ponyhuang.gimi.domain.modelcatalog.model.RealtimeVoiceOverride
+import github.ponyhuang.gimi.domain.modelcatalog.model.supportsFileUploadPreference
+import github.ponyhuang.gimi.domain.modelcatalog.model.supportsQwenDocumentFiles
 import github.ponyhuang.gimi.domain.modelcatalog.model.ResolvedAgentModel
 import github.ponyhuang.gimi.domain.modelcatalog.model.ResolvedServiceConnection
 import github.ponyhuang.gimi.domain.modelcatalog.model.ServiceCapability
@@ -88,8 +90,6 @@ class ModelServiceConfigurationStore @Inject constructor(
     private val _defaultSpeechSelection = MutableStateFlow(readSelection(DEFAULT_SPEECH_MODEL_KEY))
     private val _defaultTtsSelection = MutableStateFlow(readSelection(DEFAULT_TTS_MODEL_KEY))
     private val _defaultTtsVoice = MutableStateFlow(readStoredTtsVoice())
-    private val _defaultRealtimeSelection = MutableStateFlow(readSelection(DEFAULT_REALTIME_MODEL_KEY))
-    private val _defaultRealtimeVoice = MutableStateFlow(readRealtimeVoiceOverride())
 
     val loadState: StateFlow<ModelCatalogLoadState> = _loadState.asStateFlow()
     val templates: StateFlow<List<ModelServiceTemplate>> = _templates.asStateFlow()
@@ -104,10 +104,6 @@ class ModelServiceConfigurationStore @Inject constructor(
     /** Explicitly configured text-to-speech model; there is intentionally no implicit fallback. */
     val defaultTtsSelection: StateFlow<ModelSelection?> = _defaultTtsSelection.asStateFlow()
     val defaultTtsVoice: StateFlow<String> = _defaultTtsVoice.asStateFlow()
-    /** Explicitly configured Realtime model; null means the Realtime mode is unavailable. */
-    val defaultRealtimeSelection: StateFlow<ModelSelection?> = _defaultRealtimeSelection.asStateFlow()
-    /** Custom Realtime session voice; null means the selected model's vendor default voice. */
-    val defaultRealtimeVoice: StateFlow<RealtimeVoiceOverride?> = _defaultRealtimeVoice.asStateFlow()
 
     override val runtimeSelection: StateFlow<ModelSelection?> get() = currentSelection
     override val fastSelection: StateFlow<ModelSelection?> get() = fastModelSelection
@@ -182,10 +178,6 @@ class ModelServiceConfigurationStore @Inject constructor(
 
     override fun observeTtsVoice() = defaultTtsVoice
 
-    override fun observeRealtimeSelection() = defaultRealtimeSelection
-
-    override fun observeRealtimeVoice() = defaultRealtimeVoice
-
     override fun currentAssistantSelection(): ModelSelection? = defaultAssistantSelection.value
 
     override fun currentFastSelection(): ModelSelection? = fastModelSelection.value
@@ -195,10 +187,6 @@ class ModelServiceConfigurationStore @Inject constructor(
     override fun currentTtsSelection(): ModelSelection? = defaultTtsSelection.value
 
     override fun currentTtsVoice(): String = defaultTtsVoice.value
-
-    override fun currentRealtimeSelection(): ModelSelection? = defaultRealtimeSelection.value
-
-    override fun currentRealtimeVoice(): RealtimeVoiceOverride? = defaultRealtimeVoice.value
 
     override fun setRuntimeSelection(selection: ModelSelection?) {
         _currentSelection.value = selection
@@ -215,7 +203,7 @@ class ModelServiceConfigurationStore @Inject constructor(
                 templateId = draft.templateId,
                 isEnabled = true,
                 isOfficialToolsEnabled = draft.isOfficialToolsEnabled,
-                isFileUploadEnabled = draft.isFileUploadEnabled && draft.templateId in FILE_UPLOAD_TEMPLATE_IDS,
+                isFileUploadEnabled = draft.isFileUploadEnabled && supportsFileUploadPreference(draft.templateId),
                 sharedApiKey = draft.sharedApiKey.trim(),
                 connections = normalizedConnections(draft.connections, template),
             )
@@ -236,7 +224,7 @@ class ModelServiceConfigurationStore @Inject constructor(
             val updated = current.copy(
                 name = draft.name.trim(),
                 isOfficialToolsEnabled = draft.isOfficialToolsEnabled,
-                isFileUploadEnabled = if (current.templateId in FILE_UPLOAD_TEMPLATE_IDS) {
+                isFileUploadEnabled = if (supportsFileUploadPreference(current.templateId)) {
                     draft.isFileUploadEnabled
                 } else {
                     false
@@ -272,7 +260,7 @@ class ModelServiceConfigurationStore @Inject constructor(
             synchronized(settingsMutationLock) {
                 val current = _instances.value.firstOrNull { it.id == instanceId } ?: return@synchronized false
                 // 开关只对该厂商实例有意义；其他模板保持关闭并拒绝写入，避免出现无效开关状态。
-                if (current.templateId !in FILE_UPLOAD_TEMPLATE_IDS) return@synchronized false
+                if (!supportsFileUploadPreference(current.templateId)) return@synchronized false
                 commitConfiguration(
                     _instances.value.map {
                         if (it.id == instanceId) current.copy(isFileUploadEnabled = enabled) else it
@@ -303,11 +291,9 @@ class ModelServiceConfigurationStore @Inject constructor(
         if (_fastModelSelection.value?.instanceId == instanceId) roles += DefaultModelRole.Fast
         if (_defaultSpeechSelection.value?.instanceId == instanceId) roles += DefaultModelRole.SpeechRecognition
         if (_defaultTtsSelection.value?.instanceId == instanceId) roles += DefaultModelRole.SpeechSynthesis
-        if (_defaultRealtimeSelection.value?.instanceId == instanceId) roles += DefaultModelRole.Realtime
         return DeletionImpact(
             roles = roles,
             hasTtsVoiceBinding = _defaultTtsSelection.value?.instanceId == instanceId,
-            hasRealtimeVoiceBinding = _defaultRealtimeVoice.value?.selection?.instanceId == instanceId,
         )
     }
 
@@ -363,14 +349,25 @@ class ModelServiceConfigurationStore @Inject constructor(
      * 文档进入方式按实例级开关推导：开启且走 OpenAI 兼容协议时为厂商 file 引用，
      * 协议适配器据此分派支持 file 块的实现；支持上传的模板在开关关闭时降为路径文本
      * （不传输内容，agent 自行决定是否用环境工具读取）；其余情况维持内联语义。
+     *
+     * 抽取内联厂商（Kimi）例外：仅 OpenAI 兼容连接开放上传，文档走 EXTRACTED_TEXT
+     * （厂商抽取 Markdown 内联进消息，聊天请求不携带 file_id）；其 Anthropic 连接
+     * 不提供上传开关，强制 PATH_TEXT。视频附件不经本函数——它按类别走 FILE_REFERENCE
+     * 上传引用，与文档模式无关。
      */
     private fun derivedDocumentIngestMode(resolved: ResolvedServiceConnection): FileIngestMode {
-        if (resolved.templateId !in FILE_UPLOAD_TEMPLATE_IDS) return FileIngestMode.INLINE
+        val qwenDocuments = supportsQwenDocumentFiles(resolved.templateId, resolved.protocol, resolved.modelId)
+        if (!qwenDocuments && resolved.templateId !in FILE_UPLOAD_TEMPLATE_IDS) return FileIngestMode.INLINE
         val uploadEnabled = resolved.instanceId.let { instanceId ->
             _instances.value.firstOrNull { it.id == instanceId }?.isFileUploadEnabled == true
         }
+        if (qwenDocuments) return if (uploadEnabled) FileIngestMode.FILE_REFERENCE else FileIngestMode.INLINE
         return when {
             !uploadEnabled -> FileIngestMode.PATH_TEXT
+            resolved.templateId in EXTRACTED_TEXT_TEMPLATE_IDS -> when (resolved.protocol) {
+                ApiProtocol.OpenaiChatcompletions -> FileIngestMode.EXTRACTED_TEXT
+                else -> FileIngestMode.PATH_TEXT
+            }
             resolved.protocol == ApiProtocol.OpenaiChatcompletions -> FileIngestMode.FILE_REFERENCE
             else -> FileIngestMode.INLINE
         }
@@ -405,10 +402,6 @@ class ModelServiceConfigurationStore @Inject constructor(
 
     override fun selectTtsVoice(voiceId: String) = setDefaultTtsVoice(voiceId)
 
-    override fun selectRealtimeModel(selection: ModelSelection?) = setDefaultRealtimeSelection(selection)
-
-    override fun selectRealtimeVoice(override: RealtimeVoiceOverride?) = setDefaultRealtimeVoice(override)
-
     fun setDefaultAssistantSelection(selection: ModelSelection?) {
         _defaultAssistantSelection.value = selection
         persistSelection(DEFAULT_ASSISTANT_MODEL_KEY, selection)
@@ -437,22 +430,6 @@ class ModelServiceConfigurationStore @Inject constructor(
         val normalized = voiceId.trim()
         _defaultTtsVoice.value = normalized
         preferences.edit { putString(DEFAULT_TTS_VOICE_KEY, normalized) }
-    }
-
-    fun setDefaultRealtimeSelection(selection: ModelSelection?) {
-        _defaultRealtimeSelection.value = selection
-        persistSelection(DEFAULT_REALTIME_MODEL_KEY, selection)
-    }
-
-    fun setDefaultRealtimeVoice(override: RealtimeVoiceOverride?) {
-        _defaultRealtimeVoice.value = override
-        preferences.edit {
-            if (override == null) {
-                remove(DEFAULT_REALTIME_VOICE_KEY)
-            } else {
-                putString(DEFAULT_REALTIME_VOICE_KEY, modelCatalogJson.encodeToString(override))
-            }
-        }
     }
 
     fun setCurrentSelection(selection: ModelSelection?) {
@@ -487,12 +464,10 @@ class ModelServiceConfigurationStore @Inject constructor(
         speechSelection = _defaultSpeechSelection.value,
         ttsSelection = _defaultTtsSelection.value,
         ttsVoiceId = _defaultTtsVoice.value,
-        realtimeSelection = _defaultRealtimeSelection.value,
-        realtimeVoice = _defaultRealtimeVoice.value,
     )
 
     /**
-     * 删除实例后的一致性视图：清掉引用该实例的默认分配，音色覆盖绑定在该实例时一并清除，
+     * 删除实例后的一致性视图：清掉引用该实例的默认分配，
      * 朗读音色在合成默认被清理时回落到应用默认值。
      */
     private fun configurationWithClearedReferences(
@@ -508,8 +483,6 @@ class ModelServiceConfigurationStore @Inject constructor(
         val fast = keeps(_fastModelSelection.value)
         val speech = keeps(_defaultSpeechSelection.value)
         val tts = keeps(_defaultTtsSelection.value)
-        val realtime = keeps(_defaultRealtimeSelection.value)
-        val realtimeVoice = _defaultRealtimeVoice.value?.takeIf { it.selection.instanceId != removedInstanceId }
         // 朗读音色跟随合成默认模型；默认被清理时音色回到未配置，由运行期回落服务默认音色。
         val ttsVoiceCleared = _defaultTtsSelection.value?.instanceId == removedInstanceId
         val ttsVoiceId = if (ttsVoiceCleared) "" else _defaultTtsVoice.value
@@ -519,8 +492,6 @@ class ModelServiceConfigurationStore @Inject constructor(
             speechSelection = speech,
             ttsSelection = tts,
             ttsVoiceId = ttsVoiceId,
-            realtimeSelection = realtime,
-            realtimeVoice = realtimeVoice,
         )
     }
 
@@ -542,10 +513,7 @@ class ModelServiceConfigurationStore @Inject constructor(
         persistSelection(DEFAULT_SPEECH_MODEL_KEY, stored.speechSelection)
         _defaultTtsSelection.value = stored.ttsSelection
         persistSelection(DEFAULT_TTS_MODEL_KEY, stored.ttsSelection)
-        _defaultRealtimeSelection.value = stored.realtimeSelection
-        persistSelection(DEFAULT_REALTIME_MODEL_KEY, stored.realtimeSelection)
         setDefaultTtsVoice(stored.ttsVoiceId)
-        setDefaultRealtimeVoice(stored.realtimeVoice)
     }
 
     /** 保存前归一化连接：厂商自有端点回贴模板默认值，协议回落到模板允许集合。 */
@@ -680,12 +648,6 @@ class ModelServiceConfigurationStore @Inject constructor(
             runCatching { modelCatalogJson.decodeFromString<ModelSelection>(encoded) }.getOrNull()
         }
 
-    /** 读取 Realtime 音色覆盖；损坏的持久化数据按未配置处理。 */
-    private fun readRealtimeVoiceOverride(): RealtimeVoiceOverride? =
-        preferences.getString(DEFAULT_REALTIME_VOICE_KEY, null)?.let { encoded ->
-            runCatching { modelCatalogJson.decodeFromString<RealtimeVoiceOverride>(encoded) }.getOrNull()
-        }
-
     /**
      * 读取朗读音色；未配置返回空串，生效音色由合成仓储回落到当前服务的第一个内置音色。
      * 旧版用 `mimo_default` 当「未配置」哨兵值，会把 MiMo 专属音色原样发给其他厂商
@@ -712,8 +674,6 @@ class ModelServiceConfigurationStore @Inject constructor(
 
         /** 已废弃的「未配置」哨兵值；仅为兼容旧存储保留归一判断，存储版本升级后移除。 */
         const val LEGACY_TTS_VOICE_SENTINEL = "mimo_default"
-        const val DEFAULT_REALTIME_MODEL_KEY = "default_realtime_model"
-        const val DEFAULT_REALTIME_VOICE_KEY = "default_realtime_voice"
         const val KEY_ALIAS = "model_service_configuration_key"
     }
 }
@@ -819,8 +779,6 @@ internal data class StoredDefaultSelections(
     val speechSelection: ModelSelection?,
     val ttsSelection: ModelSelection?,
     val ttsVoiceId: String,
-    val realtimeSelection: ModelSelection?,
-    val realtimeVoice: RealtimeVoiceOverride?,
 )
 
 /** 协议持久化名到枚举的解析；未知取值返回 null，由上层丢弃该连接。 */

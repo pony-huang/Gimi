@@ -12,4 +12,4 @@ Baidu Maps, Amap, and Tencent Maps each have one configuration. The settings pag
 | [Amap](https://lbs.amap.com/api/mcp-server/gettingstarted) | `https://mcp.amap.com/mcp` | Key in `key` |
 | [Tencent Maps](https://lbs.qq.com/service/MCPServer/MCPServerGuide/userGuide) | `https://mcp.map.qq.com/mcp` | WebService API Key in `key`, with `format=0` |
 
-The APK declares connections from its saved configuration and uses the existing encrypted plugin configuration store. The agent sees provider-specific tool names in both resident and on-demand mode. MCP calls use the original tool names. See [Host ownership of plugin MCP](../adr/0001-host-owned-plugin-mcp.md).
+The APK declares connections from its saved configuration and uses the existing encrypted plugin configuration store. The agent sees provider-specific tool names in both resident and on-demand mode. MCP calls use the original tool names.

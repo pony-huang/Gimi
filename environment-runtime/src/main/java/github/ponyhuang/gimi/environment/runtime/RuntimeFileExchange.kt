@@ -2,6 +2,7 @@ package github.ponyhuang.gimi.environment.runtime
 
 import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -22,12 +23,13 @@ internal class RuntimeFileExchange(private val workspace: File) {
         return target.relativeTo(workspace).invariantSeparatorsPath
     }
 
-    fun prepareSkill(input: InputStream): String {
+    fun prepareSkill(writeArchive: (OutputStream) -> Unit): String {
         val cache = File(workspace, ".skills").apply { mkdirs() }
         val archive = File.createTempFile("skill-", ".zip", cache)
         val staging = File(cache, ".prepare-${UUID.randomUUID()}").apply { mkdirs() }
         try {
-            archive.outputStream().use { copyBounded(input, it) }
+            archive.outputStream().use(writeArchive)
+            require(archive.length() <= LIMIT)
             val digest = MessageDigest.getInstance("SHA-256")
             archive.inputStream().use { source ->
                 val buffer = ByteArray(8192)
@@ -40,22 +42,7 @@ internal class RuntimeFileExchange(private val workspace: File) {
             val hash = digest.digest().joinToString("") { "%02x".format(it) }
             val target = File(cache, hash)
             if (!target.isDirectory) {
-                ZipInputStream(archive.inputStream()).use { zip ->
-                    var count = 0
-                    var total = 0L
-                    while (true) {
-                        val entry = zip.nextEntry ?: break
-                        require(++count <= 2000)
-                        require(!entry.name.startsWith("/") && !entry.name.contains('\\'))
-                        val file = RuntimeEngine.contained(staging, entry.name)
-                        require(file != staging.canonicalFile)
-                        if (entry.isDirectory) file.mkdirs() else {
-                            file.parentFile!!.mkdirs()
-                            file.outputStream().use { total += copyBounded(zip, it, LIMIT - total) }
-                        }
-                    }
-                }
-                require(File(staging, "SKILL.md").isFile)
+                archive.inputStream().use { extractSkill(it, staging) }
                 synchronized(RuntimeFileExchange::class.java) {
                     if (!target.exists()) Files.move(staging.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
                 }
@@ -65,8 +52,32 @@ internal class RuntimeFileExchange(private val workspace: File) {
     }
 
     companion object {
-        private const val LIMIT = 100L * 1024 * 1024
-        private fun copyBounded(input: InputStream, output: java.io.OutputStream, limit: Long = LIMIT): Long {
+        internal const val LIMIT = 100L * 1024 * 1024
+        internal const val SKILL_ENTRY_LIMIT = 2_000
+
+        /** 安装与会话快照使用同一套 ZIP 路径和体积校验，调用方持有独立暂存目录。 */
+        internal fun extractSkill(input: InputStream, staging: File) {
+            ZipInputStream(input.buffered()).use { zip ->
+                val paths = mutableSetOf<String>()
+                var total = 0L
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val path = entry.name.trimEnd('/')
+                    require('\\' !in path && path.split('/').none { it.isEmpty() || it == "." || it == ".." })
+                    require(paths.add(path) && paths.size <= SKILL_ENTRY_LIMIT)
+                    val target = RuntimeEngine.contained(staging, path)
+                    if (entry.isDirectory) {
+                        Files.createDirectories(target.toPath())
+                    } else {
+                        Files.createDirectories(target.parentFile!!.toPath())
+                        target.outputStream().use { total += copyBounded(zip, it, LIMIT - total) }
+                    }
+                }
+            }
+            require(File(staging, "SKILL.md").isFile)
+        }
+
+        internal fun copyBounded(input: InputStream, output: OutputStream, limit: Long = LIMIT): Long {
             var total = 0L
             val buffer = ByteArray(8192)
             while (true) {

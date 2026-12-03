@@ -1,6 +1,7 @@
 <resources>
     <string name="environment_title">Environments</string>
     <string name="environment_local">Local environment</string>
+    <string name="environment_agent_local_execution">Agent local execution</string>
     <string name="environment_variables">Environment variables</string>
     <string name="environment_directory">Local directory tree</string>
     <string name="environment_manage">Manage environment</string>
@@ -40,8 +41,8 @@
     <string name="environment_save_unavailable">Save failed: cannot reach the local runtime. Go back and check the local environment status, then retry.</string>
     <string name="environment_files_unavailable">Unable to open system Files. Update the runtime component and check that the system Files app is available.</string>
     <string name="environment_error">Operation failed. Check environment status, variable names and permissions.</string>
-    <string name="environment_close_title">Disable local environment?</string>
-    <string name="environment_close_body">Running operations will stop. Environment files and installed dependencies will be kept.</string>
+    <string name="environment_close_title">Disable Agent local execution?</string>
+    <string name="environment_close_body">Local Agent tasks will stop. You can still open the LinuxRuntime terminal from the launcher.</string>
     <string name="environment_close">Stop and disable</string>
     <string name="environment_update_required">Update the runtime component to continue</string>
     <string name="environment_update_available">Runtime update available</string>
@@ -49,6 +50,8 @@
     <string name="environment_update_to">Update to %1$s</string>
     <string name="environment_update_title">Update runtime component?</string>
     <string name="environment_update_body">Local execution and environment installation will stop before updating. Debian, installed software and work files will be kept. The system installer will open next.</string>
+    <string name="environment_terminal_active">Desktop terminal session is running</string>
+    <string name="environment_update_terminal_body">Updating will end the terminal session and stop local Agent tasks. Saved files and installed packages will be kept.</string>
     <string name="environment_stop_update">Stop and update</string>
     <string name="environment_update_main_app">The runtime interface is incompatible with this app. Update the main app and try again.</string>
     <string name="environment_connection_unavailable">Connection unavailable. Installation status is unconfirmed.</string>

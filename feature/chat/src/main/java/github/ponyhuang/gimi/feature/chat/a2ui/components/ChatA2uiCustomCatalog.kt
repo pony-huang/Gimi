@@ -78,6 +78,7 @@ internal val chatA2uiCustomCatalog: A2uiCatalog = A2uiCatalog(
         ChatEntityCard,
         ChatMediaVolumeSlider,
         ChatFlashlightSwitch,
+        ChatVoiceCloneCard,
     ),
     isInline = true,
 )

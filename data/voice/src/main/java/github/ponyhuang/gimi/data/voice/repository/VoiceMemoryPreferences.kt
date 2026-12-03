@@ -11,7 +11,9 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,11 +34,29 @@ class VoiceMemoryPreferences @Inject constructor(
 
     private val mutableMemory = MutableStateFlow(readAll())
 
+    override val memoryChanges: Flow<Unit> = mutableMemory.map { }
+
     override suspend fun rememberVoice(pipeline: VoicePipeline, selection: ModelSelection, voiceId: String) = writeMutex.withLock {
         val key = pipeline to selection
         if (mutableMemory.value[key] == voiceId) return@withLock
         // 写互斥下的读-改-写：并发记忆同一链路时后写不丢前写。
         val next = mutableMemory.value + (key to voiceId)
+        persistMemory(pipeline, next)
+        mutableMemory.value = next
+    }
+
+    override suspend fun forgetVoice(pipeline: VoicePipeline, selection: ModelSelection) = writeMutex.withLock {
+        val key = pipeline to selection
+        if (key !in mutableMemory.value) return@withLock
+        val next = mutableMemory.value - key
+        persistMemory(pipeline, next)
+        mutableMemory.value = next
+    }
+
+    private suspend fun persistMemory(
+        pipeline: VoicePipeline,
+        next: Map<Pair<VoicePipeline, ModelSelection>, String>,
+    ) {
         // 先同步落盘再更新内存：写入失败异常上抛，调用方据此保留原状态并提示重试。
         // commit 是磁盘 IO，切到 IO 调度器执行，避免调用方（通常是 Main）被阻塞。
         val persisted = withContext(Dispatchers.IO) {
@@ -45,7 +65,6 @@ class VoiceMemoryPreferences @Inject constructor(
             editor.commit()
         }
         if (!persisted) throw IOException("Failed to persist voice memory")
-        mutableMemory.value = next
     }
 
     override fun rememberedVoice(pipeline: VoicePipeline, selection: ModelSelection): String? =

@@ -50,6 +50,49 @@ class A2uiAsyncCreateTest {
     }
 
     @Test
+    fun voiceClonePresetTemplateRendersDirectlyWithOptionalPrefillWithoutUiModel() = runTest {
+        val execution = execution(
+            InMemorySessionService(),
+            createArgs = mapOf(
+                "intent" to "create",
+                "template_id" to "voice_clone",
+                "data" to """{"voiceId":"voice_prefill_01","previewText":"测试试听","noiseReduction":true}""",
+            ),
+        ) { error("Unexpected UI model request") }
+
+        val documents = execution.send("clone my voice", emptyList()).toList()
+            .flatMap { it.functionResponses }.mapNotNull { it.a2uiDocument }
+        assertEquals(1, documents.size)
+        val joined = documents.single().messages.joinToString("\n")
+        assertTrue(joined.contains("VoiceCloneCard"))
+        assertTrue(joined.contains("voice_prefill_01"))
+        assertTrue(joined.contains("测试试听"))
+        assertTrue(joined.contains("\"noiseReduction\":true"))
+        assertTrue(joined.contains("\"submitted\":false"))
+    }
+
+    @Test
+    fun qwenVoiceClonePresetUsesNativeTargetModelAndQwenFormBindings() = runTest {
+        val execution = execution(
+            InMemorySessionService(),
+            createArgs = mapOf(
+                "intent" to "create",
+                "template_id" to "qwen_voice_clone",
+                "data" to """{"prefix":"host1","targetModel":"qwen-audio-3.1-realtime-plus"}""",
+            ),
+        ) { error("Unexpected UI model request") }
+
+        val documents = execution.send("clone a Qwen voice", emptyList()).toList()
+            .flatMap { it.functionResponses }.mapNotNull { it.a2uiDocument }
+        val messages = documents.single().messages.joinToString("\n")
+        assertTrue(messages.contains("\"provider\":\"qwen\""))
+        assertTrue(messages.contains("\"path\":\"/prefix\""))
+        assertTrue(messages.contains("\"path\":\"/targetModel\""))
+        assertTrue(messages.contains("\"targetModel\":\"qwen-audio-3.1-realtime-plus\""))
+        assertFalse(messages.contains("promptAudioPath"))
+    }
+
+    @Test
     fun invalidCompositionCanBeCorrectedOnceWithoutCallingTheUiModel() = runTest {
         val execution = execution(
             InMemorySessionService(),
@@ -300,6 +343,6 @@ class A2uiAsyncCreateTest {
         sessions.createSession(key)
         return AdkChatAgentRepository(runner).createExecution("chat", ModelSelection("service", "group", "fixture"),
             a2uiCapabilities = A2uiCapabilities("catalog",
-                """{"components":{"Column":{},"Text":{},"Button":{},"Image":{},"MediaVolumeSlider":{},"FlashlightSwitch":{}}}"""))
+                """{"components":{"Column":{},"Text":{},"Button":{},"Image":{},"MediaVolumeSlider":{},"FlashlightSwitch":{},"VoiceCloneCard":{}}}"""))
     }
 }

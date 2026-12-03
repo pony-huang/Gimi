@@ -1,6 +1,7 @@
 package github.ponyhuang.gimi.feature.modelsettings.detail
 
 import androidx.annotation.StringRes
+import github.ponyhuang.gimi.domain.modelcatalog.model.OfficialToolIds
 import github.ponyhuang.gimi.feature.modelsettings.R
 
 /**
@@ -34,6 +35,14 @@ internal val officialToolCopyById: Map<String, OfficialToolCopy> = mapOf(
     "minimax_image_generation" to OfficialToolCopy(
         R.string.modelsettings_tool_name_image_generation,
         R.string.modelsettings_tool_desc_image_generation,
+    ),
+    "minimax_voice_cloning" to OfficialToolCopy(
+        R.string.modelsettings_tool_name_voice_cloning,
+        R.string.modelsettings_tool_desc_voice_cloning,
+    ),
+    OfficialToolIds.QWEN_VOICE_CLONING to OfficialToolCopy(
+        R.string.modelsettings_tool_name_voice_cloning,
+        R.string.modelsettings_tool_desc_qwen_voice_cloning,
     ),
     "gemini_web_search" to OfficialToolCopy(
         R.string.modelsettings_tool_name_google_search,

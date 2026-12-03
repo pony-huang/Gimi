@@ -13,6 +13,7 @@ import github.ponyhuang.gimi.data.agent.tools.search.ToolCandidateSource
 import github.ponyhuang.gimi.data.agent.tools.search.ToolsetCandidateSource
 import github.ponyhuang.gimi.domain.conversation.model.ToolAccessMode
 import github.ponyhuang.gimi.domain.sandbox.SandboxSettingsRepository
+import github.ponyhuang.gimi.domain.skills.repository.SkillLibraryStorage
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,10 +23,14 @@ class SandboxToolContribution @Inject constructor(
     private val tools: SandboxTools,
     private val settings: SandboxSettingsRepository,
     private val installSkill: InstallSkillFromSandboxTool,
+    private val library: SkillLibraryStorage,
 ) : AgentContribution {
     private val sandboxTools = object : Toolset {
-        override suspend fun getTools(readonlyContext: ReadonlyContext?): List<BaseTool> =
-            if (settings.configuration.value.isReady) tools.getTools(readonlyContext) + installSkill else emptyList()
+        override suspend fun getTools(readonlyContext: ReadonlyContext?): List<BaseTool> {
+            if (!settings.configuration.value.isReady) return emptyList()
+            val sandboxTools = tools.getTools(readonlyContext)
+            return if (library.isAvailable()) sandboxTools + installSkill else sandboxTools
+        }
         override fun close() = tools.close()
     }
     override val id: String = "sandbox"

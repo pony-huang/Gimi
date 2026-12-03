@@ -21,7 +21,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 /**
- * OpenAI Files 协议客户端（含 DeepSeek 兼容路径）：multipart 字段顺序、purpose 映射、
+ * OpenAI Files 协议客户端：multipart 字段顺序、purpose 映射、
  * 文件名清洗、错误归类、游标分页映射与统一 DTO 装配。
  */
 class OpenAiProtocolFileClientTest {
@@ -62,40 +62,10 @@ class OpenAiProtocolFileClientTest {
     private fun base(): String = server.url("/").toString().trimEnd('/')
 
     @Test
-    fun successCarriesPurposeBeforeFileAndReturnsParsedFields() = runBlocking {
-        server.enqueue(
-            MockResponse().setHeader("Content-Type", "application/json").setBody(
-                "{\"id\":\"file-abc\",\"object\":\"file\",\"bytes\":16,\"created_at\":1700000000," +
-                    "\"filename\":\"doc.pdf\",\"purpose\":\"rich_layout_recognition\"}",
-            ),
-        )
-        val result = client.upload("deepseek", base(), "key", request(draftFile()))
-        assertTrue("result=$result", result is VendorFileUploadResult.Uploaded)
-        result as VendorFileUploadResult.Uploaded
-        assertEquals("file-abc", result.fileId)
-        assertEquals(16L, result.bytes)
-        assertEquals(1700000000L, result.createdAtEpochSeconds)
-
-        val recorded = server.takeRequest()
-        assertEquals("/files", recorded.path)
-        assertEquals("Bearer key", recorded.getHeader("Authorization"))
-        assertTrue(
-            "File uploads require multipart/form-data",
-            recorded.getHeader("Content-Type").orEmpty().startsWith("multipart/form-data; boundary="),
-        )
-        // 厂商要求 purpose 字段先于 file 字段。
-        val body = recorded.body.readUtf8()
-        val purposeIndex = body.indexOf("name=\"purpose\"")
-        val fileIndex = body.indexOf("name=\"file\"")
-        assertTrue("purpose=$purposeIndex file=$fileIndex", purposeIndex in 0 until fileIndex)
-        assertTrue(body.contains("rich_layout_recognition"))
-    }
-
-    @Test
     fun chineseDisplayNameIsSanitizedInMultipartHeader() = runBlocking {
         server.enqueue(success())
         val result = client.upload(
-            "deepseek",
+            "openai",
             base(),
             "key",
             request(draftFile("doc.pdf"), displayName = "季度财报.pdf"),
@@ -108,32 +78,6 @@ class OpenAiProtocolFileClientTest {
     }
 
     @Test
-    fun deepSeekLayoutMimeMapsToRichLayoutRecognitionAndOthersToUserData() = runBlocking {
-        server.enqueue(success())
-        client.upload("deepseek", base(), "key", request(draftFile("a.csv"), "text/csv"))
-        assertTrue(server.takeRequest().body.readUtf8().contains("user_data"))
-    }
-
-    @Test
-    fun deepSeekDetectsPdfContentWhenReportedMimeIsGeneric() = runBlocking {
-        server.enqueue(success())
-        val file = draftFile("attachment").apply { writeText("%PDF-1.7\n") }
-        val result = client.upload("deepseek", base(), "key", request(file, "application/octet-stream"))
-        assertTrue(result is VendorFileUploadResult.Uploaded)
-        val body = server.takeRequest().body.readUtf8()
-        assertTrue(body.contains("\r\nrich_layout_recognition\r\n"))
-        assertTrue(body.contains("Content-Type: application/pdf"))
-    }
-
-    @Test
-    fun deepSeekRejectsUnsupportedBinaryWithoutSendingRequest() = runBlocking {
-        server.enqueue(success())
-        val result = client.upload("deepseek", base(), "key", request(draftFile("blob.bin"), mime = "application/octet-stream"))
-        assertEquals(VendorFileFailureReason.UNSUPPORTED_FORMAT, (result as VendorFileUploadResult.Failure).reason)
-        assertEquals(0, server.requestCount)
-    }
-
-    @Test
     fun missingMimeHintStillUploadsWithOpenAiDefaults() = runBlocking {
         server.enqueue(success())
         val result = client.upload("openai", base(), "key", request(draftFile(), mime = ""))
@@ -142,48 +86,30 @@ class OpenAiProtocolFileClientTest {
     }
 
     @Test
-    fun nonDeepSeekVendorDefaultsToUserData() = runBlocking {
+    fun genericClientUsesItsOwnPurposeRegardlessOfVendor() = runBlocking {
         server.enqueue(success())
-        client.upload("openai", base(), "key", request(draftFile()))
+        client.upload("deepseek", base(), "key", request(draftFile()))
         assertTrue(server.takeRequest().body.readUtf8().contains("user_data"))
-    }
-
-    @Test
-    fun supportedMimeHintCanBeCorrectedByDeepSeekWithoutChangingOpenAi() = runBlocking {
-        val pdf = draftFile().apply { writeText("%PDF-1.7") }
-        val descriptor = request(pdf, "text/plain")
-        server.enqueue(success())
-        server.enqueue(success())
-
-        val deepSeek = client.upload("deepseek", base(), "key", descriptor)
-        assertEquals("application/pdf", (deepSeek as VendorFileUploadResult.Uploaded).resolvedMimeType)
-        assertTrue(server.takeRequest().body.readUtf8().contains("rich_layout_recognition"))
-
-        val openAi = client.upload("openai", base(), "key", descriptor)
-        assertTrue(openAi is VendorFileUploadResult.Uploaded)
-        val body = server.takeRequest().body.readUtf8()
-        assertTrue(body.contains("user_data"))
-        assertTrue(body.contains("Content-Type: text/plain"))
     }
 
     @Test
     fun http413MapsToTooLarge() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(413))
-        val result = client.upload("deepseek", base(), "key", request(draftFile()))
+        val result = client.upload("openai", base(), "key", request(draftFile()))
         assertEquals(VendorFileFailureReason.TOO_LARGE, (result as VendorFileUploadResult.Failure).reason)
     }
 
     @Test
     fun otherHttpErrorsMapToVendorError() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(400).setBody("{\"error\":{\"message\":\"bad\"}}"))
-        val result = client.upload("deepseek", base(), "key", request(draftFile()))
+        val result = client.upload("openai", base(), "key", request(draftFile()))
         assertEquals(VendorFileFailureReason.VENDOR_ERROR, (result as VendorFileUploadResult.Failure).reason)
     }
 
     @Test
     fun missingDraftFileMapsToNetworkFailure() = runBlocking {
         val result = client.upload(
-            "deepseek",
+            "openai",
             base(),
             "key",
             request(File(temporaryFolder.root, "gone.pdf")),
@@ -201,7 +127,7 @@ class OpenAiProtocolFileClientTest {
                     "],\"has_more\":true,\"last_id\":\"f2\"}",
             ),
         )
-        val result = client.listFiles("deepseek", base(), "key", limit = 2, cursor = "f0")
+        val result = client.listFiles("openai", base(), "key", limit = 2, cursor = "f0")
         assertTrue("result=$result", result is VendorFileListResult.Success)
         result as VendorFileListResult.Success
         assertEquals(listOf("f1", "f2"), result.files.map { it.id })
@@ -218,7 +144,7 @@ class OpenAiProtocolFileClientTest {
                 "{\"object\":\"list\",\"data\":[{\"id\":\"f1\"}],\"has_more\":false}",
             ),
         )
-        val result = client.listFiles("deepseek", base(), "key", limit = null, cursor = null)
+        val result = client.listFiles("openai", base(), "key", limit = null, cursor = null)
         assertNull((result as VendorFileListResult.Success).nextCursor)
         assertEquals("/files", server.takeRequest().path)
     }
@@ -231,7 +157,7 @@ class OpenAiProtocolFileClientTest {
                     "\"purpose\":\"user_data\"}",
             ),
         )
-        val result = client.getFile("deepseek", base(), "key", "f9")
+        val result = client.getFile("openai", base(), "key", "f9")
         assertTrue("result=$result", result is VendorFileObjectResult.Success)
         val file = (result as VendorFileObjectResult.Success).file
         assertEquals("f9", file.id)
@@ -249,7 +175,7 @@ class OpenAiProtocolFileClientTest {
             MockResponse().setHeader("Content-Type", "application/json")
                 .setBody("{\"id\":\"f9\",\"deleted\":true,\"object\":\"file\"}"),
         )
-        val result = client.deleteFile("deepseek", base(), "key", "f9")
+        val result = client.deleteFile("openai", base(), "key", "f9")
         assertTrue(result is github.ponyhuang.gimi.domain.conversation.repository.VendorFileDeleteResult.Success)
         val success = result as github.ponyhuang.gimi.domain.conversation.repository.VendorFileDeleteResult.Success
         assertEquals("f9", success.fileId)
@@ -262,7 +188,7 @@ class OpenAiProtocolFileClientTest {
     @Test
     fun http404MapsToNotFound() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(404))
-        val result = client.getFile("deepseek", base(), "key", "missing")
+        val result = client.getFile("openai", base(), "key", "missing")
         assertEquals(VendorFileFailureReason.NOT_FOUND, (result as VendorFileObjectResult.Failure).reason)
     }
 
@@ -275,7 +201,7 @@ class OpenAiProtocolFileClientTest {
                 .setHeader("Content-Type", "application/pdf; charset=binary")
                 .setBody(payload),
         )
-        val result = client.getContent("deepseek", base(), "key", "f1")
+        val result = client.getContent("openai", base(), "key", "f1")
         val success = result as VendorFileContentResult.Success
         assertEquals("f1", success.fileId)
         assertEquals("application/pdf", success.mimeType)
@@ -287,10 +213,10 @@ class OpenAiProtocolFileClientTest {
     @Test
     fun contentHttpErrorsMapToFailureReasons() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(404))
-        val missing = client.getContent("deepseek", base(), "key", "gone")
+        val missing = client.getContent("openai", base(), "key", "gone")
         assertEquals(VendorFileFailureReason.NOT_FOUND, (missing as VendorFileContentResult.Failure).reason)
         server.enqueue(MockResponse().setResponseCode(502))
-        val bad = client.getContent("deepseek", base(), "key", "f1")
+        val bad = client.getContent("openai", base(), "key", "f1")
         assertEquals(VendorFileFailureReason.VENDOR_ERROR, (bad as VendorFileContentResult.Failure).reason)
     }
 }

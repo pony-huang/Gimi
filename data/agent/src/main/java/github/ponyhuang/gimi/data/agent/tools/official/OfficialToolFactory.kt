@@ -32,9 +32,7 @@ class OfficialToolFactory @Inject constructor(
         )
         OfficialToolBinding.LocalFunctions -> {
             // 独立 API 工具的凭据归属实例的对话连接；同模板多实例时任取一个已启用实例。
-            val instance = modelServices.currentInstances().firstOrNull {
-                it.templateId == spec.templateId && it.canProvideOfficialTools()
-            }
+            val instance = modelServices.currentInstances().firstOrNull(spec::canBeProvidedBy)
             if (instance == null) {
                 emptyList()
             } else {

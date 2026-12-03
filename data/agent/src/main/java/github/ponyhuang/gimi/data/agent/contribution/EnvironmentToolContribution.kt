@@ -17,6 +17,7 @@ import github.ponyhuang.gimi.data.agent.tools.search.ToolsetCandidateSource
 import github.ponyhuang.gimi.domain.conversation.model.ToolAccessMode
 import github.ponyhuang.gimi.domain.environment.EnvironmentRepository
 import github.ponyhuang.gimi.domain.environment.EnvironmentJobStatus
+import github.ponyhuang.gimi.domain.skills.repository.LOCAL_SKILL_DIRECTORY
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -204,8 +205,8 @@ private const val NON_REPLAYABLE_ERROR =
 
 private val WORKSPACE_INSTRUCTION = """
 You have a persistent Debian workspace for running commands.
-Use install_skill to register downloaded skills in the App library before prepare_skill.
-Use prepare_skill to copy an installed skill into Linux before running its scripts.
+When the user asks to install or create a skill, put its complete folder at $LOCAL_SKILL_DIRECTORY/<name> with execute. Create the parent directory if needed. The folder must contain a SKILL.md whose frontmatter name matches <name>. For a repository, copy only the requested skill folder and its resources. Replace an existing folder only when the user explicitly asks for a replacement or update, and preserve its .disabled marker. Use install_skill when the source is a skill ZIP. Verify with list_skills and load_skill.
+Use prepare_skill to prepare an installed skill in the current conversation before running its scripts.
 Use import_file_to_environment for App document inputs and publish_environment_file to return completed outputs to the App workspace.
 
 DO:

@@ -2,6 +2,7 @@ package github.ponyhuang.gimi.data.agent
 
 import github.ponyhuang.gimi.data.agent.contribution.EnvironmentStatusTool
 import github.ponyhuang.gimi.domain.environment.*
+import github.ponyhuang.gimi.domain.skills.repository.LOCAL_SKILL_DIRECTORY
 import io.mockk.*
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
@@ -28,7 +29,8 @@ class EnvironmentStatusToolTest {
             val response = tool.run(mockk(), emptyMap()) as Map<*, *>
             assertEquals(state, response["state"])
             assertEquals(state == "ready", response["execution_available"])
-            assertEquals(true, response["skill_installation_available"])
+            assertEquals(state == "ready", response["skill_installation_available"])
+            assertEquals(LOCAL_SKILL_DIRECTORY.takeIf { state == "ready" }, response["skill_directory"])
         }
     }
 

@@ -7,7 +7,6 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.ModelSelection
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelServiceDraft
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelServiceInstance
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelServiceTemplate
-import github.ponyhuang.gimi.domain.modelcatalog.model.RealtimeVoiceOverride
 import github.ponyhuang.gimi.domain.modelcatalog.model.ResolvedServiceConnection
 import github.ponyhuang.gimi.domain.modelcatalog.model.ServiceConnectionResult
 import kotlinx.coroutines.flow.Flow
@@ -47,12 +46,6 @@ interface ModelCatalogRepository {
 
     fun observeTtsVoice(): Flow<String>
 
-    /** Realtime 模式的默认模型；null 表示未配置。 */
-    fun observeRealtimeSelection(): Flow<ModelSelection?>
-
-    /** Realtime 会话音色的自定义覆盖；null 表示使用模型缺省音色。 */
-    fun observeRealtimeVoice(): Flow<RealtimeVoiceOverride?>
-
     fun currentAssistantSelection(): ModelSelection?
 
     fun currentFastSelection(): ModelSelection?
@@ -62,12 +55,6 @@ interface ModelCatalogRepository {
     fun currentTtsSelection(): ModelSelection?
 
     fun currentTtsVoice(): String
-
-    /** Realtime 模式的默认模型；null 表示未配置。 */
-    fun currentRealtimeSelection(): ModelSelection?
-
-    /** Realtime 会话音色的自定义覆盖；null 表示使用模型缺省音色。 */
-    fun currentRealtimeVoice(): RealtimeVoiceOverride?
 
     /** Process-local selection used by the active agent; this is not a persisted default. */
     fun setRuntimeSelection(selection: ModelSelection?)
@@ -81,12 +68,6 @@ interface ModelCatalogRepository {
     fun selectTtsModel(selection: ModelSelection)
 
     fun selectTtsVoice(voiceId: String)
-
-    /** 选择 Realtime 模式的默认模型；null 表示取消配置（Realtime 模式随之不可进入）。 */
-    fun selectRealtimeModel(selection: ModelSelection?)
-
-    /** 设置 Realtime 会话音色的自定义覆盖；null 表示回到模型缺省音色。 */
-    fun selectRealtimeVoice(override: RealtimeVoiceOverride?)
 
     /**
      * 保存新实例：分配稳定 ID 并整体落库；返回保存后的完整实例，失败返回 null。

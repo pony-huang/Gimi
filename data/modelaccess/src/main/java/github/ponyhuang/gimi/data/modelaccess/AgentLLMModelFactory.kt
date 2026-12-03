@@ -18,6 +18,7 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.ApiProtocol
 import github.ponyhuang.gimi.domain.modelcatalog.model.FileIngestMode
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelSelection
 import github.ponyhuang.gimi.domain.modelcatalog.model.ResolvedAgentModel
+import github.ponyhuang.gimi.domain.modelcatalog.model.supportsQwenDocumentFiles
 import github.ponyhuang.gimi.domain.modelcatalog.repository.AgentModelConfigurationSource
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,6 +34,7 @@ import github.ponyhuang.gimi.data.modelaccess.deepseek.llm.latestReminderContent
 @Singleton
 class DefaultAgentLLMModelFactory @Inject constructor(
     private val modelServices: AgentModelConfigurationSource,
+    private val uploadedFiles: github.ponyhuang.gimi.domain.conversation.repository.UploadedFileRegistry,
 ) : AgentLlmModelSource {
     /**
      * 从 [AgentModelConfigurationSource] 选当前模型配置。
@@ -87,13 +89,19 @@ class DefaultAgentLLMModelFactory @Inject constructor(
             MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
         }
+        val qwenDocumentModel = supportsQwenDocumentFiles(cfg.templateId, cfg.baseType, cfg.modelId)
         return AttachmentResolvingModel(
             documentIngestMode = cfg.documentIngestMode,
+            qwenDocumentModel = qwenDocumentModel,
+            // EXTRACTED_TEXT：文档引用在解析边界换成注册表留存的抽取 Markdown。
+            extractedDocumentText = uploadedFiles::extractedTextFor,
             audioDelegate = if (cfg.templateId == "mimo") lazy { createMiMoAudioModel(cfg) } else null,
             delegate = when (cfg.baseType) {
                 // OpenaiChatcompletions 完全采用官方后端的能力边界，不补思考流、非图片媒体或厂商原生工具。
                 // 实例开启文件上传时改用 fork 的 file 块适配器：ADK 官方实现是 final class 且
                 // 无转换器注入点，无法发出 file 引用块（2026-11 ADK 1.5.0 现状）。
+                // EXTRACTED_TEXT 同样需要 fork：文档引用已换成文本 part，但视频引用仍要
+                // 经转换器产出原生 video_url 块。
                 ApiProtocol.OpenaiChatcompletions ->
                     if (conversationTitleEnabled && cfg.templateId == "openai" && cfg.modelId == OPENAI_CHATBOT_SEARCH_MODEL) {
                         OpenAiCompatibleChatCompletions(
@@ -102,12 +110,15 @@ class DefaultAgentLLMModelFactory @Inject constructor(
                             httpOptions = HttpOptions(baseUrl = cfg.fullBaseUrl),
                             webSearch = true,
                         )
-                    } else if (cfg.documentIngestMode == FileIngestMode.FILE_REFERENCE) {
+                    } else if (qwenDocumentModel || cfg.documentIngestMode == FileIngestMode.FILE_REFERENCE ||
+                        cfg.documentIngestMode == FileIngestMode.EXTRACTED_TEXT
+                    ) {
                         OpenAiCompatibleChatCompletions(
                             name = cfg.modelId,
                             apiKey = cfg.apiKey,
                             httpOptions = HttpOptions(baseUrl = cfg.fullBaseUrl),
                             audioEncoding = audioEncodingFor(cfg),
+                            qwenDocumentModel = qwenDocumentModel,
                         )
                     } else {
                         ChatCompletions(
@@ -195,24 +206,6 @@ class DefaultAgentLLMModelFactory @Inject constructor(
         InputAudioDataEncoding.MIMO_DATA_URI
     } else {
         InputAudioDataEncoding.OPENAI_BASE64
-    }
-
-    /** 格式化推荐只走快速模型所属实例的 OpenAI 兼容对话端点，不沿用聊天协议。 */
-    override fun forRecommendationJson(config: ModelConfig): ModelConfig {
-        if (config.baseType == ApiProtocol.OpenaiChatcompletions) {
-            return config
-        }
-        val conversation = modelServices.currentInstances()
-            .firstOrNull { it.id == config.serviceId }
-            ?.conversationConnection
-        check(conversation != null && conversation.protocol == ApiProtocol.OpenaiChatcompletions) {
-            "The fast model service does not support OpenAI-compatible JSON output."
-        }
-        val chatCompletionsBaseUrl = conversation.endpoint.trim().trimEnd('/')
-        check(chatCompletionsBaseUrl.isNotBlank()) {
-            "The fast model service has no OpenAI-compatible base URL."
-        }
-        return config.copy(baseType = ApiProtocol.OpenaiChatcompletions, fullBaseUrl = chatCompletionsBaseUrl)
     }
 
     private fun ResolvedAgentModel.toModelConfig(): ModelConfig = ModelConfig(

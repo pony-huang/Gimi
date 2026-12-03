@@ -6,21 +6,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * 语音全局默认仓库：对话方式、链路与各链路默认配置的读取入口。
- *
- * 级联识别/合成与原生实时模型的持久化沿用模型目录仓库；本仓库把它们与
- * 语音专属偏好（对话方式、链路、半级联模型）聚合为一份 [VoiceGlobalDefaults]。
+ * 语音全局默认仓库：语音界面链路与各链路模型的独立持久化与读取入口。
  */
 interface VoiceGlobalDefaultsRepository {
-    /** 当前全局默认；全局默认变化时对话继承状态随之实时变化。 */
+    /** 当前语音全局配置；变化时语音界面与通话控制器实时刷新。 */
     val defaults: StateFlow<VoiceGlobalDefaults>
 
-    /**
-     * 更新语音专属偏好字段（对话方式、链路、半级联模型）。
-     *
-     * 参数只暴露本仓库真正持久化的字段：级联识别/合成与原生实时模型由模型目录
-     * 仓库维护，传入 [VoiceGlobalDefaults] 会让这些字段的修改被静默丢弃。
-     */
+    /** 更新语音全局配置字段。 */
     suspend fun update(transform: (VoiceGlobalPreference) -> VoiceGlobalPreference)
 }
 
@@ -68,8 +60,14 @@ interface VoiceOverrideRepository {
  * 厂商默认并标记替代。
  */
 interface VoiceMemoryRepository {
+    /** 音色记忆变化信号，供界面实时刷新当前生效音色。 */
+    val memoryChanges: Flow<Unit>
+
     /** 记忆音色；同一 (链路, 模型选择) 重复记忆以最后一次为准。 */
     suspend fun rememberVoice(pipeline: VoicePipeline, selection: ModelSelection, voiceId: String)
+
+    /** 清除指定 (链路, 模型选择) 的记忆音色，回落到厂商默认音色。 */
+    suspend fun forgetVoice(pipeline: VoicePipeline, selection: ModelSelection)
 
     /** 查询记忆音色；无记忆返回 null（采用厂商默认音色）。 */
     fun rememberedVoice(pipeline: VoicePipeline, selection: ModelSelection): String?

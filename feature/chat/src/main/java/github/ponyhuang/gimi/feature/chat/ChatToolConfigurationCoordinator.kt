@@ -12,9 +12,12 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.OfficialToolAvailability
 import github.ponyhuang.gimi.domain.modelcatalog.model.OfficialToolFunctionCatalog
 import github.ponyhuang.gimi.domain.modelcatalog.repository.ModelCatalogRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 聊天会话的工具配置协调：目录展示、函数加载、默认 marker 展开与配置持久化。
@@ -34,11 +37,15 @@ internal class ChatToolConfigurationCoordinator(
     private val runtimeFor: (String) -> ChatSessionRuntime,
     private val publishRuntime: (ChatSessionRuntime) -> Unit,
 ) {
+    private val writes = Mutex()
+
+    suspend fun awaitPendingWrites() = writes.withLock {}
+
     suspend fun initializeForSelection(
         sessionId: String,
         runtime: ChatSessionRuntime,
         selection: ModelSelection,
-    ) {
+    ) = writes.withLock {
         val current = runtime.toolConfiguration
             ?: sessionResolver.resolveToolConfiguration(sessionId, selection)
         val initialized = current.initializeOfficialFunctions(
@@ -91,8 +98,14 @@ internal class ChatToolConfigurationCoordinator(
         enabled: Boolean,
         supportedFunctionIds: Set<String>,
     ) {
-        if (uiState.value.currentModelSelection == null) return
-        updateToolConfiguration { configuration ->
+        val state = uiState.value
+        if (state.currentModelSelection == null || state.isInitializing) return
+        val remember = state.messages.isEmpty()
+        updateToolConfiguration(
+            save = { sessionId, configuration ->
+                sessionResolver.saveOfficialFunctionSelection(sessionId, configuration, toolId, remember)
+            },
+        ) { configuration ->
             configuration.setOfficialFunctionEnabled(
                 toolId = toolId,
                 functionId = functionId,
@@ -220,24 +233,30 @@ internal class ChatToolConfigurationCoordinator(
     }
 
     private fun updateToolConfiguration(
+        save: suspend (String, ConversationToolConfiguration) -> Boolean =
+            repository::setConversationToolConfiguration,
         transform: (ConversationToolConfiguration) -> ConversationToolConfiguration,
     ) {
         val sessionId = uiState.value.sessionId
         if (sessionId.isBlank()) return
         val runtime = runtimeFor(sessionId)
         if (runtime.isActive) return
-        val current = runtime.toolConfiguration ?: return
-        val updated = transform(current)
-        if (updated == current) return
-        scope.launch {
-            if (repository.setConversationToolConfiguration(sessionId, updated)) {
-                runtime.toolConfiguration = updated
-                uiState.update { it.copy(hasToolConfigurationError = false) }
-                publishRuntime(runtime)
-            } else {
-                uiState.update {
-                    it.copy(hasToolConfigurationError = true)
+        // 先排入已接收的开关操作，紧接着发消息或切换会话时可等待写入完成。
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            writes.withLock {
+                val current = runtime.toolConfiguration ?: return@withLock
+                val updated = transform(current)
+                if (updated == current) return@withLock
+                val saved = save(sessionId, updated)
+                if (saved) runtime.toolConfiguration = updated
+                uiState.update { state ->
+                    if (state.sessionId == sessionId) {
+                        state.copy(hasToolConfigurationError = !saved)
+                    } else {
+                        state
+                    }
                 }
+                if (saved) publishRuntime(runtime)
             }
         }
     }

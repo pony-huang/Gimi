@@ -1,5 +1,6 @@
 package github.ponyhuang.gimi.feature.chat.realtime
 
+import github.ponyhuang.gimi.domain.conversation.repository.uploadedFileScope
 import github.ponyhuang.gimi.feature.chat.requiresVendorUpload
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -29,9 +30,14 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.isRecognition
 import github.ponyhuang.gimi.domain.modelcatalog.model.recognitionCapability
 import github.ponyhuang.gimi.domain.modelcatalog.model.resolveConnection
 import github.ponyhuang.gimi.domain.modelcatalog.usecase.ObserveDefaultModelSettingsUseCase
+import github.ponyhuang.gimi.domain.voice.model.CustomVoice
 import github.ponyhuang.gimi.domain.voice.model.TtsVoice
+import github.ponyhuang.gimi.domain.voice.model.VoiceCategory
+import github.ponyhuang.gimi.domain.voice.model.resolveCustomVoiceScope
+import github.ponyhuang.gimi.domain.voice.model.toTtsVoice
 import github.ponyhuang.gimi.domain.voice.repository.ApplyVoiceConfigUseCase
 import github.ponyhuang.gimi.domain.voice.repository.ConversationVoiceOverrides
+import github.ponyhuang.gimi.domain.voice.repository.CustomVoiceRepository
 import github.ponyhuang.gimi.domain.voice.repository.EffectiveVoiceConfig
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeVoiceCallController
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeVoiceCallState
@@ -51,6 +57,7 @@ import github.ponyhuang.gimi.domain.voice.repository.VoiceGlobalDefaults
 import github.ponyhuang.gimi.domain.voice.repository.VoiceGlobalDefaultsRepository
 import github.ponyhuang.gimi.domain.voice.repository.VoiceInputResult
 import github.ponyhuang.gimi.domain.voice.repository.VoiceManualInput
+import github.ponyhuang.gimi.domain.voice.repository.VoiceMemoryRepository
 import github.ponyhuang.gimi.domain.voice.repository.VoiceOverrideRepository
 import github.ponyhuang.gimi.domain.voice.repository.VoiceApplyResult
 import github.ponyhuang.gimi.domain.voice.repository.VoicePipeline
@@ -99,13 +106,14 @@ private data class VoiceCallSnapshot(
     val active: Boolean get() = call.active || call.ending
 }
 
-/** 设置侧输入的中间快照：有效配置、候选行、音色选项。 */
+/** 设置侧输入的中间快照：有效配置、候选行、音色选项与自定义音色。 */
 private data class VoiceSettingsSnapshot(
     val settings: DefaultModelSettings,
     val effective: EffectiveVoiceConfig,
     val mutationBlocked: Boolean,
     val synthesisVoiceOptions: List<TtsVoice>,
     val isSynthesisVoiceLoading: Boolean,
+    val customVoices: List<CustomVoice>,
 )
 
 /**
@@ -177,11 +185,19 @@ data class VoiceSettingsUiState(
     val understandingRows: List<VoiceModelRow> = emptyList(),
     /** 原生实时模型候选：只列已接入原生全双工适配器的模板。 */
     val realtimeRows: List<VoiceModelRow> = emptyList(),
-    /** 级联／半级联合成音色选项；随草稿合成模型变化。 */
+    /** 级联／半级联合成音色选项；随合成模型变化。 */
     val synthesisVoiceOptions: List<TtsVoice> = emptyList(),
     val isSynthesisVoiceLoading: Boolean = false,
+    /** 当前合成模型作用域下的自定义音色列表。 */
+    val synthesisCustomVoices: List<CustomVoice> = emptyList(),
+    /** 是否允许在当前合成模型下新增/删除自定义音色。 */
+    val canManageSynthesisCustomVoices: Boolean = false,
     /** 所选实时模型在该厂商下的可选会话音色。 */
     val realtimeVoiceOptions: List<TtsVoice> = emptyList(),
+    /** 当前实时模型作用域下的自定义音色列表。 */
+    val realtimeCustomVoices: List<CustomVoice> = emptyList(),
+    /** 是否允许在当前实时模型下新增/删除自定义音色。 */
+    val canManageRealtimeCustomVoices: Boolean = false,
     /** 所选实时模型的厂商缺省会话音色 ID。 */
     val realtimeDefaultVoice: String = "",
 )
@@ -250,6 +266,7 @@ class RealtimeVoiceViewModel @Inject constructor(
     private val overridesRepository: VoiceOverrideRepository,
     private val applyVoiceConfig: ApplyVoiceConfigUseCase,
     private val lookup: VoiceConfigLookup,
+    private val voiceMemoryRepository: VoiceMemoryRepository,
     observeSettings: ObserveDefaultModelSettingsUseCase,
     private val attachmentRepository: ChatAttachmentRepository,
     private val fileGateway: VendorFileGateway,
@@ -257,6 +274,7 @@ class RealtimeVoiceViewModel @Inject constructor(
     private val vendorAttachmentResolver: VendorAttachmentResolver,
     private val refreshUploadedFilesUseCase: github.ponyhuang.gimi.domain.conversation.usecase.RefreshUploadedFilesUseCase,
     private val validateAttachments: ValidateChatAttachmentsUseCase,
+    private val customVoiceRepository: CustomVoiceRepository,
 ) : ViewModel() {
     private var navigationJob: Job? = null
     private val startArguments = MutableStateFlow(VoiceCallArguments())
@@ -340,12 +358,13 @@ class RealtimeVoiceViewModel @Inject constructor(
         committedOverridesFlow,
     ) { pending, committed -> pending ?: committed }
 
-    /** 草稿态的有效语音配置：字段展示、缺项定位与音色解析统一由此出发。 */
+    /** 语音界面有效配置：全局配置 + 按模型记忆的音色 + 自定义音色。 */
     private val effectiveConfig: StateFlow<EffectiveVoiceConfig> = combine(
         defaultsRepository.defaults,
-        effectiveOverrides,
-    ) { defaults, overrides ->
-        VoiceConfigResolver.resolve(defaults, overrides, lookup)
+        voiceMemoryRepository.memoryChanges,
+        customVoiceRepository.customVoices,
+    ) { defaults, _, _ ->
+        VoiceConfigResolver.resolve(defaults, ConversationVoiceOverrides(""), lookup)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), resolveInitialConfig())
 
     /**
@@ -381,13 +400,13 @@ class RealtimeVoiceViewModel @Inject constructor(
                 settingsFlow,
                 controller.state,
                 startArguments,
-                effectiveConfig.map { it.pipeline },
-            ) { settings, call, arguments, pipeline ->
+                effectiveConfig.map { it.pipeline to it.realtimeModel },
+            ) { settings, call, arguments, (pipeline, realtimeModel) ->
                 // 缓存给上传/提交等命令式路径取用：coordinator 的连接解析、发送校验与
                 // inputSelection 回退都读这份快照；漏赋值会让上传连接解析恒为 null（静默失败）。
                 latestSettings = settings
                 val selection = call.modelSelection ?: if (pipeline == VoicePipeline.NATIVE_REALTIME) {
-                    settings.realtimeSelection
+                    realtimeModel
                 } else {
                     arguments.selection ?: settings.assistantSelection
                 }
@@ -401,10 +420,12 @@ class RealtimeVoiceViewModel @Inject constructor(
                 composer.update { it.copy(capabilities = capabilities,
                     vendorTemplateId = resolved?.templateId,
                     fileUploadEnabled = capabilities.documentInput?.ingestMode == FileIngestMode.FILE_REFERENCE) }
-                resolved?.templateId
-            }.distinctUntilChanged().collectLatest { vendor ->
-                if (vendor == null) composer.update { it.copy(uploadedFiles = emptyList()) }
-                else uploadedFileRegistry.entriesFor(vendor).collect { entries ->
+                resolved?.let { connection ->
+                    connection.templateId?.let { it to connection.uploadedFileScope() }
+                }
+            }.distinctUntilChanged().collectLatest { target ->
+                composer.update { it.copy(uploadedFiles = emptyList()) }
+                if (target != null) uploadedFileRegistry.entriesFor(target.first, target.second).collect { entries ->
                     composer.update { it.copy(uploadedFiles = entries) }
                 }
             }
@@ -497,7 +518,7 @@ class RealtimeVoiceViewModel @Inject constructor(
     private fun inputSelection(): ModelSelection? {
         val call = controller.state.value
         return call.modelSelection ?: if (effectiveConfig.value.pipeline == VoicePipeline.NATIVE_REALTIME) {
-            latestSettings?.realtimeSelection
+            effectiveConfig.value.realtimeModel
         } else {
             startArguments.value.selection ?: latestSettings?.assistantSelection
         }
@@ -539,7 +560,7 @@ class RealtimeVoiceViewModel @Inject constructor(
         val resolved = inputSelection()?.let { selection ->
             latestSettings?.instances?.resolveConnection(selection)
         }
-        if (resolved == null || resolved.templateId != entry.vendor) {
+        if (resolved == null || resolved.templateId != entry.vendor || resolved.uploadedFileScope() != entry.connectionScope) {
             notifyInput(VoiceComposerError.UploadedFileDelete)
             return
         }
@@ -587,10 +608,12 @@ class RealtimeVoiceViewModel @Inject constructor(
     }
 
     fun attachUploadedFile(entry: UploadedFileEntry) {
+        val resolved = latestSettings?.instances?.resolveConnection(inputSelection()) ?: return
+        if (resolved.templateId != entry.vendor || resolved.uploadedFileScope() != entry.connectionScope) return
         val draft = DraftAttachment(
             reference = VendorFileReference.uri(entry.vendor, entry.fileId),
             displayName = entry.displayName, mimeType = entry.mimeType, sizeBytes = entry.bytes,
-            category = AttachmentCategory.DOCUMENT,
+            category = AttachmentCategory.from(entry.mimeType, entry.displayName) ?: AttachmentCategory.DOCUMENT,
             fileId = entry.fileId, fileVendor = entry.vendor,
         )
         val result = github.ponyhuang.gimi.feature.chat.mergeAttachmentSelection(composer.value.draft.attachments, listOf(draft))
@@ -675,13 +698,15 @@ class RealtimeVoiceViewModel @Inject constructor(
                 combine(composerSynthesisVoiceOptions, isSynthesisVoiceLoading) { options, loading ->
                     options to loading
                 },
-            ) { settings, effective, runtime, voiceOptions ->
+                customVoiceRepository.customVoices,
+            ) { settings, effective, runtime, voiceOptions, customVoices ->
                 VoiceSettingsSnapshot(
                     settings = settings,
                     effective = effective,
                     mutationBlocked = runtime.isBusy,
                     synthesisVoiceOptions = voiceOptions.first,
                     isSynthesisVoiceLoading = voiceOptions.second,
+                    customVoices = customVoices,
                 )
             },
             composer,
@@ -694,7 +719,7 @@ class RealtimeVoiceViewModel @Inject constructor(
             val modelSettings = settingsSnapshot.settings
             val chatSelection = callSnapshot.arguments.selection ?: modelSettings.assistantSelection
             val availability = pipelineAvailability(settingsSnapshot.effective, modelSettings, chatSelection)
-            val committedConfig = VoiceConfigResolver.resolve(defaultsRepository.defaults.value, committedOverrides, lookup)
+            val committedConfig = settingsSnapshot.effective
             val settingsUi = voiceSettingsState(settingsSnapshot)
             val activePipeline = if (callSnapshot.active) call.pipeline else committedConfig.pipeline
             val primarySelection = if (committedConfig.pipeline == VoicePipeline.NATIVE_REALTIME) {
@@ -794,69 +819,115 @@ class RealtimeVoiceViewModel @Inject constructor(
         saveVoiceSettings()
     }
 
-    /** 选择语音处理链路。 */
+    /** 选择语音处理链路，直接持久化为语音界面全局配置。 */
     fun selectPipeline(pipeline: VoicePipeline) {
-        editDraft { it.copy(pipeline = VoiceFieldOverride.Value(pipeline)) }
+        if (controller.state.value.configurationLocked) return
+        updateGlobalPreference(setOf(VoiceConfigField.PIPELINE)) {
+            it.copy(pipeline = pipeline)
+        }
     }
 
     /**
-     * 选择链路模型；null 表示恢复继承（移除对话覆盖）。
-     * 若目标链路仍缺必需模型，则和其余选择一起等到补齐再保存。
-     *
-     * 合成模型变化时同步清掉该链路的音色覆盖：音色与合成模型强绑定，旧音色跨
-     * 厂商或跨代际沿用必被服务端拒绝；清空回到继承，由音色解析回落厂商默认。
-     * 音色集不封闭（复刻音色不在内置表），不能靠目录校验兜底，必须在写入时斩断。
+     * 选择链路模型，直接持久化为语音界面全局配置。
+     * 音色按 (链路, 完整模型选择) 独立记忆，切换模型时自动解析对应模型的记忆音色或厂商默认。
      */
     fun selectFieldModel(field: VoiceConfigField, selection: ModelSelection?) {
-        val override = if (selection == null) VoiceFieldOverride.Inherit else VoiceFieldOverride.Value(selection)
-        editDraft { overrides ->
+        if (controller.state.value.configurationLocked) return
+        updateGlobalPreference(setOf(field)) { pref ->
             when (field) {
                 VoiceConfigField.CASCADED_RECOGNITION_MODEL ->
-                    overrides.copy(cascadedRecognitionModel = override)
-                VoiceConfigField.CASCADED_SYNTHESIS_MODEL -> {
-                    val unchanged = selection == overrides.cascadedSynthesisModel
-                        .orElse(defaultsRepository.defaults.value.cascadedSynthesisModel)
-                    if (unchanged) overrides.copy(cascadedSynthesisModel = override)
-                    else overrides.copy(cascadedSynthesisModel = override, cascadedVoice = VoiceFieldOverride.Inherit)
-                }
+                    pref.copy(cascadedRecognitionModel = selection)
+                VoiceConfigField.CASCADED_SYNTHESIS_MODEL ->
+                    pref.copy(cascadedSynthesisModel = selection)
                 VoiceConfigField.SEMI_CASCADED_UNDERSTANDING_MODEL ->
-                    overrides.copy(semiCascadedUnderstandingModel = override)
-                VoiceConfigField.SEMI_CASCADED_SYNTHESIS_MODEL -> {
-                    val unchanged = selection == overrides.semiCascadedSynthesisModel
-                        .orElse(defaultsRepository.defaults.value.effectiveSemiCascadedSynthesisModel)
-                    if (unchanged) overrides.copy(semiCascadedSynthesisModel = override)
-                    else overrides.copy(
-                        semiCascadedSynthesisModel = override,
-                        semiCascadedVoice = VoiceFieldOverride.Inherit,
-                    )
-                }
-                VoiceConfigField.REALTIME_MODEL -> overrides.copy(realtimeModel = override)
-                else -> overrides
+                    pref.copy(semiCascadedUnderstandingModel = selection)
+                VoiceConfigField.SEMI_CASCADED_SYNTHESIS_MODEL ->
+                    pref.copy(semiCascadedSynthesisModel = selection)
+                VoiceConfigField.REALTIME_MODEL ->
+                    pref.copy(realtimeModel = selection)
+                else -> pref
             }
         }
     }
 
-    /** 快捷入口和语音设置共用同一音色保存流程；空白恢复继承。 */
+    /** 快捷入口和语音设置共用同一音色保存流程；空白清除记忆回落厂商缺省音色。 */
     fun selectPipelineVoice(pipeline: VoicePipeline, voiceId: String?) {
         if (controller.state.value.configurationLocked) return
-        val state = draft.value ?: return
-        val config = VoiceConfigResolver.resolve(defaultsRepository.defaults.value, state.overrides, lookup)
-        if (config.voiceModel(pipeline) == null) {
+        val selection = effectiveConfig.value.voiceModel(pipeline)
+        if (selection == null) {
             notifyConfig(ConfigNotice.Problem.VoiceModelMissing)
             return
         }
-        val override = if (voiceId.isNullOrBlank()) VoiceFieldOverride.Inherit else VoiceFieldOverride.Value(voiceId)
-        editDraft {
-            when (pipeline) {
-                VoicePipeline.CASCADED -> it.copy(cascadedVoice = override)
-                VoicePipeline.SEMI_CASCADED -> it.copy(semiCascadedVoice = override)
-                VoicePipeline.NATIVE_REALTIME -> it.copy(realtimeVoice = override)
+        val field = when (pipeline) {
+            VoicePipeline.CASCADED -> VoiceConfigField.CASCADED_VOICE
+            VoicePipeline.SEMI_CASCADED -> VoiceConfigField.SEMI_CASCADED_VOICE
+            VoicePipeline.NATIVE_REALTIME -> VoiceConfigField.REALTIME_VOICE
+        }
+        viewModelScope.launch {
+            try {
+                if (voiceId.isNullOrBlank()) {
+                    voiceMemoryRepository.forgetVoice(pipeline, selection)
+                } else {
+                    voiceMemoryRepository.rememberVoice(pipeline, selection, voiceId.trim())
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: IOException) {
+                notifyConfig(ConfigNotice.SaveFailed(setOf(field)))
             }
         }
     }
 
-    fun resetVoiceSettings() {
-        editDraft { ConversationVoiceOverrides(it.conversationId) }
+    /** 在当前链路对应模型的作用域下新增自定义音色。 */
+    fun addCustomVoice(pipeline: VoicePipeline, voiceId: String, displayName: String) {
+        if (controller.state.value.configurationLocked) return
+        val trimmedId = voiceId.trim()
+        if (trimmedId.isEmpty()) return
+        val selection = effectiveConfig.value.voiceModel(pipeline) ?: return
+        val scope = latestSettings?.instances?.resolveCustomVoiceScope(selection) ?: return
+        viewModelScope.launch {
+            try {
+                customVoiceRepository.add(scope, trimmedId, displayName.trim())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: IOException) {
+                notifyConfig(ConfigNotice.SaveFailed(emptySet()))
+            }
+        }
+    }
+
+    /** 删除自定义音色；若正处于当前模型的生效记忆中则同步清除回落默认音色。 */
+    fun deleteCustomVoice(pipeline: VoicePipeline, uid: String) {
+        if (controller.state.value.configurationLocked) return
+        val deleting = customVoiceRepository.customVoices.value.firstOrNull { it.uid == uid } ?: return
+        val selection = effectiveConfig.value.voiceModel(pipeline)
+        viewModelScope.launch {
+            try {
+                customVoiceRepository.delete(uid)
+                if (selection != null && voiceMemoryRepository.rememberedVoice(pipeline, selection) == deleting.voiceId) {
+                    voiceMemoryRepository.forgetVoice(pipeline, selection)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: IOException) {
+                notifyConfig(ConfigNotice.SaveFailed(emptySet()))
+            }
+        }
+    }
+
+    private fun updateGlobalPreference(
+        fields: Set<VoiceConfigField>,
+        transform: (github.ponyhuang.gimi.domain.voice.repository.VoiceGlobalPreference) -> github.ponyhuang.gimi.domain.voice.repository.VoiceGlobalPreference,
+    ) {
+        viewModelScope.launch {
+            try {
+                defaultsRepository.update(transform)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: IOException) {
+                notifyConfig(ConfigNotice.SaveFailed(fields))
+            }
+        }
     }
 
     private fun saveVoiceSettings() {
@@ -923,7 +994,7 @@ class RealtimeVoiceViewModel @Inject constructor(
             notifyConfig(ConfigNotice.Problem.NoConversation)
             return
         }
-        val config = VoiceConfigResolver.resolve(defaultsRepository.defaults.value, overridesRepository.current(id), lookup)
+        val config = VoiceConfigResolver.resolve(defaultsRepository.defaults.value, ConversationVoiceOverrides(""), lookup)
         if (config.missingRequired.isNotEmpty()) {
             notifyConfig(ConfigNotice.Problem.MissingRequired)
             return
@@ -1082,19 +1153,42 @@ class RealtimeVoiceViewModel @Inject constructor(
             snapshot.effective.cascadedSynthesisModel
         }
         val synthesisTemplateId = synthesisSelection?.let { selection -> snapshot.settings.instances.resolveConnection(selection)?.templateId }
+        val builtInSynthesisVoices = snapshot.synthesisVoiceOptions.ifEmpty {
+            voiceCatalog.builtInVoices(synthesisTemplateId)
+        }
+        val synthesisScope = snapshot.settings.instances.resolveCustomVoiceScope(synthesisSelection)
+        val rawSynthesisCustomVoices = if (synthesisScope == null) {
+            emptyList()
+        } else {
+            snapshot.customVoices.filter { it.scope == synthesisScope }
+        }
+        val customSynthesisVoices = rawSynthesisCustomVoices.map { it.toTtsVoice() }
+
+        val realtimeSelection = snapshot.effective.realtimeModel
+        val builtInRealtimeVoices = realtimeSelection
+            ?.let { selection -> realtimeSupport?.voicesFor(selection.modelId) }
+            .orEmpty()
+        val realtimeScope = snapshot.settings.instances.resolveCustomVoiceScope(realtimeSelection)
+        val rawRealtimeCustomVoices = if (realtimeScope == null) {
+            emptyList()
+        } else {
+            snapshot.customVoices.filter { it.scope == realtimeScope }
+        }
+        val customRealtimeVoices = rawRealtimeCustomVoices.map { it.toTtsVoice() }
+
         return VoiceSettingsUiState(
             recognitionRows = recognitionRows,
             synthesisRows = synthesisRows,
             understandingRows = understandingRows,
             realtimeRows = realtimeRows,
-            synthesisVoiceOptions = snapshot.synthesisVoiceOptions.ifEmpty {
-                voiceCatalog.builtInVoices(synthesisTemplateId)
-            },
+            synthesisVoiceOptions = customSynthesisVoices + builtInSynthesisVoices,
             isSynthesisVoiceLoading = snapshot.isSynthesisVoiceLoading,
-            realtimeVoiceOptions = snapshot.effective.realtimeModel
-                ?.let { selection -> realtimeSupport?.voicesFor(selection.modelId) }
-                .orEmpty(),
-            realtimeDefaultVoice = snapshot.effective.realtimeModel
+            synthesisCustomVoices = rawSynthesisCustomVoices,
+            canManageSynthesisCustomVoices = synthesisScope != null,
+            realtimeVoiceOptions = customRealtimeVoices + builtInRealtimeVoices,
+            realtimeCustomVoices = rawRealtimeCustomVoices,
+            canManageRealtimeCustomVoices = realtimeScope != null,
+            realtimeDefaultVoice = realtimeSelection
                 ?.let { selection -> realtimeSupport?.defaultVoiceFor(selection.modelId) }
                 .orEmpty(),
         )

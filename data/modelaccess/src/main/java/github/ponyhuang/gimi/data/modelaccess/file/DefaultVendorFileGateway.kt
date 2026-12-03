@@ -9,6 +9,7 @@ import github.ponyhuang.gimi.domain.conversation.repository.VendorFileListResult
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileObjectResult
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileUpload
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileUploadResult
+import github.ponyhuang.gimi.domain.conversation.repository.uploadedFileScope
 import github.ponyhuang.gimi.domain.modelcatalog.model.ApiProtocol
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -27,9 +28,21 @@ class DefaultVendorFileGateway @Inject constructor(
 ) : VendorFileGateway {
 
     private val clientsByProtocol: Map<FileProtocol, FileProtocolClient> =
-        clients.associateBy { it.protocol }.also {
-            require(it.size == clients.size) { "Duplicate Files protocol client" }
+        clients.filter { it.vendor == null }.associateBy { it.protocol }.also {
+            require(it.size == clients.count { client -> client.vendor == null }) {
+                "Duplicate Files protocol client"
+            }
         }
+
+    /** 厂商独占客户端：同协议族内需要独立线格式实现的厂商（如 Kimi）走精确匹配。 */
+    private val clientsByVendorProtocol: Map<Pair<String, FileProtocol>, FileProtocolClient> =
+        clients.filter { it.vendor != null }.associateBy { requireNotNull(it.vendor) to it.protocol }.also {
+            require(it.size == clients.count { client -> client.vendor != null }) {
+                "Duplicate vendor Files client"
+            }
+        }
+
+    private val vendorsWithDedicatedClients = clients.mapNotNull(FileProtocolClient::vendor).toSet()
 
     override suspend fun upload(
         vendor: String,
@@ -38,7 +51,7 @@ class DefaultVendorFileGateway @Inject constructor(
         apiKey: String,
         request: VendorFileUpload,
     ): VendorFileUploadResult {
-        val client = resolve(protocol)
+        val client = resolve(vendor, protocol)
             ?: return VendorFileUploadResult.Failure(VendorFileFailureReason.UNSUPPORTED_VENDOR, "protocol=$protocol")
         return client.upload(vendor, endpoint, apiKey, request)
     }
@@ -51,7 +64,7 @@ class DefaultVendorFileGateway @Inject constructor(
         limit: Int?,
         cursor: String?,
     ): VendorFileListResult {
-        val client = resolve(protocol)
+        val client = resolve(vendor, protocol)
             ?: return VendorFileListResult.Failure(VendorFileFailureReason.UNSUPPORTED_VENDOR, "protocol=$protocol")
         return client.listFiles(vendor, endpoint, apiKey, limit, cursor)
     }
@@ -63,7 +76,7 @@ class DefaultVendorFileGateway @Inject constructor(
         apiKey: String,
         fileId: String,
     ): VendorFileObjectResult {
-        val client = resolve(protocol)
+        val client = resolve(vendor, protocol)
             ?: return VendorFileObjectResult.Failure(VendorFileFailureReason.UNSUPPORTED_VENDOR, "protocol=$protocol")
         return client.getFile(vendor, endpoint, apiKey, fileId)
     }
@@ -75,11 +88,11 @@ class DefaultVendorFileGateway @Inject constructor(
         apiKey: String,
         fileId: String,
     ): VendorFileDeleteResult {
-        val client = resolve(protocol)
+        val client = resolve(vendor, protocol)
             ?: return VendorFileDeleteResult.Failure(VendorFileFailureReason.UNSUPPORTED_VENDOR, "protocol=$protocol")
         val result = client.deleteFile(vendor, endpoint, apiKey, fileId)
         if (result is VendorFileDeleteResult.Success && result.deleted) {
-            registry.remove(vendor, fileId)
+            registry.remove(vendor, fileId, uploadedFileScope(protocol, endpoint, apiKey))
         }
         return result
     }
@@ -91,26 +104,24 @@ class DefaultVendorFileGateway @Inject constructor(
         apiKey: String,
         fileId: String,
     ): VendorFileContentResult {
-        val client = resolve(protocol)
+        val client = resolve(vendor, protocol)
             ?: return VendorFileContentResult.Failure(VendorFileFailureReason.UNSUPPORTED_VENDOR, "protocol=$protocol")
-        // 厂商没有 content 下载端点时不发请求，直接归 UNSUPPORTED_VENDOR（与协议族不支持同义），
-        // 让打开链路弹准确的"厂商文件不支持下载"而非"下载失败"。
-        if (!VendorFilesPolicyFactory.forConnection(vendor, client.protocol).supportsContentDownload) {
-            return VendorFileContentResult.Failure(
-                VendorFileFailureReason.UNSUPPORTED_VENDOR,
-                "vendor $vendor has no content download endpoint",
-            )
-        }
         return client.getContent(vendor, endpoint, apiKey, fileId)
     }
 
-    /** 连接协议决定文件协议；端点由配置拥有，客户端只拼接协议规定的路径。 */
-    private fun resolve(protocol: ApiProtocol): FileProtocolClient? {
+    /**
+     * 专用客户端按厂商与协议匹配。没有专用注册的厂商使用现有通用协议客户端。
+     */
+    private fun resolve(vendor: String, protocol: ApiProtocol): FileProtocolClient? {
         val fileProtocol = when (protocol) {
             ApiProtocol.OpenaiChatcompletions -> FileProtocol.OPENAI_COMPATIBLE
             ApiProtocol.Anthropic -> FileProtocol.ANTHROPIC
             ApiProtocol.Gemini -> return null
         }
-        return clientsByProtocol[fileProtocol]
+        return if (vendor in vendorsWithDedicatedClients) {
+            clientsByVendorProtocol[vendor to fileProtocol]
+        } else {
+            clientsByProtocol[fileProtocol]
+        }
     }
 }

@@ -7,6 +7,7 @@ import github.ponyhuang.gimi.domain.sandbox.SandboxSessionKey
 import github.ponyhuang.gimi.domain.sandbox.SandboxSettingsRepository
 import github.ponyhuang.gimi.domain.skills.model.SkillImportFailure
 import github.ponyhuang.gimi.domain.skills.model.SkillImportSource
+import github.ponyhuang.gimi.domain.skills.repository.SkillLibraryStorage
 import github.ponyhuang.gimi.domain.skills.usecase.InstallSkillArchiveUseCase
 import javax.inject.Inject
 
@@ -15,8 +16,10 @@ class SandboxSkillInstaller @Inject constructor(
     private val settings: SandboxSettingsRepository,
     private val execution: SandboxExecutionRepository,
     private val installArchive: InstallSkillArchiveUseCase,
+    private val library: SkillLibraryStorage,
 ) {
     suspend fun install(session: SandboxSessionKey, path: String, allowReplace: Boolean): Map<String, Any> {
+        if (!library.isAvailable()) return failure("EnvironmentUnavailable", "Enable the local Linux environment before using Skills.")
         val configuration = settings.configuration.value
         if (!configuration.isReady) return failure("SandboxUnavailable", "The sandbox is disabled or not configured.")
         if (session.userId.isBlank() || session.sessionId.isBlank()) {
@@ -60,6 +63,7 @@ class SandboxSkillInstaller @Inject constructor(
         SkillImportFailure.Reason.StorageFailure -> "The skill could not be saved to local storage."
         SkillImportFailure.Reason.InvalidSource -> "The skill archive source is invalid."
         SkillImportFailure.Reason.DownloadFailed -> "The skill archive could not be downloaded."
+        SkillImportFailure.Reason.EnvironmentUnavailable -> "Enable the local Linux environment before using Skills."
     }
 
     private companion object {

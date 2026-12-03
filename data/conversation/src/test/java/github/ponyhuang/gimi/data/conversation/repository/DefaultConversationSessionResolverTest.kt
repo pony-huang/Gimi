@@ -1,5 +1,7 @@
 package github.ponyhuang.gimi.data.conversation.repository
 
+import android.content.Context
+import android.content.SharedPreferences
 import github.ponyhuang.gimi.domain.conversation.model.Conversation
 import github.ponyhuang.gimi.domain.conversation.model.ConversationToolConfiguration
 import github.ponyhuang.gimi.domain.conversation.repository.ConversationRepository
@@ -44,12 +46,57 @@ class DefaultConversationSessionResolverTest {
             OfficialToolAvailability("service_web_search", "service"),
         )
     }
-    private val resolver = DefaultConversationSessionResolver(
+    private var savedOfficialToolDefaults: String? = null
+    private val editor = mockk<SharedPreferences.Editor>()
+    private val preferences = mockk<SharedPreferences> {
+        every { getString(any(), null) } answers { savedOfficialToolDefaults }
+        every { edit() } returns editor
+    }
+    private val context = mockk<Context> {
+        every { getSharedPreferences(any(), Context.MODE_PRIVATE) } returns preferences
+    }
+    private val resolver = resolver()
+
+    init {
+        every { editor.putString(any(), any()) } answers {
+            savedOfficialToolDefaults = secondArg()
+            editor
+        }
+        every { editor.apply() } returns Unit
+    }
+
+    private fun resolver() = DefaultConversationSessionResolver(
         conversations,
         modelCatalog,
         mcpRepository,
         officialTools,
+        OfficialToolDefaultsPreferences(context),
     )
+
+    @Test
+    fun blankConversationSelectionIsRestoredInNewAndHistoricalConversations() = runTest {
+        val toolId = "service_web_search"
+        val historical = ConversationToolConfiguration(
+            enabledOfficialFunctionIds = mapOf(
+                toolId to setOf(ConversationToolConfiguration.ALL_FUNCTIONS_MARKER),
+            ),
+            thinkingEnabled = false,
+        )
+        val disabled = historical.copy(enabledOfficialFunctionIds = mapOf(toolId to emptySet()))
+        coEvery { conversations.setConversationToolConfiguration(any(), any()) } returns true
+        coEvery { conversations.createConversation(any(), true, any()) } returns "new"
+        coEvery { conversations.loadMessages("historical") } returns emptyList()
+        coEvery { conversations.conversationToolConfiguration("historical") } returns historical
+
+        assertTrue(resolver.saveOfficialFunctionSelection("blank", disabled, toolId, remember = true))
+        assertTrue(resolver.saveOfficialFunctionSelection("historical", historical, toolId, remember = false))
+        val restored = resolver()
+
+        val newConfiguration = restored.createAndActivate().toolConfiguration
+        assertEquals(emptySet<String>(), newConfiguration.enabledOfficialFunctionIds[toolId])
+        assertEquals(disabled, restored.activate("historical")?.toolConfiguration)
+        coVerify { conversations.setConversationToolConfiguration("historical", disabled) }
+    }
 
     @Test
     fun resolveCurrentOrCreateUsesCurrentConversationModelAndTools() = runTest {

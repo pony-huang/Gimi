@@ -10,21 +10,23 @@
     <string name="gimi_sheet_action_close">关闭</string>
     <string name="gimi_sheet_search_exit">退出搜索</string>
     <string name="voice_picker_search_hint">输入关键词搜索音色</string>
-    <!-- 音色选择抽屉：自 :feature:modelsettings 迁入，供聊天语音页与默认模型设置共用（见 AGENTS.md 共享豁免）。 -->
+    <!-- 音色选择器共用文案：供聊天语音页与默认模型设置音色页共用（见 AGENTS.md 共享豁免）。 -->
     <string name="voice_picker_search">搜索音色</string>
-    <string name="voice_picker_current">当前：%1$s</string>
-    <string name="voice_picker_current_none">当前：使用默认音色</string>
-    <string name="voice_picker_current_custom">当前：%1$s（自定义值，不在系统音色列表中）</string>
-    <string name="voice_picker_no_match">没有匹配的系统音色</string>
+    <string name="voice_picker_no_match">没有匹配的音色</string>
     <string name="voice_picker_no_voices">暂无可用音色</string>
-    <string name="voice_picker_use_query">使用「%1$s」</string>
-    <string name="voice_picker_manual_entry">手动输入音色 ID</string>
-    <string name="voice_picker_input_title">音色 ID</string>
-    <string name="voice_picker_input_note">直接填入音色 ID 即可；留空则使用该模型的默认音色。</string>
-    <string name="voice_picker_input_label">音色 ID</string>
-    <string name="voice_picker_default_hint">默认音色 %1$s</string>
-    <string name="voice_picker_confirm">确定</string>
-    <string name="voice_picker_back">返回</string>
+    <string name="voice_picker_custom_group">自定义音色</string>
+    <string name="voice_picker_custom_subtitle">当前使用 · 自定义音色 ID</string>
+    <string name="voice_picker_add_action">新增自定义音色</string>
+    <string name="voice_picker_add_title">新增自定义音色</string>
+    <string name="voice_picker_voice_id_label">音色 ID（必填）</string>
+    <string name="voice_picker_display_name_label">显示名称（选填）</string>
+    <string name="voice_picker_display_name_hint">留空则默认显示音色 ID</string>
+    <string name="voice_picker_save">保存</string>
+    <string name="voice_picker_delete_action">删除自定义音色</string>
+    <string name="voice_picker_delete_title">删除自定义音色</string>
+    <string name="voice_picker_delete_message">确定删除自定义音色「%1$s」吗？</string>
+    <string name="voice_picker_delete_active_message">确定删除「%1$s」吗？该音色当前正在使用，删除后将自动回退为默认音色。</string>
+    <string name="voice_picker_delete_confirm">删除</string>
     <string name="voice_gender_female">女</string>
     <string name="voice_gender_male">男</string>
     <string name="voice_gender_child">儿童</string>

@@ -6,22 +6,27 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import github.ponyhuang.gimi.core.common.concurrent.cancellationAwareRunCatching
 import github.ponyhuang.gimi.domain.skills.model.SkillImportFailure
 import github.ponyhuang.gimi.domain.skills.model.SkillImportSource
+import github.ponyhuang.gimi.domain.skills.model.SkillLibraryState
 import github.ponyhuang.gimi.domain.skills.usecase.CommitSkillImportUseCase
 import github.ponyhuang.gimi.domain.skills.usecase.DiscardSkillImportUseCase
-import github.ponyhuang.gimi.domain.skills.usecase.ObserveInstalledSkillsUseCase
+import github.ponyhuang.gimi.domain.skills.usecase.ObserveSkillLibraryUseCase
 import github.ponyhuang.gimi.domain.skills.usecase.PrepareSkillImportUseCase
 import github.ponyhuang.gimi.domain.skills.usecase.RemoveSkillUseCase
 import github.ponyhuang.gimi.domain.skills.usecase.SetSkillEnabledUseCase
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @HiltViewModel
 class SkillsSettingsViewModel @Inject constructor(
-    observeInstalled: ObserveInstalledSkillsUseCase,
+    observeLibrary: ObserveSkillLibraryUseCase,
     private val prepareImport: PrepareSkillImportUseCase,
     private val commitImport: CommitSkillImportUseCase,
     private val discardImport: DiscardSkillImportUseCase,
@@ -29,18 +34,15 @@ class SkillsSettingsViewModel @Inject constructor(
     private val setSkillEnabled: SetSkillEnabledUseCase,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(SkillsSettingsUiState())
-    val uiState: StateFlow<SkillsSettingsUiState> = mutableState.asStateFlow()
+    val uiState: StateFlow<SkillsSettingsUiState> = observeLibrary()
+        .onEach { if (it == SkillLibraryState.Unavailable) clearPendingInteractions() }
+        .combine(mutableState) { library, state -> state.copy(library = library) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SkillsSettingsUiState())
     private var nextPickerRequestId = 0
-
-    init {
-        viewModelScope.launch {
-            observeInstalled().collect { skills ->
-                mutableState.update { it.copy(skills = skills) }
-            }
-        }
-    }
+    private var importJob: Job? = null
 
     fun onAction(action: SkillsSettingsAction) {
+        if (!uiState.value.libraryReady && action != SkillsSettingsAction.ConsumeNotice) return
         when (action) {
             SkillsSettingsAction.OpenUrlDialog ->
                 mutableState.update { it.copy(isUrlDialogVisible = true) }
@@ -94,7 +96,7 @@ class SkillsSettingsViewModel @Inject constructor(
     private fun prepare(source: SkillImportSource) {
         if (mutableState.value.isImporting) return
         mutableState.update { it.copy(isImporting = true, notice = null) }
-        viewModelScope.launch {
+        importJob = viewModelScope.launch {
             cancellationAwareRunCatching { prepareImport(source) }
                 .onSuccess { prepared ->
                     if (prepared.replacesExisting) {
@@ -123,13 +125,33 @@ class SkillsSettingsViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure(::publishFailure)
+            .onFailure { error ->
+                cancellationAwareRunCatching { discardImport(preparedId) }
+                publishFailure(error)
+            }
+    }
+
+    private suspend fun clearPendingInteractions() {
+        val pending = mutableState.value.pendingReplacement
+        importJob?.cancel()
+        importJob = null
+        mutableState.update {
+            it.copy(
+                isImporting = false,
+                isUrlDialogVisible = false,
+                urlDraft = "",
+                filePickerRequestId = null,
+                pendingReplacement = null,
+                pendingRemoval = null,
+            )
+        }
+        pending?.let { cancellationAwareRunCatching { discardImport(it.id) }.onFailure(::publishFailure) }
     }
 
     private fun confirmReplacement() {
         val pending = mutableState.value.pendingReplacement ?: return
         mutableState.update { it.copy(isImporting = true) }
-        viewModelScope.launch {
+        importJob = viewModelScope.launch {
             install(pending.id, pending.name, allowReplace = true)
         }
     }

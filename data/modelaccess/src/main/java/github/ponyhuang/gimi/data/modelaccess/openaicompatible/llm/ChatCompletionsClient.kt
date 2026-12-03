@@ -18,6 +18,8 @@ package github.ponyhuang.gimi.data.modelaccess.openaicompatible.llm
 import com.google.adk.kt.annotations.FrameworkInternalApi
 import com.google.adk.kt.models.TrackingHeaders
 import com.google.adk.kt.types.HttpOptions
+import github.ponyhuang.gimi.domain.modelcatalog.model.QWEN_DOC_TURBO_MODEL_ID
+import github.ponyhuang.gimi.domain.modelcatalog.model.QWEN_LONG_MODEL_ID
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -214,8 +216,11 @@ internal class KtorChatCompletionsClient(
       try {
         return attempt(httpRequest)
       } catch (e: StatusException) {
-        if (!e.retryable || retries == MAX_RETRIES || !canRetry()) throw e.error
-        delay(retryDelay(retries++, e.retryAfter))
+        // 千问 Files 的 processed 只表示文件已上传。解析尚未完成时，推理会在开始前返回 400。
+        val qwenFileParsing = e.fileParsingInProgress && request.hasQwenDocumentReference()
+        if ((!e.retryable && !qwenFileParsing) || retries == MAX_RETRIES || !canRetry()) throw e.error
+        val retryAfter = e.retryAfter ?: 2.seconds.takeIf { qwenFileParsing }
+        delay(retryDelay(retries++, retryAfter))
       } catch (e: IOException) {
         if (retries == MAX_RETRIES || !canRetry()) throw e
         delay(retryDelay(retries++, null))
@@ -311,7 +316,13 @@ private class StatusException(status: Int, headers: Headers, body: String) : Exc
       else -> status == 408 || status == 409 || status == 429 || status >= 500
     }
   val retryAfter = retryAfter(headers)
-  private val providerCode = errorType(body)
+  private val details = errorDetails(body)
+  val fileParsingInProgress = status == 400 &&
+    (details?.get("message") as? JsonPrimitive)?.content
+      ?.startsWith("File parsing in progress", ignoreCase = true) == true
+  private val providerCode = listOf("type", "code", "status").firstNotNullOfOrNull { key ->
+    (details?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+  }
   val error =
     ChatCompletionsApiException(
       "Chat Completions API error: HTTP $status" + providerCode?.let { " ($it)" }.orEmpty(),
@@ -321,18 +332,20 @@ private class StatusException(status: Int, headers: Headers, body: String) : Exc
 }
 
 /**
- * The provider's error type, code or status from an error body, never its message, which can hold
- * user content.
+ * 仅供传输层判别错误类型；错误消息可能包含用户数据，不随异常返回。
  */
-private fun errorType(body: String): String? {
+private fun errorDetails(body: String): JsonObject? {
   val root = runCatching { chatCompletionsJson.parseToJsonElement(body) }.getOrNull()
   // Google APIs, such as Vertex AI, wrap the error in an array and name it by `status`.
   val wrapper = (root as? JsonArray)?.firstOrNull() ?: root
-  val error = (wrapper as? JsonObject)?.get("error") as? JsonObject ?: return null
-  return listOf("type", "code", "status").firstNotNullOfOrNull { key ->
-    (error[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
-  }
+  return (wrapper as? JsonObject)?.get("error") as? JsonObject
 }
+
+private fun ChatCompletionRequest.hasQwenDocumentReference(): Boolean =
+  (model == QWEN_LONG_MODEL_ID || model == QWEN_DOC_TURBO_MODEL_ID) && messages.any { message ->
+    message.role == "system" &&
+      (message.content as? JsonPrimitive)?.content?.startsWith("fileid://") == true
+  }
 
 /**
  * The wait a server asks for in `retry-after-ms`, or in `retry-after` as seconds or an HTTP date.

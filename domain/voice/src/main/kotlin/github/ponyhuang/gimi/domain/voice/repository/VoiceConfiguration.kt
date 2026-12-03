@@ -89,34 +89,37 @@ enum class VoiceConfigField {
 }
 
 /**
- * 语音专属全局偏好：[VoiceGlobalDefaultsRepository] 唯一可写的字段集合。
+ * 语音专属全局偏好：[VoiceGlobalDefaultsRepository] 可写的全部字段集合。
  *
- * 模型目录维护的识别/合成/Realtime 默认模型不在其中，避免调用方误以为
- * 修改聚合视图里的模型字段就能写入默认值。
+ * 与聊天界面的默认模型设置（识别 STT / 合成 TTS）完全隔离，仅用于语音界面。
  *
  * @property pipeline 默认语音处理链路。
+ * @property cascadedRecognitionModel 级联识别默认模型。
+ * @property cascadedSynthesisModel 级联合成默认模型。
  * @property semiCascadedUnderstandingModel 半级联音频理解默认模型。
  * @property semiCascadedSynthesisModel 半级联合成默认模型。
+ * @property realtimeModel 原生实时默认模型。
  */
 data class VoiceGlobalPreference(
     val pipeline: VoicePipeline = VoicePipeline.CASCADED,
+    val cascadedRecognitionModel: ModelSelection? = null,
+    val cascadedSynthesisModel: ModelSelection? = null,
     val semiCascadedUnderstandingModel: ModelSelection? = null,
     val semiCascadedSynthesisModel: ModelSelection? = null,
+    val realtimeModel: ModelSelection? = null,
 )
 
 /**
  * 语音全局默认：按链路分别保存配置；对话未覆盖字段继承于此。
  *
- * 级联识别/合成与原生实时模型沿用模型目录的既有默认选择（识别默认同时服务
- * 按住说话转写等非通话场景，不在语音偏好内重复存储）；链路与
- * 半级联模型属于语音专属偏好。
+ * 仅由语音界面独立维护，不与聊天默认模型设置联动。
  *
  * @property pipeline 默认语音处理链路。
- * @property cascadedRecognitionModel 级联识别默认模型（模型目录 STT 默认）。
- * @property cascadedSynthesisModel 级联合成默认模型（模型目录 TTS 默认）。
+ * @property cascadedRecognitionModel 级联识别默认模型。
+ * @property cascadedSynthesisModel 级联合成默认模型。
  * @property semiCascadedUnderstandingModel 半级联音频理解默认模型。
  * @property semiCascadedSynthesisModel 半级联合成默认模型。
- * @property realtimeModel 原生实时默认模型（模型目录 Realtime 默认）。
+ * @property realtimeModel 原生实时默认模型。
  */
 data class VoiceGlobalDefaults(
     val pipeline: VoicePipeline = VoicePipeline.CASCADED,

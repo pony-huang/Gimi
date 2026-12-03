@@ -23,7 +23,15 @@ data class OfficialToolSpec(
     val searchCandidate: Boolean = false,
     val binding: OfficialToolBinding,
     val canBeUsedAcrossModels: Boolean = false,
-)
+) {
+    /** 判断实例是否能为此工具提供对话连接和凭据。 */
+    fun canBeProvidedBy(instance: ModelServiceInstance): Boolean {
+        val connection = instance.conversationConnection ?: return false
+        return instance.templateId == templateId && instance.canProvideOfficialTools() &&
+            (toolId != OfficialToolIds.QWEN_VOICE_CLONING ||
+                (connection.protocol in protocols && QwenVoiceCloning.isPlatformEndpoint(connection.endpoint)))
+    }
+}
 
 /** 官方工具的接入方式；具体 SDK 适配与执行由 Agent 实现。 */
 sealed interface OfficialToolBinding {

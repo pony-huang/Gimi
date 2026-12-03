@@ -627,6 +627,7 @@ internal fun MusicPlayerCard(
     val cardShape = MaterialTheme.shapes.extraLarge
     Box(
         modifier = modifier
+            .a2uiCardWidth()
             .fillMaxWidth()
             .clip(cardShape)
             .background(

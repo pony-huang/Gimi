@@ -64,6 +64,9 @@
     <string name="modelsettings_defaults_tts_title">语音合成模型</string>
     <string name="modelsettings_defaults_tts_subtitle">用于朗读助手回复</string>
     <string name="modelsettings_defaults_voice_title">播放音色</string>
+    <string name="modelsettings_defaults_section_llm_note">用于新建对话的默认模型与后台轻量任务（如标题生成）</string>
+    <string name="modelsettings_defaults_section_stt_note">仅用于聊天界面的语音输入转写，语音通话请在语音界面内单独设置</string>
+    <string name="modelsettings_defaults_section_tts_note">仅用于聊天界面朗读助手回复，语音通话请在语音界面内单独设置</string>
     <string name="modelsettings_defaults_section_realtime">Realtime</string>
     <string name="modelsettings_defaults_realtime_model_title">Realtime 模型</string>
     <string name="modelsettings_realtime_default_voice_format">%1$s（默认音色）</string>
@@ -271,6 +274,7 @@
     <string name="modelsettings_tool_name_web_search">联网搜索</string>
     <string name="modelsettings_tool_name_web_fetch">网页读取</string>
     <string name="modelsettings_tool_name_image_generation">图像生成</string>
+    <string name="modelsettings_tool_name_voice_cloning">音色复刻</string>
     <string name="modelsettings_tool_name_google_search">Google 搜索</string>
     <string name="modelsettings_tool_name_url_context">网址上下文</string>
     <string name="modelsettings_tool_name_google_maps">Google 地图</string>
@@ -280,6 +284,8 @@
     <string name="modelsettings_tool_desc_deepseek_fetch">抓取网页内容供对话引用</string>
     <string name="modelsettings_tool_desc_native_web_search">当前协议内原生执行</string>
     <string name="modelsettings_tool_desc_image_generation">文生图与图生图</string>
+    <string name="modelsettings_tool_desc_voice_cloning">音色快速复刻与可用音色查询</string>
+    <string name="modelsettings_tool_desc_qwen_voice_cloning">复刻和查询 Qwen-Audio 自定义音色</string>
     <string name="modelsettings_tool_desc_gemini_native">由 Gemini 原生执行</string>
     <string name="modelsettings_tool_desc_glm_web">网页搜索与读取，仅限 GLM 模型</string>
     <string name="modelsettings_tool_capabilities">工具能力</string>
@@ -313,4 +319,25 @@
     <string name="modelsettings_protocol_gemini">Gemini</string>
     <string name="modelsettings_file_upload">文件</string>
     <string name="modelsettings_file_upload_subtitle">开启后该厂商全部模型支持文档附件，文档将上传至厂商文件服务</string>
+
+    <!-- 音色管理与选择子页面 -->
+    <string name="modelsettings_voice_picker_realtime_title">选择 Realtime 音色</string>
+    <string name="modelsettings_voice_picker_bound_model">当前绑定模型：%1$s</string>
+    <string name="modelsettings_voice_picker_system_default">系统 / 服务商默认</string>
+    <string name="modelsettings_voice_picker_system_default_subtitle">跟随当前模型默认音色</string>
+    <string name="modelsettings_voice_picker_system_default_named_subtitle">跟随当前模型默认音色（%1$s）</string>
+    <string name="modelsettings_voice_picker_builtin_section">内置音色</string>
+    <string name="modelsettings_voice_picker_custom_badge">自定义</string>
+    <string name="modelsettings_voice_picker_add_action">新增自定义音色</string>
+    <string name="modelsettings_voice_picker_add_title">新增自定义音色</string>
+    <string name="modelsettings_voice_picker_voice_id_label">音色 ID（必填）</string>
+    <string name="modelsettings_voice_picker_display_name_label">显示名称（选填）</string>
+    <string name="modelsettings_voice_picker_display_name_hint">留空则默认显示音色 ID</string>
+    <string name="modelsettings_voice_picker_save">保存</string>
+    <string name="modelsettings_voice_picker_delete_action">删除自定义音色</string>
+    <string name="modelsettings_voice_picker_delete_title">删除自定义音色</string>
+    <string name="modelsettings_voice_picker_delete_message">确定删除自定义音色「%1$s」吗？</string>
+    <string name="modelsettings_voice_picker_delete_active_message">确定删除「%1$s」吗？该音色当前正在使用，删除后将自动回退为默认音色。</string>
+    <string name="modelsettings_voice_picker_delete_confirm">删除</string>
+    <string name="modelsettings_voice_picker_unconfigured">请先返回上一页选择有效的语音模型。</string>
 </resources>

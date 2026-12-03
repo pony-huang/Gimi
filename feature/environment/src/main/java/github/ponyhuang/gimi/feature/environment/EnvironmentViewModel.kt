@@ -77,7 +77,7 @@ class EnvironmentViewModel @Inject constructor(
         mutable.update {
             // 连接失效不能证明安装文件消失，保留最后一次确认的安装状态。
             val displayed = if (status.available && !status.connectionAvailable) status.copy(
-                installed = it.local.installed, enabled = it.local.enabled,
+                installed = it.local.installed, enabled = it.local.enabled, terminalActive = it.local.terminalActive,
             ) else status
             it.copy(local = displayed, statusLoaded = true,
                 error = it.error && it.local.runtimeVersion == status.runtimeVersion && it.local.connectionAvailable)
@@ -109,7 +109,10 @@ class EnvironmentViewModel @Inject constructor(
     }
     fun requestRuntimeUpdate() = operation {
         val apk = prepareRuntimeUpdate()
-        if (apk == null) mutable.update { it.copy(confirmUpdate = true) }
+        if (apk == null) {
+            val status = local.status()
+            mutable.update { it.copy(confirmUpdate = true, local = status) }
+        }
         else packages.send(apk)
     }
     fun dismissRuntimeUpdate() { mutable.update { it.copy(confirmUpdate = false) } }

@@ -79,8 +79,9 @@ class DefaultSpeechSynthesisRepository @Inject constructor(
     }
 
     /**
-     * 生效音色：会话级覆盖优先；未覆盖时用全局配置，仍未配置回落到当前模型/服务的
-     * 默认内置音色，避免把无效音色发给厂商触发运行期合成失败（MiniMax 2054）。
+     * 生效音色：显式传入（如语音通话按模型记忆/选择的音色）优先；
+     * 仅聊天界面朗读（[selection] 为 null）时读取默认模型设置里的 TTS 音色；
+     * 仍未配置时回落到当前模型/服务的默认内置音色，避免把无效音色发给厂商触发运行期合成失败（MiniMax 2054）。
      * 无内置表的服务（openaicompatible 系）按空值交给服务端默认。
      */
     private fun resolveVoiceId(
@@ -90,9 +91,11 @@ class DefaultSpeechSynthesisRepository @Inject constructor(
         selection: ModelSelection? = null,
     ): String {
         override?.takeIf(String::isNotBlank)?.let { return it }
-        val stored = modelCatalog.currentTtsVoice().trim().takeIf {
-            selection == null || selection == modelCatalog.currentTtsSelection()
-        }.orEmpty()
+        val stored = if (selection == null) {
+            modelCatalog.currentTtsVoice().trim()
+        } else {
+            ""
+        }
         if (stored.isNotEmpty()) return stored
         return voiceCatalog.builtInDefaultVoice(templateId, modelId)?.id.orEmpty()
     }

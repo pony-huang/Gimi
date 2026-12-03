@@ -3,9 +3,11 @@ package github.ponyhuang.gimi.feature.skills
 import github.ponyhuang.gimi.domain.skills.model.InstalledSkill
 import github.ponyhuang.gimi.domain.skills.model.PreparedSkillImport
 import github.ponyhuang.gimi.domain.skills.model.SkillImportFailure
+import github.ponyhuang.gimi.domain.skills.model.SkillLibraryState
 
+/** 技能设置页的技能库状态、导入交互和一次性提示。 */
 data class SkillsSettingsUiState(
-    val skills: List<InstalledSkill> = emptyList(),
+    val library: SkillLibraryState = SkillLibraryState.Loading,
     val isImporting: Boolean = false,
     val isUrlDialogVisible: Boolean = false,
     val urlDraft: String = "",
@@ -13,7 +15,10 @@ data class SkillsSettingsUiState(
     val pendingReplacement: PreparedSkillImport? = null,
     val pendingRemoval: InstalledSkill? = null,
     val notice: SkillsNotice? = null,
-)
+) {
+    val skills: List<InstalledSkill> get() = (library as? SkillLibraryState.Available)?.skills.orEmpty()
+    val libraryReady: Boolean get() = library is SkillLibraryState.Available
+}
 
 sealed interface SkillsNotice {
     data class Installed(val name: String) : SkillsNotice

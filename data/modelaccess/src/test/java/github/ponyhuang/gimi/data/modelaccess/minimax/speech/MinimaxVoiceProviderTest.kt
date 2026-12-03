@@ -16,9 +16,14 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class MinimaxVoiceProviderTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     private lateinit var server: MockWebServer
     private lateinit var provider: MinimaxVoiceProvider
@@ -177,5 +182,45 @@ class MinimaxVoiceProviderTest {
 
         val voices = provider.getVoices(context)
         assertEquals(MinimaxTtsVoices.all.size, voices.size)
+    }
+
+    @Test
+    fun mergesPendingClonedVoicesAndDeduplicatesOnceActivated() = runTest {
+        val store = MinimaxPendingVoiceStore(
+            directory = tempFolder.newFolder("voices"),
+            clockEpochSeconds = { 1_700_000_200L },
+        )
+        val endpoint = server.url("/get_voice").toString()
+        store.record(endpoint, "test_api_key", "clone_voice_001", 1_700_000_000L)
+        store.record(endpoint, "test_api_key", "clone_voice_pending", 1_700_000_100L)
+
+        val providerWithStore = MinimaxVoiceProvider(
+            httpClient = OkHttpClient.Builder().build(),
+            gson = Gson(),
+            defaultEndpoint = endpoint,
+            pendingVoiceStore = store,
+        )
+
+        val jsonResponse = """
+            {
+              "base_resp": { "status_code": 0, "status_msg": "success" },
+              "system_voice": [
+                { "voice_id": "male-qn-qingse", "voice_name": "青涩男声", "description": ["青涩"] }
+              ],
+              "voice_cloning": [
+                { "voice_id": "clone_voice_001", "description": ["已激活音色"], "created_time": "2026-12-01" }
+              ]
+            }
+        """.trimIndent()
+        server.enqueue(MockResponse().setResponseCode(200).setBody(jsonResponse))
+
+        val context = TtsVoiceContext(
+            serviceId = "minimax-speech",
+            apiKey = "test_api_key",
+            baseUrl = server.url("").toString(),
+        )
+        val voices = providerWithStore.getVoices(context)
+        assertEquals(listOf("male-qn-qingse", "clone_voice_001", "clone_voice_pending"), voices.map { it.id })
+        assertEquals(listOf("clone_voice_pending"), store.listPending(endpoint, "test_api_key").map { it.voiceId })
     }
 }

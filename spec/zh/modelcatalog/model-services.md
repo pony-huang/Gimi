@@ -56,11 +56,15 @@
 
 ## 适配与运行时分派
 
+在 `:data:modelaccess` 中按厂商和能力组织适配器。共用协议族放在 `openaicompatible`，跨厂商逻辑放在 `shared`，例如由 `VoiceCatalogResolver` 解析的音色目录。通过 `:domain:voice` 接口组合语音适配器，各实现类保持独立。
+
 - 聊天协议分派收敛在 `AgentLLMModelFactory.createModel` 的 `when(baseType)`；新增协议需要：`ApiProtocol` 加枚举 → 工厂加分支 → 模板连接 `protocols`/`defaultEndpoints` 放行。
 - 语音适配按**模板 ID** 注册（`CapabilityAdapter.serviceIds`）；`VoiceCapabilityRegistry` 解析不到即显式失败，不得借用其它厂商协议兜底。连接测试：对话连接走模型目录探测，语音连接按模板握手探测（未实现探测的报告 Unsupported）。
 - Realtime 装配按 `templateId` 分派（现有分支：qwen / openai），未接入原生适配器的模板不得出现在 Realtime 候选里。
-- 厂商工具矩阵在 `OfficialToolSupport.all`，按 `templateId + protocol + 模型家族` 匹配；`ModelConfig` / `ModelRuntimeMetadata` 携带 `templateId` 并经 RunConfig metadata（`gimi.model.template_id`）往返；DeepSeek Anthropic 参考工具加载按模板身份加官方端点判定。
-- 文件请求使用对话连接显式声明的 `ApiProtocol`、端点和生效凭据，`VendorFileGateway` 据此选择 Files 协议客户端。Anthropic 客户端在配置基址后拼接 `/v1/files`，包括自建中转前缀。厂商标识只参与厂商特定字段处理。DeepSeek 在 `file` 前设置 `purpose`，发送 `files-api-2025-04-14` beta 头，分页使用 `after_id` / `has_more` / `last_id`，文件元数据使用 `size_bytes` 和 RFC 3339 时间。新增兼容厂商声明连接协议与文件上传能力即可。
+- 厂商工具矩阵在 `OfficialToolSupport.all`，按 `templateId + protocol + 模型家族` 匹配；`ModelConfig` / `ModelRuntimeMetadata` 携带 `templateId` 并经 RunConfig metadata（`gimi.model.template_id`）往返；DeepSeek Anthropic 参考工具加载按模板身份加官方端点判定。MiniMax 音色复刻（`minimax_voice_cloning`）作为全模型可用的 `LocalFunctions` 工具集运行（仅提供 `minimax_clone_voice` 与 `minimax_list_voices`，禁止暴露删除能力），从对话连接派生 `/v1` 基址并在内部原子串联 `/v1/files/upload`（`voice_clone` / `prompt_audio`），不接入通用聊天文档上传；新复刻的未激活 `voice_id` 写入本地 7 天记录（`MinimaxPendingVoiceStore`，按主机与密钥 SHA-256 分域），合并进 `MinimaxVoiceProvider` 与音色列表，直至首次正式 TTS 合成激活后由远端对账去重。
+- 千问音色复刻（`qwen_voice_cloning`）提供可跨聊天模型使用的 `qwen_clone_voice` 和 `qwen_list_voices`，使用千问 AI 平台官方对话连接的凭据。目标音色限定为 Qwen-Audio 3.0 和 3.1 的 TTS、Realtime 模型，均支持 Plus 与 Flash。返回的音色 ID 绑定目标模型。TTS 试听等待音色部署完成后另行合成。千问 AI 平台音色按平台账号隔离，应用的百炼语音连接使用独立的音色目录。
+- 文件请求使用对话连接显式声明的 `ApiProtocol`、端点和生效凭据，`VendorFileGateway` 据此选择 Files 协议客户端：`KimiFileClient` 和 `QwenFileClient` 等专用客户端按厂商和协议精确匹配，已有通用客户端服务未注册专用实现的厂商。Anthropic 客户端在配置基址后拼接 `/v1/files`，包括自建中转前缀。DeepSeek 为两种协议各注册独立客户端。其 Anthropic 兼容客户端在 `file` 前设置 `purpose`，发送 `files-api-2025-04-14` beta 头，分页使用 `after_id` / `has_more` / `last_id`，文件元数据使用 `size_bytes` 和 RFC 3339 时间。Kimi 文档上传后即抽取 Markdown 并删除远端文件（`EXTRACTED_TEXT` 摄取），发送时把全文放进 prompt；视频走 `FILE_REFERENCE` + `ms://<fileId>` 引用（详见 conversation/vendor-files spec 的 Kimi 节）。新增 OpenAI 兼容厂商注册独立 Files 客户端，并声明连接协议与文件上传能力。
+- `ModelServiceConfigurationStore.derivedDocumentIngestMode` 解析运行时文档摄取模式。附件入口也根据服务上传设置、连接协议与所选模型决定。千问的 OpenAI Chat Completions 连接选中 `qwen-long` 或 `qwen-doc-turbo` 时显示上传开关。参见[厂商文件接入](../conversation/vendor-files.md#千问文档附件)。
 - 端点策略：`VendorManaged`（百炼 WebSocket、OpenAI Realtime 等厂商自有端点）由模板给定；其余沿用用户/模板配置端点。语音请求基址统一走 `speechRequestBaseUrl`（百炼业务空间 ID 参与专属域名改写）。
 
 ## 操作指引

@@ -6,6 +6,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import github.ponyhuang.gimi.data.voice.playback.AndroidSpeechPlaybackRepository
 import github.ponyhuang.gimi.data.voice.remote.VoiceCapabilityRegistry
+import github.ponyhuang.gimi.data.voice.repository.CustomVoicePreferences
 import github.ponyhuang.gimi.data.voice.repository.DefaultSpeechRecognitionRepository
 import github.ponyhuang.gimi.data.voice.repository.DefaultSpeechSynthesisRepository
 import github.ponyhuang.gimi.data.voice.repository.DefaultTtsVoiceRepository
@@ -16,6 +17,7 @@ import github.ponyhuang.gimi.data.voice.repository.VoiceMemoryPreferences
 import github.ponyhuang.gimi.data.voice.repository.VoiceOverridePreferences
 import github.ponyhuang.gimi.data.voice.runtime.AndroidRealtimeVoiceCallForeground
 import github.ponyhuang.gimi.data.voice.runtime.InMemoryRealtimeVoiceCallController
+import github.ponyhuang.gimi.domain.voice.repository.CustomVoiceRepository
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeVoiceCallController
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeVoiceCallForeground
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeVoiceRepository
@@ -117,4 +119,10 @@ abstract class SpeechModule {
     abstract fun bindVoiceCapabilityResolver(
         implementation: VoiceCapabilityRegistry,
     ): VoiceCapabilityResolver
+
+    @Binds
+    @Singleton
+    abstract fun bindCustomVoiceRepository(
+        implementation: CustomVoicePreferences,
+    ): CustomVoiceRepository
 }

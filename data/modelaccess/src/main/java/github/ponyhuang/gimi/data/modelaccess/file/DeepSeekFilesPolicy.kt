@@ -11,13 +11,6 @@ import kotlinx.coroutines.withContext
 
 /** DeepSeek 文件类型识别、用途校验与后续引用规则。 */
 internal object DeepSeekFilesPolicy : VendorFilesPolicy {
-    override val supportsContentDownload = false
-    override val anthropicBetaHeader = "files-api-2025-04-14"
-    override val anthropicCursorParameter = "after_id"
-
-    override fun nextAnthropicCursor(page: String?, hasMore: Boolean, lastId: String?): String? =
-        lastId.takeIf { hasMore }
-
     private const val USER_DATA = "user_data"
     private const val LAYOUT = "rich_layout_recognition"
     private const val PDF = "application/pdf"
@@ -47,7 +40,6 @@ internal object DeepSeekFilesPolicy : VendorFilesPolicy {
     override suspend fun prepare(
         file: File,
         request: VendorFileUpload,
-        protocol: FileProtocol,
     ): PreparedVendorFileUpload? {
         val reported = request.mimeType.substringBefore(';').trim().lowercase(Locale.ROOT)
         val mime = withContext(Dispatchers.IO) {

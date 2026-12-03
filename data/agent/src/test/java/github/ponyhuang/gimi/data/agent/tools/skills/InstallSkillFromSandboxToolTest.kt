@@ -22,7 +22,8 @@ class InstallSkillFromSandboxToolTest {
     private val settings = mockk<SandboxSettingsRepository> { every { this@mockk.configuration } returns this@InstallSkillFromSandboxToolTest.configuration }
     private val execution = mockk<SandboxExecutionRepository>()
     private val repository = mockk<SkillRepository>()
-    private val tool = InstallSkillFromSandboxTool(SandboxSkillInstaller(settings, execution, InstallSkillArchiveUseCase(repository)))
+    private val tool = InstallSkillFromSandboxTool(SandboxSkillInstaller(settings, execution, InstallSkillArchiveUseCase(repository),
+        mockk { coEvery { isAvailable() } returns true }))
     private fun context(id: String? = "chat") = mockk<ToolContext> {
         every { this@mockk.context.session } returns Session(SessionKey("Gimi", "user", id))
     }

@@ -4,6 +4,8 @@ import github.ponyhuang.gimi.domain.conversation.model.AttachmentCategory
 import github.ponyhuang.gimi.domain.conversation.model.FileAttachment
 import github.ponyhuang.gimi.domain.modelcatalog.model.ApiProtocol
 import github.ponyhuang.gimi.domain.modelcatalog.model.ResolvedServiceConnection
+import java.security.MessageDigest
+import java.util.Base64
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonObject
 
@@ -22,6 +24,7 @@ import kotlinx.serialization.json.JsonObject
  * @property mimeType 上传时的 MIME 类型；抽屉回填 chip 据此恢复类别与图标。
  * @property bytes 厂商响应的文件大小。
  * @property createdAtEpochSeconds 厂商响应的创建时间（Unix 秒）。
+ * @property connectionScope 文件空间标识，绑定协议、端点与凭据。空值仅用于无法归属的历史记录。
  * @property localPath 绑定的本地归档副本绝对路径；null 表示尚无绑定或绑定已失效。
  */
 data class UploadedFileEntry(
@@ -32,7 +35,17 @@ data class UploadedFileEntry(
     val bytes: Long,
     val createdAtEpochSeconds: Long,
     val localPath: String? = null,
+    val connectionScope: String = "",
 )
+
+/** 同一文件空间可供多个模型共享；持久化标识不包含明文凭据。 */
+fun uploadedFileScope(protocol: ApiProtocol, endpoint: String, apiKey: String): String {
+    val identity = "${protocol.name}\u0000${endpoint.trim().trimEnd('/')}\u0000$apiKey"
+    val digest = MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8))
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
+}
+
+fun ResolvedServiceConnection.uploadedFileScope(): String = uploadedFileScope(protocol, endpoint, apiKey)
 
 /**
  * 已上传文件的本地注册表；抽屉复用列表的数据源，兼管 fileId 与本地归档副本的绑定。
@@ -41,8 +54,8 @@ interface UploadedFileRegistry {
     /** 上传成功即记录；同一 fileId 重复记录按幂等处理。 */
     suspend fun record(entry: UploadedFileEntry)
 
-    /** 按厂商查询全部记录，创建时间倒序。 */
-    fun entriesFor(vendor: String): Flow<List<UploadedFileEntry>>
+    /** 按厂商和连接文件空间查询记录，创建时间倒序。 */
+    fun entriesFor(vendor: String, connectionScope: String = ""): Flow<List<UploadedFileEntry>>
 
     /** 查询 [fileId] 绑定的本地归档副本路径；无记录或无绑定时返回 null。 */
     suspend fun localPathFor(vendor: String, fileId: String): String?
@@ -51,7 +64,21 @@ interface UploadedFileRegistry {
     suspend fun bindLocalFile(vendor: String, fileId: String, localPath: String)
 
     /** 厂商侧文件被删除后移除本地记录；不存在时静默幂等。 */
-    suspend fun remove(vendor: String, fileId: String)
+    suspend fun remove(vendor: String, fileId: String, connectionScope: String = "")
+
+    /** 将完整远端快照产生的增删作为一次更新提交。 */
+    suspend fun reconcile(additions: List<UploadedFileEntry>, stale: List<UploadedFileEntry>)
+
+    /**
+     * 查询 [fileId] 的抽取文本（EXTRACTED_TEXT 模式）；无记录或未抽取时返回 null。
+     *
+     * 抽取文本是发送与历史重放的文档内容真源：厂商侧文件在抽取成功后即被删除，
+     * 引用本身不再是内容来源。
+     */
+    suspend fun extractedTextFor(vendor: String, fileId: String): String?
+
+    /** 按会话引用保存抽取文本，独立于远端文件记录。 */
+    suspend fun bindExtractedText(vendor: String, fileId: String, text: String)
 }
 
 /** 上传请求：实现方从 [filePath] 读取字节并按 mime 映射厂商 purpose。 */
@@ -147,7 +174,7 @@ sealed interface VendorFileContentResult {
  *
  * purpose 映射（如 DeepSeek 的 rich_layout_recognition / user_data、OpenAI 的六枚举）
  * 是协议实现方的私有细节；调用方提供当前实例对话连接的协议、端点与生效凭据。
- * 兼容 OpenAI/Claude 协议的三方厂商复用对应协议实现，仅 endpoint 不同。
+ * 专用客户端按厂商与协议匹配，现有通用兼容连接按协议匹配。
  */
 interface VendorFileGateway {
     /**

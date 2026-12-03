@@ -1574,6 +1574,38 @@ class ChatViewModelCharacterizationTest {
     }
 
     @Test
+    fun firstSendWaitsForTheOfficialToolChangeToBeSaved() = runTest {
+        val fixture = fixture(configured = true, officialCatalogOverride = toolFunctionCatalog())
+        fixture.viewModel.onAction(ChatAction.RestoreOrCreateSession)
+        advanceUntilIdle()
+        val save = CompletableDeferred<Unit>()
+        var persisted = requireNotNull(fixture.viewModel.uiState.value.toolConfiguration)
+        coEvery { fixture.conversations.conversationToolConfiguration("session-1") } answers { persisted }
+        coEvery { fixture.conversations.setConversationToolConfiguration("session-1", any()) } coAnswers {
+            save.await()
+            persisted = secondArg()
+            true
+        }
+
+        fixture.viewModel.onAction(ChatAction.SetOfficialFunctionEnabled(
+            toolId = "web_search", functionId = "search", enabled = false,
+            supportedFunctionIds = setOf("search", "read"),
+        ))
+        fixture.viewModel.send("hello")
+        runCurrent()
+        coVerify(exactly = 0) { fixture.agent.createExecution(any(), any(), any(), any()) }
+
+        save.complete(Unit)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            fixture.agent.createExecution("session-1", any(), match {
+                it?.enabledOfficialFunctionIds("web_search") == setOf("read")
+            }, any())
+        }
+    }
+
+    @Test
     fun switchingSessionsReusesTheDirectoryButExpandsEachSessionsConfiguration() = runTest {
         val catalog = toolFunctionCatalog()
         val fixture = fixture(configured = true, sessionIds = listOf("session-a", "session-b"),
@@ -2089,6 +2121,13 @@ class ChatViewModelCharacterizationTest {
                 modelSelection: ModelSelection,
             ): ConversationToolConfiguration =
                 conversations.conversationToolConfiguration(sessionId) ?: defaultTools
+
+            override suspend fun saveOfficialFunctionSelection(
+                sessionId: String,
+                configuration: ConversationToolConfiguration,
+                toolId: String,
+                remember: Boolean,
+            ): Boolean = conversations.setConversationToolConfiguration(sessionId, configuration)
         }
         val attachments = mockk<ChatAttachmentRepository> {
             coEvery { read(any(), any()) } coAnswers {
@@ -2382,11 +2421,12 @@ private class FakeVendorFileUploadGateway : VendorFileGateway {
 /** 特征测试用的注册表 fake：内存记录。 */
 private class FakeUploadedFileRegistry : UploadedFileRegistry {
     private val entries = mutableListOf<UploadedFileEntry>()
+    private val extractedTexts = mutableMapOf<String, String>()
     override suspend fun record(entry: UploadedFileEntry) {
         entries.add(entry)
     }
-    override fun entriesFor(vendor: String): Flow<List<UploadedFileEntry>> =
-        MutableStateFlow(entries.filter { it.vendor == vendor })
+    override fun entriesFor(vendor: String, connectionScope: String): Flow<List<UploadedFileEntry>> =
+        MutableStateFlow(entries.filter { it.vendor == vendor && it.connectionScope == connectionScope })
     override suspend fun localPathFor(vendor: String, fileId: String): String? =
         entries.lastOrNull { it.vendor == vendor && it.fileId == fileId }?.localPath
     override suspend fun bindLocalFile(vendor: String, fileId: String, localPath: String) {
@@ -2394,7 +2434,17 @@ private class FakeUploadedFileRegistry : UploadedFileRegistry {
             if (entry.vendor == vendor && entry.fileId == fileId) entry.copy(localPath = localPath) else entry
         }
     }
-    override suspend fun remove(vendor: String, fileId: String) {
-        entries.removeAll { it.vendor == vendor && it.fileId == fileId }
+    override suspend fun reconcile(additions: List<UploadedFileEntry>, stale: List<UploadedFileEntry>) {
+        stale.forEach { remove(it.vendor, it.fileId, it.connectionScope) }
+        additions.forEach { record(it) }
+    }
+
+    override suspend fun extractedTextFor(vendor: String, fileId: String): String? =
+        extractedTexts["$vendor/$fileId"]
+    override suspend fun bindExtractedText(vendor: String, fileId: String, text: String) {
+        extractedTexts["$vendor/$fileId"] = text
+    }
+    override suspend fun remove(vendor: String, fileId: String, connectionScope: String) {
+        entries.removeAll { it.vendor == vendor && it.fileId == fileId && it.connectionScope == connectionScope }
     }
 }

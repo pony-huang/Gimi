@@ -3,4 +3,25 @@
     <string name="runtime_active">本地运行组件正在运行</string>
     <string name="runtime_stop">停止并关闭</string>
     <string name="runtime_name">Gimi 运行组件</string>
+    <string name="runtime_terminal_title">LinuxRuntime</string>
+    <string name="runtime_terminal_shell">Debian · Bash</string>
+    <string name="runtime_terminal_keyboard">显示或隐藏键盘</string>
+    <string name="runtime_terminal_install">安装 Debian</string>
+    <string name="runtime_terminal_install_detail">安装完成后，直接进入 Bash 终端。</string>
+    <string name="runtime_terminal_installing">正在安装 Debian</string>
+    <string name="runtime_terminal_downloading">正在下载</string>
+    <string name="runtime_terminal_extracting">正在校验并解压</string>
+    <string name="runtime_terminal_percent">%1$d%%</string>
+    <string name="runtime_terminal_install_failed">Debian 安装失败</string>
+    <string name="runtime_terminal_install_failed_detail">请检查网络与可用空间后重试。</string>
+    <string name="runtime_terminal_retry">重试</string>
+    <string name="runtime_terminal_cancel">取消安装</string>
+    <string name="runtime_terminal_download">下载大小</string>
+    <string name="runtime_terminal_download_size">约 30 MB</string>
+    <string name="runtime_terminal_storage">可用空间</string>
+    <string name="runtime_terminal_storage_size">至少 600 MB</string>
+    <string name="runtime_terminal_opening">正在打开终端</string>
+    <string name="runtime_terminal_closed">终端会话已结束</string>
+    <string name="runtime_terminal_open_failed">无法打开终端</string>
+    <string name="runtime_terminal_open">新建会话</string>
 </resources>

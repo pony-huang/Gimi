@@ -5,14 +5,23 @@ import github.ponyhuang.gimi.domain.conversation.model.AttachmentCategory
 import github.ponyhuang.gimi.domain.conversation.model.DraftAttachment
 import github.ponyhuang.gimi.domain.conversation.repository.UploadedFileEntry
 import github.ponyhuang.gimi.domain.conversation.repository.UploadedFileRegistry
+import github.ponyhuang.gimi.domain.conversation.repository.VendorFileContentResult
+import github.ponyhuang.gimi.domain.conversation.repository.VendorFileDeleteResult
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileUpload
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileFailureReason
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileGateway
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileUploadResult
+import github.ponyhuang.gimi.domain.conversation.repository.uploadedFileScope
 import github.ponyhuang.gimi.domain.modelcatalog.model.ApiProtocol
+import github.ponyhuang.gimi.domain.modelcatalog.model.FileIngestMode
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelSelection
 import github.ponyhuang.gimi.domain.modelcatalog.model.ResolvedServiceConnection
 import android.util.Log
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -48,7 +57,8 @@ sealed interface DraftUploadState {
             mimeType = resolvedMimeType ?: draft.mimeType,
             category = when {
                 requiresDocumentReference -> AttachmentCategory.DOCUMENT
-                resolvedMimeType != null -> AttachmentCategory.IMAGE
+                // 仅识别为图片时才改写类别；视频等原生媒体保持原类别（Kimi 视频上传后仍为 VIDEO）。
+                resolvedMimeType != null && resolvedMimeType.startsWith("image/") -> AttachmentCategory.IMAGE
                 else -> draft.category
             },
         )
@@ -77,6 +87,10 @@ class ChatFileUploadCoordinator(
     private val resolveConnection: (ModelSelection) -> ResolvedServiceConnection?,
     /** 当前选择是否启用厂商文件上传（实例开关推导的 FILE_REFERENCE 能力）。 */
     private val isFileUploadEnabled: (ModelSelection) -> Boolean,
+    /** 当前选择的文档注入形态；EXTRACTED_TEXT 时上传后串行抽取并本地留存。 */
+    private val documentIngestMode: (ModelSelection) -> FileIngestMode = { _ ->
+        github.ponyhuang.gimi.domain.modelcatalog.model.FileIngestMode.INLINE
+    },
 ) {
     private val _states = MutableStateFlow<Map<String, DraftUploadState>>(emptyMap())
     val states: StateFlow<Map<String, DraftUploadState>> = _states.asStateFlow()
@@ -102,7 +116,7 @@ class ChatFileUploadCoordinator(
         if (draft.isVendorUploaded || !isFileUploadEnabled(selection)) return
         val connection = resolveConnection(selection) ?: return
         if (!draft.requiresVendorUpload(connection.templateId)) return
-        uploadFor(draft, connection)
+        uploadFor(draft, connection, documentIngestMode(selection))
     }
 
     suspend fun awaitUpload(draft: DraftAttachment, selection: ModelSelection): DraftUploadState {
@@ -121,12 +135,13 @@ class ChatFileUploadCoordinator(
         ) {
             draft.fileId?.let { return DraftUploadState.Ready(it, vendor) }
         }
-        return uploadFor(draft, connection).await()
+        return uploadFor(draft, connection, documentIngestMode(selection)).await()
     }
 
     private fun uploadFor(
         draft: DraftAttachment,
         connection: ResolvedServiceConnection,
+        ingestMode: FileIngestMode,
     ): Deferred<DraftUploadState> {
         val target = UploadTarget(
             connection.instanceId,
@@ -147,7 +162,7 @@ class ChatFileUploadCoordinator(
         return scope.async(start = CoroutineStart.LAZY) {
             val task = coroutineContext.job
             try {
-                performUpload(draft, connection, key).also { state ->
+                performUpload(draft, connection, key, ingestMode).also { state ->
                     ensureActive()
                     if (jobs[key] === task) {
                         if (state is DraftUploadState.Ready) completed[key] = state
@@ -174,6 +189,7 @@ class ChatFileUploadCoordinator(
         draft: DraftAttachment,
         resolved: ResolvedServiceConnection,
         key: UploadKey,
+        ingestMode: FileIngestMode,
     ): DraftUploadState {
         val vendor = key.target.vendor
         val result = gateway.upload(
@@ -198,6 +214,7 @@ class ChatFileUploadCoordinator(
                         mimeType = result.resolvedMimeType ?: draft.mimeType,
                         bytes = result.bytes,
                         createdAtEpochSeconds = result.createdAtEpochSeconds,
+                        connectionScope = resolved.uploadedFileScope(),
                         // 上传时草稿在 cache 目录，不是持久归档副本，不能写作本地绑定：cache
                         // 会被系统回收甚至被新草稿复用，悬空的绑定轻则失效、重则打开错文件。
                         // localPath 只在两处回写真实的工作区路径：发送时 archiveDraftAttachment
@@ -205,6 +222,11 @@ class ChatFileUploadCoordinator(
                         // （resolveVendorPayload）。此处留空与厂商列表刷新写入的 null 一致。
                     ),
                 )
+                // EXTRACTED_TEXT：抽取是上传链路的一部分——取 Markdown、本地留存、删远端。
+                // 任一步失败整个附件按失败处理，不留"看似成功"的 chip。
+                if (ingestMode == FileIngestMode.EXTRACTED_TEXT && draft.category == AttachmentCategory.DOCUMENT) {
+                    return extractAndStore(vendor, result, resolved)
+                }
                 DraftUploadState.Ready(
                     result.fileId, vendor, result.resolvedMimeType, result.requiresDocumentReference,
                 )
@@ -216,8 +238,58 @@ class ChatFileUploadCoordinator(
         }
     }
 
+    /**
+     * 取回厂商抽取文本并本地留存，随后删除远端文件（释放组织存储配额；文本留存后
+     * 远端不再是内容真源）。远端删除失败仅记日志——附件已可用，用户可从抽屉重试删除。
+     *
+     * 成功后切换为独立的本地文档 ID；远端文件 ID 仍用于清理厂商文件。
+     */
+    private suspend fun extractAndStore(
+        vendor: String,
+        uploaded: VendorFileUploadResult.Uploaded,
+        resolved: ResolvedServiceConnection,
+    ): DraftUploadState {
+        val endpoint = resolved.endpoint.trimEnd('/')
+        val content = gateway.getContent(vendor, resolved.protocol, endpoint, resolved.apiKey, uploaded.fileId)
+        val localPath = when (content) {
+            is VendorFileContentResult.Success -> content.localPath
+            is VendorFileContentResult.Failure -> {
+                Log.w(TAG, "Extracted text fetch failed: reason=${content.reason} vendor=$vendor")
+                return DraftUploadState.Failed(content.reason, content.message)
+            }
+        }
+        val file = File(localPath)
+        val text = try {
+            withContext(Dispatchers.IO) {
+                if (file.length() <= MAX_EXTRACTED_TEXT_BYTES) file.readText() else null
+            }
+        } catch (e: IOException) {
+            Log.w(TAG, "Extracted text read failed", e)
+            return DraftUploadState.Failed(VendorFileFailureReason.NETWORK, e.message)
+        } finally {
+            file.delete()
+        }
+        if (text == null) {
+            return DraftUploadState.Failed(
+                VendorFileFailureReason.TOO_LARGE,
+                "抽取文本超过 ${MAX_EXTRACTED_TEXT_BYTES / (1024 * 1024)} MB 上限，请拆分或精简文件",
+            )
+        }
+        val localId = "local-${UUID.randomUUID()}"
+        registry.bindExtractedText(vendor, localId, text)
+        // 正文已独立留存，成功清理远端只影响该连接的列表记录。
+        val deleted = gateway.deleteFile(vendor, resolved.protocol, endpoint, resolved.apiKey, uploaded.fileId)
+        if (deleted is VendorFileDeleteResult.Failure) {
+            Log.w(TAG, "Remote delete after extraction failed: vendor=$vendor reason=${deleted.reason}")
+        }
+        return DraftUploadState.Ready(localId, vendor, uploaded.resolvedMimeType, uploaded.requiresDocumentReference)
+    }
+
     private companion object {
         const val TAG = "ChatFileUpload"
+
+        /** 单文件抽取文本上限：超过即按 TOO_LARGE 拒绝，不做无限注入。 */
+        const val MAX_EXTRACTED_TEXT_BYTES = 2L * 1024 * 1024
 
         // 此键仅用于进程内上传任务去重，凭据不会成为状态键的一部分。
         val taskScopeKey = javax.crypto.KeyGenerator.getInstance("HmacSHA256").generateKey()

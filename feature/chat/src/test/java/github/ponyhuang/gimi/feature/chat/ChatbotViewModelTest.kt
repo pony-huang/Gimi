@@ -18,6 +18,7 @@ import github.ponyhuang.gimi.domain.conversation.repository.ChatAgentRepository
 import github.ponyhuang.gimi.domain.conversation.repository.ConversationRepository
 import github.ponyhuang.gimi.domain.conversation.repository.UploadedFileEntry
 import github.ponyhuang.gimi.domain.conversation.repository.UploadedFileRegistry
+import github.ponyhuang.gimi.domain.conversation.repository.uploadedFileScope
 import github.ponyhuang.gimi.domain.conversation.repository.VendorAttachmentResolver
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileGateway
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileUploadResult
@@ -320,7 +321,10 @@ class ChatbotViewModelTest {
     }
 
     @Test fun `shared vendor files appear and can be reused without uploading again`() = runTest(main.dispatcher) {
-        val entry = UploadedFileEntry("shared-file", "deepseek", "report.txt", "text/plain", 10, 1)
+        val entry = UploadedFileEntry(
+            "shared-file", "deepseek", "report.txt", "text/plain", 10, 1,
+            connectionScope = deepseekFileScope(),
+        )
         val files = MutableStateFlow(listOf(entry))
         val execution = mockk<ChatAgentExecution>()
         coEvery { execution.send(any(), any(), any()) } returns flow { emit(replyEvent()) }
@@ -386,6 +390,7 @@ class ChatbotViewModelTest {
                     UploadedFileEntry(
                         "uploaded-file", "deepseek", "季度报表.docx",
                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document", 10, 1,
+                        connectionScope = deepseekFileScope(),
                     ),
                 ),
                 vm.uiState.value.uploadedFiles,
@@ -640,6 +645,12 @@ class ChatbotViewModelTest {
         coEvery { createExecution(any(), any(), any(), any(), any()) } returns execution
     }
 
+    private fun deepseekFileScope(): String {
+        val instance = deepseekInstance()
+        val connection = instance.connections.first()
+        return uploadedFileScope(connection.protocol, connection.endpoint, instance.effectiveApiKey(connection))
+    }
+
     private fun deepseekInstance(): ModelServiceInstance = ModelServiceInstance(
         selection.instanceId, "DeepSeek", "deepseek", true, true, false, "fake-key",
         listOf(ServiceConnection(selection.connectionId, ServiceCapability.Conversation, ApiProtocol.Anthropic,
@@ -725,7 +736,7 @@ class ChatbotViewModelTest {
             }
         }
         val registry = mockk<UploadedFileRegistry>()
-        every { registry.entriesFor(any()) } returns files
+        every { registry.entriesFor(any(), any()) } returns files
         coEvery { registry.record(any()) } coAnswers { files.value += firstArg<UploadedFileEntry>() }
         coEvery { fileGateway.upload(any(), any(), any(), any(), any()) } returns
             VendorFileUploadResult.Uploaded(fileId = "uploaded-file", bytes = 10, createdAtEpochSeconds = 1)

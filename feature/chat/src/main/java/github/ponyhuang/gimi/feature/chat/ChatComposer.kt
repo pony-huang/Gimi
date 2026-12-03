@@ -65,6 +65,7 @@ import github.ponyhuang.gimi.core.audio.VoiceAudioRecorder
 import github.ponyhuang.gimi.domain.conversation.model.AttachmentCategory
 import github.ponyhuang.gimi.domain.conversation.model.DraftAttachment
 import github.ponyhuang.gimi.domain.conversation.model.ReasoningEffort
+import github.ponyhuang.gimi.domain.conversation.model.supportedMimeTypes
 import github.ponyhuang.gimi.domain.conversation.repository.UploadedFileEntry
 import github.ponyhuang.gimi.domain.modelcatalog.model.FileIngestMode
 import github.ponyhuang.gimi.domain.modelcatalog.model.MultimodalCapabilities
@@ -210,6 +211,9 @@ public fun ChatComposer(
                         attachmentCapabilities.audioInput?.supportedMimeTypes
                     AttachmentCategory.DOCUMENT ->
                         attachmentCapabilities.documentInput?.supportedMimeTypes
+                    // 视频仅经厂商上传链路进入（大视频无法内联），随 uploadsVideos 能力开放。
+                    AttachmentCategory.VIDEO ->
+                        AttachmentCategory.VIDEO.supportedMimeTypes.takeIf { uploadCapabilities.uploadsVideos }
                 }.orEmpty()
                 require((defersMimeValidation && attachment.category != AttachmentCategory.AUDIO) ||
                     attachment.mimeType in supported) { attachmentUnsupportedMessage }
@@ -219,12 +223,28 @@ public fun ChatComposer(
                     if (documentInput?.ingestMode == FileIngestMode.FILE_REFERENCE &&
                         attachment.sizeBytes > documentInput.maxUploadBytes
                     ) {
-                        val limitMb = documentInput.maxUploadBytes / (1024 * 1024)
+                        val bytes = documentInput.maxUploadBytes
+                        val mib = 1024L * 1024
+                        val limitMb = bytes / if (bytes % mib == 0L) mib else 1_000_000L
                         require(false) { context.getString(R.string.chat_attachment_too_large, limitMb) }
                     }
                 }
+                if (attachment.category == AttachmentCategory.VIDEO &&
+                    attachment.sizeBytes > MAX_VIDEO_UPLOAD_BYTES
+                ) {
+                    require(false) {
+                        context.getString(R.string.chat_attachment_too_large, MAX_VIDEO_UPLOAD_BYTES / (1024 * 1024))
+                    }
+                }
             }
-            mergeAttachmentSelection(messageData.attachments, imported)
+            val selection = mergeAttachmentSelection(messageData.attachments, imported)
+            val documentLimit = attachmentCapabilities.documentInput?.maxFilesPerRequest
+            if (selection is AttachmentSelectionResult.Accepted && documentLimit != null &&
+                selection.attachments.count { it.category == AttachmentCategory.DOCUMENT } > documentLimit
+            ) {
+                error(context.getString(R.string.chat_notice_document_count_limit, documentLimit))
+            }
+            selection
         }.getOrElse { failure ->
             deleteManagedDrafts(context, imported)
             Toast.makeText(
@@ -586,6 +606,10 @@ public fun ChatComposer(
                 val mimeTypes = buildList {
                     attachmentCapabilities.audioInput?.supportedMimeTypes?.let(::addAll)
                     attachmentCapabilities.documentInput?.supportedMimeTypes?.let(::addAll)
+                    // 视频经"选择文件"入口进入：上传链路按 uploadsVideos 能力开放。
+                    if (isFileUploadEnabled && uploadCapabilities.uploadsVideos) {
+                        addAll(AttachmentCategory.VIDEO.supportedMimeTypes)
+                    }
                 }.distinct().toTypedArray()
                 if (defersMimeValidation) filePickerLauncher.launch(arrayOf("*/*"))
                 else if (mimeTypes.isNotEmpty()) filePickerLauncher.launch(mimeTypes)
@@ -618,6 +642,9 @@ internal val ComposerInsetAnimationSpec: AnimationSpec<Dp> = tween(
 )
 
 private const val MAX_WAVEFORM_SAMPLES = 96
+
+/** 视频上传上限（与文档一致取厂商保守公共值 100 MiB）；选择入口预检，避免归档后才失败。 */
+private const val MAX_VIDEO_UPLOAD_BYTES = 100L * 1024 * 1024
 internal class VoicePcmBuffer {
     private val output = ByteArrayOutputStream()
 

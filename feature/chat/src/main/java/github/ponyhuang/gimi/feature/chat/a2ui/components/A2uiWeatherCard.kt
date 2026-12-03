@@ -141,7 +141,7 @@ internal fun WeatherCard(values: CardValues, modifier: Modifier) {
     }
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.a2uiCardWidth().fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = cardBg,
         contentColor = colors.onSurface,

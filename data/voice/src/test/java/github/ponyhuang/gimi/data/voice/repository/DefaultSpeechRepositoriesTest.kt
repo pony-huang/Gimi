@@ -106,6 +106,23 @@ class DefaultSpeechRepositoriesTest {
     }
 
     @Test
+    fun synthesis_explicitSelectionMatchingChatDefaultDoesNotReadChatVoice() = runTest {
+        val sharedSelection = ModelSelection("instance", "connection", "tts")
+        val catalog = catalog(instance(), null, sharedSelection)
+        every { catalog.currentTtsVoice() } returns "chat-only-voice"
+        val request = slot<SynthesisRequest>()
+        val synthesizer = mockk<SpeechSynthesizer> {
+            every { serviceIds } returns setOf("openai")
+            every { synthesize(capture(request)) } returns flowOf(byteArrayOf(7))
+        }
+        val repository = DefaultSpeechSynthesisRepository(catalog, registry(synthesizer = synthesizer), voiceCatalog())
+
+        repository.synthesize("hello", voiceId = null, selection = sharedSelection).first()
+
+        assertEquals("v-first", request.captured.voiceId)
+    }
+
+    @Test
     fun synthesis_blankVoiceFallsBackToFirstBuiltInVoice() = runTest {
         val selection = ModelSelection("instance", "connection", "tts")
         val catalog = catalog(instance(), null, selection)

@@ -7,6 +7,7 @@ import github.ponyhuang.gimi.domain.conversation.repository.VendorFileFailureRea
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileGateway
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileListResult
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileObject
+import github.ponyhuang.gimi.domain.conversation.repository.uploadedFileScope
 import github.ponyhuang.gimi.domain.modelcatalog.model.ResolvedServiceConnection
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
@@ -43,7 +44,10 @@ class RefreshUploadedFilesUseCase @Inject constructor(
         connection: ResolvedServiceConnection,
     ): UploadedFilesRefreshResult {
         // 全量翻页：对账需要完整集合，缺页会把本地记录误判成厂商已删。
-        val files = mutableListOf<VendorFileObject>()
+        val scope = connection.uploadedFileScope()
+        val local = registry.entriesFor(vendor, scope).first().associateBy(UploadedFileEntry::fileId)
+        val files = linkedMapOf<String, VendorFileObject>()
+        val seenCursors = mutableSetOf<String>()
         var cursor: String? = null
         while (true) {
             when (val page = gateway.listFiles(
@@ -55,41 +59,34 @@ class RefreshUploadedFilesUseCase @Inject constructor(
                 cursor = cursor,
             )) {
                 is VendorFileListResult.Success -> {
-                    files += page.files
-                    cursor = page.nextCursor
-                    if (cursor == null) break
+                    page.files.forEach { files.putIfAbsent(it.id, it) }
+                    val nextCursor = page.nextCursor ?: break
+                    if (nextCursor.isBlank() || !seenCursors.add(nextCursor)) {
+                        return UploadedFilesRefreshResult.Failed(VendorFileFailureReason.VENDOR_ERROR)
+                    }
+                    cursor = nextCursor
                 }
                 is VendorFileListResult.Failure ->
                     return UploadedFilesRefreshResult.Failed(page.reason)
             }
         }
-        val local = registry.entriesFor(vendor).first().associateBy(UploadedFileEntry::fileId)
-        var added = 0
-        var removed = 0
-        local.values.forEach { entry ->
-            if (files.none { it.id == entry.fileId }) {
-                registry.remove(vendor, entry.fileId)
-                removed++
-            }
-        }
-        files.forEach { file ->
-            if (local.containsKey(file.id)) return@forEach
-            // 列表响应不带 mime：按扩展名推断，推断不出类别的文件不收。
-            val mimeType = AttachmentCategory.inferMimeType(file.filename.orEmpty()) ?: return@forEach
-            registry.record(
-                UploadedFileEntry(
-                    fileId = file.id,
-                    vendor = vendor,
-                    displayName = file.filename?.takeIf(String::isNotBlank) ?: file.id,
-                    mimeType = mimeType,
-                    bytes = file.sizeBytes ?: 0L,
-                    createdAtEpochSeconds = file.createdAtEpochSeconds,
-                    localPath = null,
-                ),
+        val stale = local.values.filter { it.fileId !in files }
+        val additions = files.values.mapNotNull { file ->
+            if (file.id in local) return@mapNotNull null
+            val mimeType = file.mimeType?.takeIf(String::isNotBlank)
+                ?: AttachmentCategory.inferMimeType(file.filename.orEmpty()) ?: return@mapNotNull null
+            UploadedFileEntry(
+                fileId = file.id,
+                vendor = vendor,
+                displayName = file.filename?.takeIf(String::isNotBlank) ?: file.id,
+                mimeType = mimeType,
+                bytes = file.sizeBytes ?: 0L,
+                createdAtEpochSeconds = file.createdAtEpochSeconds,
+                connectionScope = scope,
             )
-            added++
         }
-        return UploadedFilesRefreshResult.Synced(added = added, removed = removed)
+        registry.reconcile(additions, stale)
+        return UploadedFilesRefreshResult.Synced(added = additions.size, removed = stale.size)
     }
 
     private companion object {

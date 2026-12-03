@@ -225,8 +225,7 @@ class ModelServiceDetailViewModel @Inject constructor(
             instanceId = null,
             templateId = templateId,
             name = template?.name.orEmpty(),
-            isOfficialToolsEnabled = template != null &&
-                template.id in ModelServiceDraft.OFFICIAL_TOOL_TEMPLATE_IDS,
+            isOfficialToolsEnabled = officialToolSupport.all.any { it.templateId == templateId },
             isFileUploadEnabled = false,
             sharedApiKey = "",
             connections = template?.connections?.map { it.toConnection() }
@@ -342,18 +341,15 @@ class ModelServiceDetailViewModel @Inject constructor(
             )
         }
         val conversationProtocol = currentDraft.conversationConnection?.protocol
-        val templateId = currentDraft.templateId
-        val toolRows = if (currentDraft.supportsOfficialTools && templateId != null) {
-            // 工具页展示模板级能力矩阵；协议限制逐行标注，运行期再按模型家族收窄。
-            officialToolSupport.all.filter { it.templateId == templateId }.map { spec ->
+        // 工具页沿用运行时目录；协议限制逐行标注，运行期再按模型家族收窄。
+        val toolRows = officialToolSupport.all
+            .filter { it.templateId == currentDraft.templateId }
+            .map { spec ->
                 OfficialToolRow(
                     spec = spec,
                     isSupportedByProtocol = conversationProtocol in spec.protocols,
                 )
             }
-        } else {
-            emptyList()
-        }
         // 候选目录：模板内置目录 + 草稿已选模型 + 会话级增量（刷新/手动），按连接归属。
         val candidateRows = currentDraft.connections.flatMap { connection ->
             val templateCatalog = template?.connection(connection.capability)?.catalog.orEmpty()
@@ -709,7 +705,6 @@ class ModelServiceDetailViewModel @Inject constructor(
                     DefaultModelRole.Fast -> updateDefaults.fast(selection)
                     DefaultModelRole.SpeechRecognition -> updateDefaults.speech(selection)
                     DefaultModelRole.SpeechSynthesis -> updateDefaults.tts(selection)
-                    DefaultModelRole.Realtime -> updateDefaults.realtimeModel(selection)
                 }
             }
         }
@@ -806,7 +801,6 @@ class ModelServiceDetailViewModel @Inject constructor(
         val fast = modelCatalog.currentFastSelection()
         val speech = modelCatalog.currentSpeechSelection()
         val tts = modelCatalog.currentTtsSelection()
-        val realtime = modelCatalog.currentRealtimeSelection()
         return buildList {
             draft.conversationConnection?.models
                 ?.firstOrNull { ModelCapability.LLM in it.capabilities }
@@ -820,9 +814,6 @@ class ModelServiceDetailViewModel @Inject constructor(
             draft.connection(ServiceCapability.Synthesis)?.models?.firstOrNull()
                 ?.takeIf { tts == null }
                 ?.let { add(suggestion(DefaultModelRole.SpeechSynthesis, draft, it)) }
-            draft.connection(ServiceCapability.Realtime)?.models?.firstOrNull()
-                ?.takeIf { ModelCapability.Realtime in it.capabilities && realtime == null }
-                ?.let { add(suggestion(DefaultModelRole.Realtime, draft, it)) }
         }
     }
 
@@ -835,7 +826,6 @@ class ModelServiceDetailViewModel @Inject constructor(
             DefaultModelRole.Assistant, DefaultModelRole.Fast -> draft.conversationConnection
             DefaultModelRole.SpeechRecognition -> draft.connection(ServiceCapability.Recognition)
             DefaultModelRole.SpeechSynthesis -> draft.connection(ServiceCapability.Synthesis)
-            DefaultModelRole.Realtime -> draft.connection(ServiceCapability.Realtime)
         } ?: error("Suggestion role $role without a matching connection")
         return DefaultModelSuggestion(
             role = role,
@@ -889,5 +879,4 @@ val DefaultModelRole.labelRes: Int
         DefaultModelRole.Fast -> R.string.modelsettings_role_fast
         DefaultModelRole.SpeechRecognition -> R.string.modelsettings_role_recognition
         DefaultModelRole.SpeechSynthesis -> R.string.modelsettings_role_synthesis
-        DefaultModelRole.Realtime -> R.string.modelsettings_role_realtime
     }

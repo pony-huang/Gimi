@@ -10,4 +10,5 @@ internal fun ChatAttachmentValidationFailure.toChatNotice(): ChatNotice = when (
     is ChatAttachmentValidationFailure.UnsupportedOrTooLarge -> ChatNotice.AttachmentUnsupportedOrTooLarge(displayName)
     is ChatAttachmentValidationFailure.VendorMismatch -> ChatNotice.AttachmentVendorMismatch(displayName)
     ChatAttachmentValidationFailure.DocumentTotalSizeLimitExceeded -> ChatNotice.DocumentTotalSizeLimitExceeded
+    is ChatAttachmentValidationFailure.DocumentCountLimitExceeded -> ChatNotice.DocumentCountLimitExceeded(limit)
 }

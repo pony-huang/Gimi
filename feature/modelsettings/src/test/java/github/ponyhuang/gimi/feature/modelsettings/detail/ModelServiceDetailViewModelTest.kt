@@ -13,6 +13,7 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.ModelSelection
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelServiceDraft
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelServiceInstance
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelServiceTemplate
+import github.ponyhuang.gimi.domain.modelcatalog.model.OfficialToolIds
 import github.ponyhuang.gimi.domain.modelcatalog.model.ServiceCapability
 import github.ponyhuang.gimi.domain.modelcatalog.model.ServiceConnection
 import github.ponyhuang.gimi.domain.modelcatalog.model.ServiceConnectionResult
@@ -79,6 +80,49 @@ class ModelServiceDetailViewModelTest {
         assertFalse(state.isDirty)
         // 已有实例显示启停状态
         assertTrue(state.isEnabled)
+    }
+
+    @Test
+    fun existingQwenServiceCanEnableVoiceCloning() = runTest {
+        val instance = ModelServiceInstance(
+            id = "instance-qwen",
+            name = "Qwen",
+            templateId = "qwen",
+            isEnabled = true,
+            isOfficialToolsEnabled = false,
+            sharedApiKey = "test-key",
+            connections = listOf(
+                ServiceConnection(
+                    id = "qwen-chat",
+                    capability = ServiceCapability.Conversation,
+                    protocol = ApiProtocol.OpenaiChatcompletions,
+                    endpoint = "https://maas.qianwenaiapi.com/compatible-mode/v1",
+                    models = listOf(Model("qwen3.7-plus", "Qwen 3.7 Plus")),
+                ),
+            ),
+        )
+        val repository = repository(instances = listOf(instance))
+        every { repository.template("qwen") } returns null
+        val viewModel = createViewModel(repository)
+        viewModel.onAction(ModelServiceDetailAction.Load(instance.id, null, null))
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertTrue("Qwen must expose the existing vendor tools entry", state.supportsTools)
+        assertEquals(OfficialToolIds.QWEN_VOICE_CLONING, state.supportedTools.single().spec.toolId)
+        assertFalse(state.draft!!.isOfficialToolsEnabled)
+
+        viewModel.onAction(ModelServiceDetailAction.OpenPage(ServiceEditorPage.OfficialTools))
+        viewModel.onAction(ModelServiceDetailAction.OfficialToolsEnabledChanged(true))
+        viewModel.onAction(ModelServiceDetailAction.Back)
+        viewModel.onAction(ModelServiceDetailAction.Save)
+        assertEquals(ServiceEditorPage.Suggestions, viewModel.uiState.value.page)
+        viewModel.onAction(ModelServiceDetailAction.SkipSuggestions)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            repository.saveInstance(match { it.instanceId == instance.id && it.isOfficialToolsEnabled })
+        }
     }
 
     @Test
@@ -256,7 +300,6 @@ class ModelServiceDetailViewModelTest {
         every { repository.currentFastSelection() } returns configuredSelection
         every { repository.currentSpeechSelection() } returns configuredSelection
         every { repository.currentTtsSelection() } returns configuredSelection
-        every { repository.currentRealtimeSelection() } returns configuredSelection
         viewModel.onAction(ModelServiceDetailAction.Load("instance-openai", null, null))
         advanceUntilIdle()
 
@@ -490,7 +533,6 @@ class ModelServiceDetailViewModelTest {
         coEvery { repository.deletionImpact("instance-openai") } returns github.ponyhuang.gimi.domain.modelcatalog.model.DeletionImpact(
             roles = listOf(DefaultModelRole.Assistant),
             hasTtsVoiceBinding = true,
-            hasRealtimeVoiceBinding = false,
         )
         val viewModel = createViewModel(repository)
         viewModel.onAction(ModelServiceDetailAction.Load("instance-openai", null, null))
@@ -591,20 +633,17 @@ class ModelServiceDetailViewModelTest {
             every { currentFastSelection() } returns null
             every { currentSpeechSelection() } returns null
             every { currentTtsSelection() } returns null
-            every { currentRealtimeSelection() } returns null
             every { observeAssistantSelection() } returns MutableStateFlow(null)
             every { observeFastSelection() } returns MutableStateFlow(null)
             every { observeSpeechSelection() } returns MutableStateFlow(null)
             every { observeTtsSelection() } returns MutableStateFlow(null)
             every { observeTtsVoice() } returns MutableStateFlow("")
-            every { observeRealtimeSelection() } returns MutableStateFlow(null)
-            every { observeRealtimeVoice() } returns MutableStateFlow(null)
             coEvery { saveNewInstance(any()) } returns null
             coEvery { saveInstance(any()) } returns true
             coEvery { setInstanceEnabled(any(), any()) } returns true
             coEvery { deleteInstance(any()) } returns true
             coEvery { deletionImpact(any()) } answers {
-                github.ponyhuang.gimi.domain.modelcatalog.model.DeletionImpact(emptyList(), false, false)
+                github.ponyhuang.gimi.domain.modelcatalog.model.DeletionImpact(emptyList(), false)
             }
         }
     }

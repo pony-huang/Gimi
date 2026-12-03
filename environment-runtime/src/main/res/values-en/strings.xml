@@ -3,4 +3,25 @@
     <string name="runtime_active">Local runtime component is running</string>
     <string name="runtime_stop">Stop and disable</string>
     <string name="runtime_name">Gimi Runtime</string>
+    <string name="runtime_terminal_title">LinuxRuntime</string>
+    <string name="runtime_terminal_shell">Debian · Bash</string>
+    <string name="runtime_terminal_keyboard">Show or hide keyboard</string>
+    <string name="runtime_terminal_install">Install Debian</string>
+    <string name="runtime_terminal_install_detail">Open the Bash terminal as soon as Debian is installed.</string>
+    <string name="runtime_terminal_installing">Installing Debian</string>
+    <string name="runtime_terminal_downloading">Downloading</string>
+    <string name="runtime_terminal_extracting">Verifying and extracting</string>
+    <string name="runtime_terminal_percent">%1$d%%</string>
+    <string name="runtime_terminal_install_failed">Debian installation failed</string>
+    <string name="runtime_terminal_install_failed_detail">Check your connection and available space, then try again.</string>
+    <string name="runtime_terminal_retry">Try again</string>
+    <string name="runtime_terminal_cancel">Cancel installation</string>
+    <string name="runtime_terminal_download">Download size</string>
+    <string name="runtime_terminal_download_size">About 30 MB</string>
+    <string name="runtime_terminal_storage">Free space</string>
+    <string name="runtime_terminal_storage_size">At least 600 MB</string>
+    <string name="runtime_terminal_opening">Opening terminal</string>
+    <string name="runtime_terminal_closed">Terminal session ended</string>
+    <string name="runtime_terminal_open_failed">Unable to open terminal</string>
+    <string name="runtime_terminal_open">New session</string>
 </resources>

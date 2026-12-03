@@ -1,8 +1,6 @@
 package github.ponyhuang.gimi.data.skills
 
-import github.ponyhuang.gimi.domain.skills.repository.SkillSnapshotFailure
 import com.google.adk.kt.skills.NewFileSystemSource
-import github.ponyhuang.gimi.domain.skills.model.InstalledSkill
 import github.ponyhuang.gimi.domain.skills.model.PreparedSkillImport
 import github.ponyhuang.gimi.domain.skills.model.SkillImportFailure
 import java.io.File
@@ -12,34 +10,25 @@ import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
+import java.util.zip.ZipEntry
 import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal class SkillArchiveStore(
-    private val skillsRoot: File,
     private val stagingRoot: File,
     private val limits: SkillArchiveLimits = SkillArchiveLimits(),
+    // 技能目录由运行组件从 Agent 可写的 Linux 目录导出，必须设置独立的总量上限。
+    private val catalogLimits: SkillArchiveLimits = DEFAULT_CATALOG_LIMITS,
 ) {
     private val mutex = Mutex()
 
     init {
-        skillsRoot.mkdirs()
         if (stagingRoot.exists()) stagingRoot.deleteRecursively()
         stagingRoot.mkdirs()
-    }
-
-    /** 更新、删除与导出共享锁，保证一次导出只包含同一版本的资源。 */
-    suspend fun <T> withInstalledSnapshot(name: String, block: (File) -> T): T = mutex.withLock {
-        require(name.matches(Regex("[a-zA-Z0-9_-]+")))
-        val root = File(skillsRoot, name).canonicalFile
-        require(root.parentFile == skillsRoot.canonicalFile)
-        if (!File(root, "SKILL.md").isFile) throw SkillSnapshotFailure(
-            SkillSnapshotFailure.Reason.NotInstalled,
-        )
-        block(root)
     }
 
     suspend fun prepare(input: InputStream, directory: String? = null): PreparedSkillImport = mutex.withLock {
@@ -82,7 +71,7 @@ internal class SkillArchiveStore(
                 id = id,
                 name = frontmatter.name,
                 description = frontmatter.description,
-                replacesExisting = File(skillsRoot, frontmatter.name).exists(),
+                replacesExisting = false,
             )
         } catch (cancelled: CancellationException) {
             pendingRoot.deleteRecursively()
@@ -102,60 +91,58 @@ internal class SkillArchiveStore(
         }
     }
 
-    suspend fun commit(preparedId: String, allowReplace: Boolean) = mutex.withLock {
+    suspend fun commit(preparedId: String, install: suspend (String, File) -> Unit) = mutex.withLock {
         val pendingRoot = preparedRoot(preparedId)
         val skillDirectory = pendingRoot.listFiles().orEmpty().singleOrNull { it.isDirectory }
             ?: fail(
                 SkillImportFailure.Reason.PreparedImportNotFound,
                 "The prepared skill import no longer exists.",
             )
-        validateSkillName(skillDirectory.name)
-        val destination = File(skillsRoot, skillDirectory.name)
-        if (destination.exists() && !allowReplace) {
-            fail(
-                SkillImportFailure.Reason.ReplacementNotAllowed,
-                "Replacing an installed skill requires explicit confirmation.",
-            )
-        }
-
-        val backup = File(stagingRoot, "$preparedId-backup")
+        val normalized = File.createTempFile("normalized-", ".zip", stagingRoot)
         try {
-            if (destination.exists()) move(destination, backup)
-            move(skillDirectory, destination)
-            backup.deleteRecursively()
+            // 只提交已验证的目标目录，保留相对路径与空目录，排除仓库归档中的其他内容。
+            ZipOutputStream(normalized.outputStream().buffered()).use { zip ->
+                skillDirectory.walkTopDown().drop(1).filter { it.isFile || it.list().orEmpty().isEmpty() }
+                    .sortedBy { it.relativeTo(skillDirectory).invariantSeparatorsPath }.forEach { file ->
+                    val name = file.relativeTo(skillDirectory).invariantSeparatorsPath
+                    zip.putNextEntry(ZipEntry(if (file.isDirectory) "$name/" else name).apply { time = 0L })
+                    if (file.isFile) file.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+            install(skillDirectory.name, normalized)
             pendingRoot.deleteRecursively()
-        } catch (error: Exception) {
-            if (!destination.exists() && backup.exists()) runCatching { move(backup, destination) }
-            fail(
-                SkillImportFailure.Reason.StorageFailure,
-                "The skill could not be installed.",
-                error,
-            )
+        } finally {
+            normalized.delete()
         }
     }
 
     suspend fun discard(preparedId: String) = mutex.withLock {
-        preparedRoot(preparedId).deleteRecursively()
+        val root = File(stagingRoot, UUID.fromString(preparedId).toString())
+        ensureDirectChild(root, stagingRoot)
+        root.deleteRecursively()
     }
 
-    suspend fun remove(name: String) = mutex.withLock {
-        validateSkillName(name)
-        val target = File(skillsRoot, name)
-        ensureDirectChild(target, skillsRoot)
-        if (target.exists() && !target.deleteRecursively()) {
-            fail(SkillImportFailure.Reason.StorageFailure, "The skill could not be removed.")
+    suspend fun <T> read(
+        name: String? = null,
+        copyArchive: suspend (String) -> Unit,
+        useFiles: suspend (File) -> T,
+    ): T {
+        val directory = Files.createTempDirectory(stagingRoot.toPath(), "read-").toFile()
+        try {
+            val archive = File(directory, "skill.zip").apply { createNewFile() }
+            val base = File(directory, "files").apply { mkdir() }
+            val target = if (name == null) base else File(base, name).also {
+                ensureDirectChild(it, base)
+                it.mkdir()
+            }
+            copyArchive(archive.absolutePath)
+            val transferLimits = if (name == null) catalogLimits else limits.copy(archiveBytes = limits.extractedBytes)
+            archive.inputStream().use { extract(it, target, limit = transferLimits, allowEmpty = name == null) }
+            return useFiles(base)
+        } finally {
+            directory.deleteRecursively()
         }
-    }
-
-    suspend fun listInstalled(): List<InstalledSkill> = mutex.withLock {
-        val source = NewFileSystemSource(skillsRoot.absolutePath)
-        source.listFrontmatters().getOrElse {
-            fail(
-                SkillImportFailure.Reason.InvalidManifest,
-                it.message ?: "An installed skill is invalid.",
-                it,
-            )
-        }.map { InstalledSkill(it.name, it.description) }.sortedBy { it.name }
     }
 
     /** 先校验并限额解包全部条目，再选取目录，避免通过未选择的条目绕过归档限制。 */
@@ -178,8 +165,8 @@ internal class SkillArchiveStore(
         } finally { staging.deleteRecursively() }
     }
 
-    private fun extract(input: InputStream, pendingRoot: File) {
-        val limited = LimitedInputStream(input, limits.archiveBytes)
+    private fun extract(input: InputStream, pendingRoot: File, limit: SkillArchiveLimits = limits, allowEmpty: Boolean = false) {
+        val limited = LimitedInputStream(input, limit.archiveBytes)
         var entries = 0
         var extractedBytes = 0L
         val canonicalRoot = pendingRoot.canonicalFile
@@ -187,7 +174,7 @@ internal class SkillArchiveStore(
             while (true) {
                 val entry = zip.nextEntry ?: break
                 entries += 1
-                if (entries > limits.entries) {
+                if (entries > limit.entries) {
                     fail(SkillImportFailure.Reason.TooManyEntries, "The ZIP contains too many entries.")
                 }
                 val entryName = entry.name
@@ -212,7 +199,7 @@ internal class SkillArchiveStore(
                             val count = zip.read(buffer)
                             if (count < 0) break
                             extractedBytes += count
-                            if (extractedBytes > limits.extractedBytes) {
+                            if (extractedBytes > limit.extractedBytes) {
                                 fail(
                                     SkillImportFailure.Reason.ArchiveTooLarge,
                                     "The extracted skill is too large.",
@@ -225,7 +212,7 @@ internal class SkillArchiveStore(
                 zip.closeEntry()
             }
         }
-        if (entries == 0) {
+        if (entries == 0 && !allowEmpty) {
             fail(SkillImportFailure.Reason.InvalidStructure, "The ZIP archive is empty.")
         }
     }
@@ -246,19 +233,6 @@ internal class SkillArchiveStore(
             )
         }
         return root
-    }
-
-    private fun validateSkillName(name: String) {
-        if (
-            name.isEmpty() ||
-            name.length > 64 ||
-            name.startsWith("-") ||
-            name.endsWith("-") ||
-            "--" in name ||
-            name.any { it !in 'a'..'z' && it !in '0'..'9' && it != '-' }
-        ) {
-            fail(SkillImportFailure.Reason.InvalidSkillName, "The skill name is invalid.")
-        }
     }
 
     private fun move(source: File, destination: File) {
@@ -322,8 +296,14 @@ internal class SkillArchiveStore(
             }
         }
     }
+
+    private companion object {
+        // 目录归档包含每个技能的 SKILL.md 与禁用标记，沿用单技能的总量预算。
+        val DEFAULT_CATALOG_LIMITS = SkillArchiveLimits()
+    }
 }
 
+/** 不可信导入归档的压缩体积、解压体积和条目数限制。 */
 internal data class SkillArchiveLimits(
     val archiveBytes: Long = 20L * 1024L * 1024L,
     val extractedBytes: Long = 100L * 1024L * 1024L,

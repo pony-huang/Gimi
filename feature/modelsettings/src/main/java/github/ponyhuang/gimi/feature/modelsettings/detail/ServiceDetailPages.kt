@@ -386,7 +386,8 @@ private fun ManualAddCard(onClick: () -> Unit) {
 /** 接口设置页：每条连接的协议、端点、凭据来源与连接测试。 */
 @Composable
 internal fun ConnectionsPage(state: ModelServiceDetailUiState, onAction: (ModelServiceDetailAction) -> Unit) {
-    state.connections.forEachIndexed { index, editor ->
+    val orderedConnections = state.connections.sortedByDescending(ConnectionEditor::isConversation)
+    orderedConnections.forEachIndexed { index, editor ->
         PreferenceSectionTitle(stringResource(capabilityLabelRes(editor.connection.capability)))
         PreferenceGroupCard {
             PreferenceFormContent {
@@ -493,7 +494,7 @@ internal fun ConnectionsPage(state: ModelServiceDetailUiState, onAction: (ModelS
                 )
             }
         }
-        if (index < state.connections.lastIndex) {
+        if (index < orderedConnections.lastIndex) {
             Spacer(Modifier.padding(top = 8.dp))
         }
     }
@@ -661,7 +662,6 @@ private fun suggestionRoleCapability(role: DefaultModelRole): ServiceCapability 
     DefaultModelRole.Assistant, DefaultModelRole.Fast -> ServiceCapability.Conversation
     DefaultModelRole.SpeechRecognition -> ServiceCapability.Recognition
     DefaultModelRole.SpeechSynthesis -> ServiceCapability.Synthesis
-    DefaultModelRole.Realtime -> ServiceCapability.Realtime
 }
 
 /** 协议的展示名。 */
@@ -738,7 +738,8 @@ private fun ConnectionsPagePreview() {
             state = ModelServiceDetailUiState(
                 isLoading = false,
                 draft = github.ponyhuang.gimi.feature.modelsettings.detail.PreviewDrafts.builtIn(),
-                connections = PreviewDrafts.connectionEditors(),
+                // 模拟已有服务中对话接口补在列表末尾的情况。
+                connections = PreviewDrafts.connectionEditors().sortedBy(ConnectionEditor::isConversation),
                 connectionTestVersion = 1,
             ),
             onAction = {},

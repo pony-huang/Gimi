@@ -249,6 +249,7 @@ fun ChatRoute(
                 notice.displayName,
             )
             ChatNotice.DocumentTotalSizeLimitExceeded -> chatNoticeDocumentTotalSizeLimit
+            is ChatNotice.DocumentCountLimitExceeded -> stringResource(R.string.chat_notice_document_count_limit, notice.limit)
             ChatNotice.A2uiMusicLikeFailed -> stringResource(R.string.chat_a2ui_music_like_failed)
             ChatNotice.A2uiDeviceChangeFailed -> stringResource(R.string.chat_a2ui_device_change_failed)
             ChatNotice.UploadedFileDeleteFailed -> chatNoticeUploadedFileDeleteFailed

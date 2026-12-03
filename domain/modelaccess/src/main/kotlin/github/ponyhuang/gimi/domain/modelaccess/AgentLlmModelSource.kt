@@ -23,7 +23,4 @@ interface AgentLlmModelSource {
 
     /** 解析快速模型的配置；未配置快速模型时为 null。 */
     fun selectFastModelConfig(): ModelConfig?
-
-    /** 格式化推荐只走快速模型所属实例的 OpenAI 兼容对话端点，不沿用聊天协议。 */
-    fun forRecommendationJson(config: ModelConfig): ModelConfig
 }

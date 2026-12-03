@@ -7,6 +7,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
+import github.ponyhuang.gimi.domain.skills.repository.SkillLibraryFailure
 import java.io.IOException
 
 /** call() 显式校验签名，避免其它应用绕过普通 Provider 读写权限。 */
@@ -23,6 +24,8 @@ class RuntimeProvider : ContentProvider() {
                 RuntimeEngine.get(app).requestOperation(requireNotNull(extras?.getString("operation")))
                 Bundle()
             } else RuntimeEngine.get(app).call(method, extras ?: Bundle())
+        } catch (error: SkillLibraryFailure) {
+            Bundle().apply { putString("skillFailure", error.reason.name) }
         } catch (error: IOException) {
             Bundle().apply { putBoolean("failed", true) }
         } catch (error: IllegalArgumentException) {

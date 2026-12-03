@@ -57,6 +57,7 @@ class ChatCompletionsIntegrationTest {
     private lateinit var server: MockWebServer
     private val factory = DefaultAgentLLMModelFactory(
         mockk<AgentModelConfigurationSource>(),
+        mockk(relaxed = true),
     )
 
     @Before
@@ -88,7 +89,6 @@ class ChatCompletionsIntegrationTest {
             "test-model", "test-key", server.url("/custom/v1/").toString())
         val recommendationFactory = mockk<DefaultAgentLLMModelFactory>()
         every { recommendationFactory.selectFastModelConfig() } returns config
-        every { recommendationFactory.forRecommendationJson(config) } returns config
         every { recommendationFactory.createModel(config, any()) } answers { factory.createModel(config) }
         val generator = AgentRecommendationGenerator(
             AgentModelRuntime(recommendationFactory), AgentContributionRegistry(emptySet()),

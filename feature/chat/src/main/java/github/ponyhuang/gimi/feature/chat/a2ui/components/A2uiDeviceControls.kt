@@ -111,7 +111,7 @@ private fun MediaVolumeControl(
     val label = stringResource(R.string.chat_a2ui_device_volume)
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.a2uiCardWidth().fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = colors.surfaceContainerLow,
         contentColor = colors.onSurface,
@@ -248,7 +248,7 @@ private fun FlashlightControl(
         return
     }
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.a2uiCardWidth().fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = colors.surfaceContainerLow,
         contentColor = colors.onSurface,

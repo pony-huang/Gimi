@@ -46,25 +46,6 @@ data class DefaultModelSettings(
     val speechSelection: ModelSelection?,
     val ttsSelection: ModelSelection?,
     val ttsVoiceId: String,
-    /** Realtime 模式的默认模型；null 表示未配置，Realtime 模式因此不可进入。 */
-    val realtimeSelection: ModelSelection? = null,
-    /** Realtime 会话音色的自定义覆盖；null 表示用所选模型在该厂商下的缺省音色。 */
-    val realtimeVoice: RealtimeVoiceOverride? = null,
-)
-
-/**
- * Realtime 会话音色的自定义覆盖。
- *
- * 音色与模型强绑定：同一厂商不同代际的 Realtime 模型音色集互不相同，跨模型使用会被服务端拒绝。
- * 因此覆盖值记下它所绑定的模型；当前选择的模型与之不同时该覆盖失效，回落到模型缺省音色。
- *
- * @property selection 覆盖值绑定的 Realtime 模型。
- * @property voiceId 用户填写的音色 ID（厂商内置音色或声音复刻 voice_id）。
- */
-@Serializable
-data class RealtimeVoiceOverride(
-    val selection: ModelSelection,
-    val voiceId: String,
 )
 
 enum class ApiProtocol {

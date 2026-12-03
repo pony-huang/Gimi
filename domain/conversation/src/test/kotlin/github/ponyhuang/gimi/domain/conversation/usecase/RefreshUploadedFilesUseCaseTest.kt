@@ -11,6 +11,7 @@ import github.ponyhuang.gimi.domain.conversation.repository.VendorFileObjectResu
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileContentResult
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileUpload
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileUploadResult
+import github.ponyhuang.gimi.domain.conversation.repository.uploadedFileScope
 import github.ponyhuang.gimi.domain.modelcatalog.model.ApiProtocol
 import github.ponyhuang.gimi.domain.modelcatalog.model.Model
 import github.ponyhuang.gimi.domain.modelcatalog.model.ResolvedServiceConnection
@@ -145,6 +146,41 @@ class RefreshUploadedFilesUseCaseTest {
 
     private val vendor = "deepseek"
 
+    @Test
+    fun repeatedCursorFailsWithoutReconcilingPartialList() = runTest {
+        val registry = FakeUploadedFileRegistry()
+        registry.record(entry(fileId = "file-keep"))
+        val gateway = FakeVendorFileGateway(
+            pages = listOf(
+                VendorFileListResult.Success(emptyList(), "repeat"),
+                VendorFileListResult.Success(emptyList(), "repeat"),
+                VendorFileListResult.Success(emptyList()),
+            ),
+        )
+
+        val result = RefreshUploadedFilesUseCase(gateway, registry)(vendor, connection())
+
+        assertEquals(UploadedFilesRefreshResult.Failed(VendorFileFailureReason.VENDOR_ERROR), result)
+        assertEquals(listOf("file-keep"), registry.all.map { it.fileId })
+    }
+
+    @Test
+    fun refreshOnlyReconcilesTheSelectedCredentialScope() = runTest {
+        val registry = FakeUploadedFileRegistry()
+        val other = connection().copy(apiKey = "other-key")
+        val otherEntry = entry("same-id").copy(connectionScope = other.uploadedFileScope())
+        registry.record(entry("same-id"))
+        registry.record(otherEntry)
+
+        val result = RefreshUploadedFilesUseCase(
+            FakeVendorFileGateway(listOf(VendorFileListResult.Success(emptyList()))),
+            registry,
+        )(vendor, connection())
+
+        assertEquals(UploadedFilesRefreshResult.Synced(0, 1), result)
+        assertEquals(listOf(otherEntry), registry.all.toList())
+    }
+
     private fun vendorFile(
         id: String,
         filename: String? = "file.pdf",
@@ -164,6 +200,7 @@ class RefreshUploadedFilesUseCaseTest {
         bytes = 8L,
         createdAtEpochSeconds = 0L,
         localPath = localPath,
+        connectionScope = connection().uploadedFileScope(),
     )
 
     private fun connection() = ResolvedServiceConnection(
@@ -181,31 +218,35 @@ class RefreshUploadedFilesUseCaseTest {
 
 /** 进程内 [UploadedFileRegistry] 假实现；只覆盖刷新用例用到的操作。 */
 private class FakeUploadedFileRegistry : UploadedFileRegistry {
-    private val entries = MutableStateFlow<Map<String, UploadedFileEntry>>(emptyMap())
+    private val entries = MutableStateFlow<Map<Pair<String, String>, UploadedFileEntry>>(emptyMap())
 
     val all: Collection<UploadedFileEntry> get() = entries.value.values
 
     override suspend fun record(entry: UploadedFileEntry) {
-        entries.value = entries.value + (entry.fileId to entry)
+        entries.value = entries.value + ((entry.connectionScope to entry.fileId) to entry)
     }
 
-    override fun entriesFor(vendor: String): Flow<List<UploadedFileEntry>> =
-        entries.map { current -> current.values.filter { it.vendor == vendor } }
+    override fun entriesFor(vendor: String, connectionScope: String): Flow<List<UploadedFileEntry>> =
+        entries.map { current -> current.values.filter { it.vendor == vendor && it.connectionScope == connectionScope } }
 
     override suspend fun localPathFor(vendor: String, fileId: String): String? =
-        entries.value[fileId]?.takeIf { it.vendor == vendor }?.localPath
+        entries.value.values.singleOrNull { it.vendor == vendor && it.fileId == fileId }?.localPath
 
-    override suspend fun bindLocalFile(vendor: String, fileId: String, localPath: String) {
-        entries.value[fileId]?.takeIf { it.vendor == vendor }?.let { entity ->
-            entries.value = entries.value + (fileId to entity.copy(localPath = localPath))
-        }
+    override suspend fun bindLocalFile(vendor: String, fileId: String, localPath: String) = Unit
+
+    override suspend fun remove(vendor: String, fileId: String, connectionScope: String) {
+        val key = connectionScope to fileId
+        if (entries.value[key]?.vendor == vendor) entries.value = entries.value - key
     }
 
-    override suspend fun remove(vendor: String, fileId: String) {
-        entries.value[fileId]?.takeIf { it.vendor == vendor }?.let {
-            entries.value = entries.value - fileId
-        }
+    override suspend fun reconcile(additions: List<UploadedFileEntry>, stale: List<UploadedFileEntry>) {
+        stale.forEach { remove(it.vendor, it.fileId, it.connectionScope) }
+        additions.forEach { record(it) }
     }
+
+    override suspend fun extractedTextFor(vendor: String, fileId: String): String? = null
+
+    override suspend fun bindExtractedText(vendor: String, fileId: String, text: String) = Unit
 }
 
 /** [VendorFileGateway] 假实现；只有 [listFiles] 生效，按预置页序依次返回。 */

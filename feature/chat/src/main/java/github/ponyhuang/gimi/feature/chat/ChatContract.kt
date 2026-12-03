@@ -160,6 +160,8 @@ sealed interface ChatNotice {
 
     /** 文档附件合计大小超过单次请求上限。 */
     data object DocumentTotalSizeLimitExceeded : ChatNotice
+    /** 当前模型可随单轮消息发送的文档数量上限。 */
+    data class DocumentCountLimitExceeded(val limit: Int) : ChatNotice
 
     /** 已上传厂商文件删除失败；本地条目保留，用户可重试。 */
     data object UploadedFileDeleteFailed : ChatNotice

@@ -46,7 +46,7 @@ internal fun ChipSelect(
 
     // 方案 A：M3 Tonal 无框容器 + M3 FilterChip（8dp small 圆角令牌，选中态为 secondaryContainer 无描边）
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.a2uiCardWidth().fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = colors.surfaceContainerLow,
         contentColor = colors.onSurface,

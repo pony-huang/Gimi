@@ -14,6 +14,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import github.ponyhuang.gimi.core.storage.AppDirectoryResolver
 import github.ponyhuang.gimi.domain.environment.*
+import github.ponyhuang.gimi.domain.skills.repository.SkillLibraryStorage
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -22,8 +23,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** 配套运行组件的包名，同时是其 Provider authority 与签名权限前缀。 */
-const val RUNTIME_PACKAGE = "github.ponyhuang.gimi.environment.runtime"
+/** 当前构建变体的配套运行组件包名，同时是其 Provider authority。 */
+const val RUNTIME_PACKAGE = BuildConfig.RUNTIME_PACKAGE
 
 /** 只通过签名保护的 Provider 与独立 UID 通信，文件字节和凭据不进入 Agent 元数据。 */
 @Singleton
@@ -55,10 +56,7 @@ class CompanionEnvironmentRepository @Inject constructor(
     private val bundledVersion: RuntimeVersion? by lazy {
         bundledApk.getOrNull()?.let { file ->
             try {
-                val info = context.packageManager.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_META_DATA)
-                    ?: throw IOException("Invalid bundled runtime")
-                check(info.packageName == RUNTIME_PACKAGE)
-                info.runtimeVersion()
+                readBundledVersion(file)
             } catch (error: Exception) {
                 Log.w(TAG, "Bundled runtime APK is unreadable", error)
                 null
@@ -73,7 +71,16 @@ class CompanionEnvironmentRepository @Inject constructor(
         } catch (error: Exception) {
             throw IOException("Bundled runtime APK is unavailable", error)
         }
+        readBundledVersion(file)
         file.absolutePath
+    }
+
+    private fun readBundledVersion(file: java.io.File): RuntimeVersion {
+        val info = context.packageManager.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_META_DATA)
+            ?: throw IOException("Invalid bundled runtime")
+        // 拒绝把其它变体的配套 APK 交给系统安装器，以免覆盖另一套环境。
+        if (info.packageName != RUNTIME_PACKAGE) throw IOException("Unexpected bundled runtime package: ${info.packageName}")
+        return info.runtimeVersion()
     }
 
     private fun PackageInfo.runtimeVersion() = RuntimeVersion(longVersionCode, versionName.orEmpty(),
@@ -89,13 +96,13 @@ class CompanionEnvironmentRepository @Inject constructor(
         launchRuntime()
     }
     private fun launchRuntime() {
-        val intent = Intent().setClassName(RUNTIME_PACKAGE, "$RUNTIME_PACKAGE.RuntimeActivity")
+        val intent = Intent().setClassName(RUNTIME_PACKAGE, "github.ponyhuang.gimi.environment.runtime.RuntimeActivity")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }
     private suspend fun call(method: String, args: Bundle = Bundle()): Bundle = withContext(Dispatchers.IO) {
         // 停止和状态查询保留为恢复入口，其余调用必须符合当前主 App 的接口版本。
-        if (method != "status" && method != "enable" && !status().runtimeUsable) throw IOException("Runtime update required")
+        if (method !in setOf("status", "enable", "stopForUpdate") && !status().runtimeUsable) throw IOException("Runtime update required")
         // 运行组件安装/替换瞬间 provider 会短暂失联：Unknown authority 转成可恢复的
         // IO 失败，交给上层轮询与操作错误态自愈，绝不能让异常逃出边界崩溃宿主。
         val result = try {
@@ -118,13 +125,18 @@ class CompanionEnvironmentRepository @Inject constructor(
         }
         versionStatus.copy(installed = b.getBoolean("installed"), enabled = b.getBoolean("enabled"),
             installing = b.getBoolean("installing"), progress = b.getInt("progress"), failed = b.getBoolean("installFailed"),
-            backgroundRestricted = if (b.containsKey("backgroundRestricted")) b.getBoolean("backgroundRestricted") else null)
+            backgroundRestricted = if (b.containsKey("backgroundRestricted")) b.getBoolean("backgroundRestricted") else null,
+            terminalActive = b.getBoolean("terminalActive"))
     }
     override suspend fun install() = withContext(Dispatchers.IO) { requestOperation("install") }
     override suspend fun setEnabled(enabled: Boolean) {
         withContext(Dispatchers.IO) {
             if (enabled) requestOperation("enable") else call("enable", Bundle().apply { putBoolean("enabled", false) })
         }
+    }
+    override suspend fun stopForUpdate() {
+        val version = status().runtimeVersion?.apiVersion ?: 0
+        if (version >= 5) call("stopForUpdate") else setEnabled(false)
     }
     override suspend fun variables(): Map<String, String> {
         val json = JSONObject(call("variables").getString("json") ?: "{}")
@@ -169,7 +181,9 @@ class CompanionEnvironmentRepository @Inject constructor(
 @Module
 @InstallIn(SingletonComponent::class)
 object EnvironmentModule {
-    @Provides fun fileBridge(implementation: CompanionFileBridge): EnvironmentFileBridge = implementation
+    @Provides internal fun fileBridge(implementation: CompanionFileBridge): EnvironmentFileBridge = implementation
+
+    @Provides internal fun skillLibrary(implementation: CompanionSkillLibrary): SkillLibraryStorage = implementation
 
     @Provides @Singleton fun repository(implementation: CompanionEnvironmentRepository): EnvironmentRepository = implementation
 }

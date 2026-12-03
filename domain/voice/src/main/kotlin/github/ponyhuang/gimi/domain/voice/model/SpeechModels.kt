@@ -17,6 +17,9 @@ enum class VoiceCategory {
     /** 厂商未提供分类。 */
     Unspecified,
 
+    /** 用户为当前厂商与具体模型添加的自定义音色。 */
+    Custom,
+
     /** 旗舰音色：能力最全、官方主推。 */
     Flagship,
 

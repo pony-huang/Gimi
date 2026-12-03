@@ -294,6 +294,7 @@ internal fun EntityCard(
     // 方案 A：M3 Tonal 无框容器（surfaceContainerLow）
     Surface(
         modifier = modifier
+            .a2uiCardWidth()
             .fillMaxWidth()
             .then(if (onCardClick != null) Modifier.clickable(onClick = onCardClick) else Modifier),
         shape = MaterialTheme.shapes.large,

@@ -22,6 +22,8 @@ data class EnvironmentStatus(
     val connectionAvailable: Boolean = true,
     /** 组件自身报告的后台限制状态，null 表示尚无法读取。 */
     val backgroundRestricted: Boolean? = null,
+    /** 桌面终端存在可恢复的会话，独立于 Agent 本地执行开关。 */
+    val terminalActive: Boolean = false,
 ) {
     val updateRequired: Boolean
         get() = runtimeVersion != null && bundledRuntimeVersion != null && runtimeVersion.apiVersion != bundledRuntimeVersion.apiVersion
@@ -60,6 +62,8 @@ interface EnvironmentRepository {
     suspend fun status(): EnvironmentStatus
     suspend fun install()
     suspend fun setEnabled(enabled: Boolean)
+    /** 更新前停止 Agent 任务、基础环境安装和桌面终端。 */
+    suspend fun stopForUpdate() = setEnabled(false)
     suspend fun variables(): Map<String, String>
     suspend fun saveVariables(values: Map<String, String>)
     suspend fun listDirectory(path: String): List<EnvironmentDirectoryEntry>

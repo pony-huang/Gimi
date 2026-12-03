@@ -77,6 +77,19 @@ class ValidateChatAttachmentsUseCaseTest {
     }
 
     @Test
+    fun modelDocumentCountLimitIsCheckedBeforeSending() {
+        val source = instanceWith(model.copy(multimodal = MultimodalCapabilities(
+            documentInput = DocumentInputCapability(ingestMode = FileIngestMode.FILE_REFERENCE, maxFilesPerRequest = 1),
+        )))
+        val first = draft("first.pdf", 100)
+        assertNull(validate(selection, listOf(source), listOf(first)))
+        assertEquals(
+            ChatAttachmentValidationFailure.DocumentCountLimitExceeded(1),
+            validate(selection, listOf(source), listOf(first, draft("second.pdf", 100))),
+        )
+    }
+
+    @Test
     fun modelWithoutDeclaredVisionStillAcceptsImagesWithDefaultMimes() {
         // fixture 的 model 未声明视觉能力：按「假定支持」放行默认 MIME 内的图片，
         // 不因目录缺模态元数据而拒绝；MIME 之外的类型仍按不支持拦截。

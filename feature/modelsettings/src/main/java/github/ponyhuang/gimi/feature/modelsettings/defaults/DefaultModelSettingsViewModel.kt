@@ -6,21 +6,24 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import github.ponyhuang.gimi.domain.conversation.runtime.AgentMutationResult
 import github.ponyhuang.gimi.domain.conversation.runtime.isBusy
 import github.ponyhuang.gimi.domain.conversation.usecase.RunWhenAgentIdleUseCase
+import github.ponyhuang.gimi.domain.modelcatalog.model.DefaultModelSettings
 import github.ponyhuang.gimi.domain.modelcatalog.model.Model
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelCapability
+import github.ponyhuang.gimi.domain.modelcatalog.model.ModelSelection
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelServiceInstance
 import github.ponyhuang.gimi.domain.modelcatalog.model.isRecognition
 import github.ponyhuang.gimi.domain.modelcatalog.model.recognitionCapability
-import github.ponyhuang.gimi.domain.modelcatalog.model.DefaultModelSettings
-import github.ponyhuang.gimi.domain.modelcatalog.model.ModelSelection
-import github.ponyhuang.gimi.domain.modelcatalog.model.RealtimeVoiceOverride
 import github.ponyhuang.gimi.domain.modelcatalog.model.resolveConnection
 import github.ponyhuang.gimi.domain.modelcatalog.usecase.ObserveDefaultModelSettingsUseCase
 import github.ponyhuang.gimi.domain.modelcatalog.usecase.UpdateDefaultModelSettingsUseCase
+import github.ponyhuang.gimi.domain.voice.model.CustomVoice
 import github.ponyhuang.gimi.domain.voice.model.TtsVoice
-import github.ponyhuang.gimi.domain.voice.repository.VoiceCatalogResolver
+import github.ponyhuang.gimi.domain.voice.model.resolveCustomVoiceScope
+import github.ponyhuang.gimi.domain.voice.model.toTtsVoice
+import github.ponyhuang.gimi.domain.voice.repository.CustomVoiceRepository
 import github.ponyhuang.gimi.domain.voice.repository.TtsVoiceRepository
 import github.ponyhuang.gimi.domain.voice.repository.VoiceCapabilityResolver
+import github.ponyhuang.gimi.domain.voice.repository.VoiceCatalogResolver
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +41,9 @@ class DefaultModelSettingsViewModel @Inject constructor(
     private val ttsVoiceRepository: TtsVoiceRepository,
     private val voiceCapabilities: VoiceCapabilityResolver,
     private val voiceCatalog: VoiceCatalogResolver,
+    private val customVoiceRepository: CustomVoiceRepository,
 ) : ViewModel() {
+
     private val dialog = MutableStateFlow<DefaultModelDialog?>(null)
     private val ttsVoiceOptions = MutableStateFlow<List<TtsVoice>>(emptyList())
     private val isTtsVoiceLoading = MutableStateFlow(false)
@@ -95,18 +100,28 @@ class DefaultModelSettingsViewModel @Inject constructor(
     )
 
     val uiState = combine(
-        settingsSnapshot,
+        combine(
+            settingsSnapshot,
+            customVoiceRepository.customVoices,
+        ) { settings, customVoices ->
+            settings to customVoices
+        },
         dialog,
         runWhenAgentIdle.state,
         combine(ttsVoiceOptions, isTtsVoiceLoading) { options, loading -> options to loading },
         mutableNotice,
-    ) { settings, currentDialog, runtimeState, voiceOptions, notice ->
+    ) { (settings, customVoices), currentDialog, runtimeState, voiceOptions, notice ->
         val ttsTemplateId = settings.resolveTtsConnection()?.templateId
+        val builtInTtsVoices = if (ttsTemplateId == null) {
+            emptyList()
+        } else {
+            voiceOptions.first.ifEmpty { voiceCatalog.builtInVoices(ttsTemplateId) }
+        }
         settings.toUiState(
             dialog = currentDialog,
             isMutationBlocked = runtimeState.isBusy,
-            ttsVoiceOptions = if (ttsTemplateId == null) emptyList()
-                else voiceOptions.first.ifEmpty { voiceCatalog.builtInVoices(ttsTemplateId) },
+            builtInTtsVoices = builtInTtsVoices,
+            customVoices = customVoices,
             isTtsVoiceLoading = ttsTemplateId != null && voiceOptions.second,
             ttsTemplateId = ttsTemplateId,
         ).copy(notice = notice)
@@ -123,29 +138,8 @@ class DefaultModelSettingsViewModel @Inject constructor(
             is DefaultModelSettingsAction.SelectVoice -> {
                 mutate { updateSettings.voice(action.voiceId) }
             }
-            is DefaultModelSettingsAction.SelectRealtimeVoice -> {
-                mutate {
-                    val selection = settingsSnapshot.value.realtimeSelection
-                    val defaultId = uiState.value.realtimeDefaultVoiceId
-                    val voiceId = action.voiceId
-                    if (selection == null || voiceId.isNullOrBlank() || voiceId == defaultId) {
-                        updateSettings.realtimeVoice(null)
-                    } else {
-                        updateSettings.realtimeVoice(RealtimeVoiceOverride(selection, voiceId))
-                    }
-                }
-            }
             is DefaultModelSettingsAction.SelectModel -> {
                 mutate { select(action.target, action.selection) }
-            }
-            is DefaultModelSettingsAction.SelectRealtimeModel -> {
-                mutate {
-                    if (settingsSnapshot.value.realtimeSelection != action.selection) {
-                        updateSettings.realtimeModel(action.selection)
-                        // 切换 Realtime 模型时自动重置为新模型的默认音色（清除旧模型的音色覆盖，避免跨模型音色 ID 不兼容）
-                        updateSettings.realtimeVoice(null)
-                    }
-                }
             }
             DefaultModelSettingsAction.ConsumeNotice -> mutableNotice.value = null
         }
@@ -192,10 +186,6 @@ class DefaultModelSettingsViewModel @Inject constructor(
             // 换合成模型：存储层清空旧音色（跨厂商音色必然无效），随后音色加载收集器
             // 把新模型的第一个音色落成显式选择；已配置音色不被改写。
             DefaultModelDialog.Tts -> updateSettings.tts(selection)
-            DefaultModelDialog.TtsVoice -> Unit
-            // Realtime 模型有清除语义，走专用动作。
-            DefaultModelDialog.RealtimeModel -> Unit
-            DefaultModelDialog.RealtimeVoice -> Unit
         }
     }
 
@@ -233,61 +223,35 @@ class DefaultModelSettingsViewModel @Inject constructor(
                 connection.templateId?.let { voiceCapabilities.isSupported(it, ModelCapability.TTS) } == true
         }
 
-    private fun DefaultModelSettings.resolveRealtimeConnection() =
-        instances.resolveConnection(realtimeSelection)?.takeIf { connection ->
-            ModelCapability.Realtime in connection.model.capabilities &&
-                connection.templateId?.let { voiceCapabilities.realtimeSupport(it) != null } == true
-        }
-
     private fun DefaultModelSettings.toUiState(
         dialog: DefaultModelDialog?,
         isMutationBlocked: Boolean,
-        ttsVoiceOptions: List<TtsVoice>,
+        builtInTtsVoices: List<TtsVoice>,
+        customVoices: List<CustomVoice>,
         isTtsVoiceLoading: Boolean,
         ttsTemplateId: String?,
     ): DefaultModelSettingsUiState {
         val configuredInstances = instances.filter { it.isEnabled }
-        // Realtime 候选只列已接入原生全双工适配器的模板：带 Realtime 标记但没有适配器的模型
-        // 会静默回落到级联链路（而级联要求 STT/TTS 能力），选它只会得到起不来的会话。
-        // 这里整组隐藏而不是像 STT/TTS 那样"显示但不可选"——级联模型不可选仍可让用户看出
-        // 厂商缺哪一项能力，而 Realtime 没有第二条链路可言，只会把人引到起不来的会话上。
-        val realtimeRows = configuredInstances.rows(
-            predicate = { ModelCapability.Realtime in it.capabilities },
-            requiredCapability = { ModelCapability.Realtime },
-        ).filter { it.isSupported && instances.resolveConnection(it.selection()) != null }
         val ttsRows = configuredInstances.rows(
             predicate = { ModelCapability.TTS in it.capabilities },
             requiredCapability = { ModelCapability.TTS },
         ).filter { instances.resolveConnection(it.selection()) != null }
 
-        val realtimeConnection = resolveRealtimeConnection()
-        val realtimeTemplateId = realtimeConnection?.templateId
-        val realtimeModelId = realtimeConnection?.model?.id
-        val realtimeSupport = realtimeTemplateId?.let { voiceCapabilities.realtimeSupport(it) }
-        val realtimeDefaultVoiceId = if (realtimeModelId != null) {
-            realtimeSupport?.defaultVoiceFor(realtimeModelId)
-                ?: realtimeSupport?.builtInVoices?.firstOrNull()?.id.orEmpty()
-        } else ""
-        val realtimeVoiceOptions = if (realtimeModelId != null) {
-            realtimeSupport?.voicesFor(realtimeModelId).orEmpty()
-        } else emptyList()
-        val realtimeDefaultVoiceName = if (realtimeDefaultVoiceId.isNotBlank()) {
-            realtimeVoiceOptions.firstOrNull { it.id == realtimeDefaultVoiceId }?.name ?: realtimeDefaultVoiceId
-        } else ""
-        val validRealtimeSelection = realtimeSelection.takeIf { selection ->
-            realtimeRows.any { it.selection() == selection }
+        val validTtsSelection = ttsSelection.takeIf { ttsTemplateId != null }
+        val ttsScope = instances.resolveCustomVoiceScope(validTtsSelection)
+        val ttsCustomVoices = if (ttsScope == null) {
+            emptyList()
+        } else {
+            customVoices.filter { it.scope == ttsScope }.map { it.toTtsVoice() }
         }
-        val realtimeOverride = realtimeVoice?.takeIf { it.selection == validRealtimeSelection }
-        val realtimeVoiceId = realtimeOverride?.voiceId
-        val realtimeActiveVoiceId = realtimeVoiceId ?: realtimeDefaultVoiceId
 
         return DefaultModelSettingsUiState(
             assistantSelection = assistantSelection,
             fastSelection = fastSelection,
             speechSelection = speechSelection,
-            ttsSelection = ttsSelection.takeIf { ttsTemplateId != null },
+            ttsSelection = validTtsSelection,
             ttsVoiceId = ttsVoiceId.takeIf { ttsTemplateId != null }.orEmpty(),
-            ttsVoiceOptions = ttsVoiceOptions,
+            ttsVoiceOptions = ttsCustomVoices + builtInTtsVoices,
             isTtsVoiceLoading = isTtsVoiceLoading,
             chatModels = configuredInstances.rows(
                 predicate = { ModelCapability.LLM in it.capabilities },
@@ -297,14 +261,6 @@ class DefaultModelSettingsViewModel @Inject constructor(
                 requiredCapability = { it.recognitionCapability },
             ),
             ttsModels = ttsRows,
-            realtimeSelection = validRealtimeSelection,
-            realtimeModels = realtimeRows,
-            realtimeVoiceId = realtimeVoiceId,
-            realtimeActiveVoiceId = realtimeActiveVoiceId,
-            realtimeDefaultVoiceId = realtimeDefaultVoiceId,
-            realtimeDefaultVoiceName = realtimeDefaultVoiceName,
-            realtimeVoiceOptions = realtimeVoiceOptions,
-            isRealtimeVoiceLoading = false,
             dialog = dialog,
             isMutationBlocked = isMutationBlocked,
         )

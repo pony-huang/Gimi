@@ -26,7 +26,12 @@ class OfficialToolSupportTest {
             listOf(instance("anthropic"), instance("openai"), instance("minimax"), instance("kimi")),
         )
         assertEquals(
-            listOf(OfficialToolIds.ANTHROPIC_WEB_SEARCH, OfficialToolIds.MINIMAX_IMAGE_GENERATION, OfficialToolIds.KIMI_WEB_TOOLS),
+            listOf(
+                OfficialToolIds.ANTHROPIC_WEB_SEARCH,
+                OfficialToolIds.MINIMAX_IMAGE_GENERATION,
+                OfficialToolIds.MINIMAX_VOICE_CLONING,
+                OfficialToolIds.KIMI_WEB_TOOLS,
+            ),
             specs.map { it.toolId },
         )
         assertFalse(specs.any { it.toolId == OfficialToolIds.MINIMAX_WEB_SEARCH })
@@ -47,6 +52,19 @@ class OfficialToolSupportTest {
     fun crossModelToolsRequireSupportedSourceProtocol() {
         // MiniMax 实例的对话连接换成不支持声明工具的协议后，图像生成不能再跨模型提供。
         assertTrue(available(listOf(minimaxInstance(protocol = ApiProtocol.Gemini))).isEmpty())
+    }
+
+    @Test
+    fun qwenCloningRequiresAnEnabledOfficialPlatformConnection() {
+        val qwen = instance("qwen")
+        val connection = qwen.connections.single()
+        assertTrue(available(listOf(qwen)).isEmpty())
+        val official = qwen.copy(
+            id = "official-qwen",
+            connections = listOf(connection.copy(endpoint = "https://maas.qianwenaiapi.com/compatible-mode/v1")),
+        )
+        assertEquals(listOf(OfficialToolIds.QWEN_VOICE_CLONING), available(listOf(qwen, official)).map { it.toolId })
+        assertTrue(available(listOf(official.copy(isOfficialToolsEnabled = false))).isEmpty())
     }
 
     @Test
@@ -88,13 +106,16 @@ class OfficialToolSupportTest {
                 instance("minimax", sharedApiKey = " ", uniqueId = "instance-b"),
             ),
         )
-        assertEquals(listOf(OfficialToolIds.MINIMAX_IMAGE_GENERATION), specs.map { it.toolId })
+        assertEquals(
+            listOf(OfficialToolIds.MINIMAX_IMAGE_GENERATION, OfficialToolIds.MINIMAX_VOICE_CLONING),
+            specs.map { it.toolId },
+        )
     }
 
     @Test
     fun absentActiveInstanceCanStillReceiveIndependentApiTools() {
         assertEquals(
-            listOf(OfficialToolIds.MINIMAX_IMAGE_GENERATION),
+            listOf(OfficialToolIds.MINIMAX_IMAGE_GENERATION, OfficialToolIds.MINIMAX_VOICE_CLONING),
             available(listOf(instance("minimax"))).map { it.toolId },
         )
     }

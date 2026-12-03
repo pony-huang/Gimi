@@ -47,6 +47,7 @@ class DefaultOfficialToolsetTest {
     fun deepSeekReceivesItsWebToolsAndCrossModelImageFunctions() = runTest {
         assertEquals(
             setOf("minimax_text_to_image", "minimax_image_to_image",
+                OfficialToolIds.MINIMAX_CLONE_VOICE, OfficialToolIds.MINIMAX_LIST_VOICES,
                 OfficialToolIds.DEEPSEEK_WEB_SEARCH, OfficialToolIds.DEEPSEEK_WEB_FETCH,
                 OfficialToolIds.KIMI_SEARCH, OfficialToolIds.KIMI_SEARCH_PRO, OfficialToolIds.KIMI_FETCH),
             toolset().resolveTools(config(serviceId = "deepseek"), selection = null)
@@ -383,7 +384,14 @@ class DefaultOfficialToolsetTest {
     @Test
     fun everyDirectoryBindingHasAnAgentFactory() = runTest {
         val client = cannedClient(500, "{}")
-        val services = allServices("key")
+        val instances = allServices("key").currentInstances() + officialToolsInstance(
+            templateId = "qwen",
+            apiKey = "qwen-key",
+            endpoint = "https://maas.qianwenaiapi.com/compatible-mode/v1",
+        )
+        val services = mockk<AgentModelConfigurationSource> {
+            every { currentInstances() } returns instances
+        }
         val catalog = testCatalog(services)
         val factory = OfficialToolFactory(services, VendorLocalToolBinder(client))
         for (spec in catalog.all) {

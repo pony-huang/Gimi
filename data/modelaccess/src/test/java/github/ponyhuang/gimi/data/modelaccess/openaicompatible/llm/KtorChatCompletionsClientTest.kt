@@ -66,6 +66,24 @@ class KtorChatCompletionsClientTest {
   }
 
   @Test
+  fun qwenRetriesWhileDocumentParsingIsInProgress() = runBlocking {
+    server.enqueue(MockResponse().setResponseCode(400).setBody(
+      """{"error":{"message":"File parsing in progress, please try again later."}}""",
+    ))
+    server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(
+      "data: {\"choices\":[{\"delta\":{\"content\":\"ready\"}}]}\n\ndata: [DONE]\n\n",
+    ))
+    val qwen = request().copy(
+      model = "qwen-doc-turbo",
+      messages = listOf(ChatMessage(role = "system", content = JsonPrimitive("fileid://file-fe-test"))) +
+        request().messages,
+    )
+    val response = client.createStream(qwen).toList()
+    assertEquals("ready", response.single().choices.single().delta?.contentText())
+    assertEquals(2, server.requestCount)
+  }
+
+  @Test
   fun http200WithErrorBodyThrowsApiException() = runBlocking {
     server.enqueue(
         MockResponse()

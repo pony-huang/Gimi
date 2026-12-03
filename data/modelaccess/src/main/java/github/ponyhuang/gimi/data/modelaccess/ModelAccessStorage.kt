@@ -14,6 +14,7 @@ import github.ponyhuang.gimi.core.storage.StorageLifecycle
 /** modelaccess capability 的受管目录声明。 */
 object ModelAccessStorage {
     const val VENDOR_FILES_ID = "modelaccess.vendorFiles"
+    const val MINIMAX_PENDING_VOICES_ID = "modelaccess.minimaxPendingVoices"
 
     /** 厂商 Files API 的本地上传暂存目录；仅本进程读写，不对外共享。 */
     val VendorFiles = ManagedDirectorySpec(
@@ -25,6 +26,17 @@ object ModelAccessStorage {
         backupPolicy = BackupPolicy.EXCLUDED,
         sharingPolicy = SharingPolicy.PRIVATE,
     )
+
+    /** MiniMax 7 天待激活克隆音色本地记录目录；仅本进程读写，不对外共享。 */
+    val MinimaxPendingVoices = ManagedDirectorySpec(
+        id = MINIMAX_PENDING_VOICES_ID,
+        owner = "modelaccess",
+        area = StorageArea.FILES,
+        relativePath = "minimax-pending-voices",
+        lifecycle = StorageLifecycle.PERSISTENT,
+        backupPolicy = BackupPolicy.EXCLUDED,
+        sharingPolicy = SharingPolicy.PRIVATE,
+    )
 }
 
 @Module
@@ -33,4 +45,8 @@ object ModelAccessStorageModule {
     @Provides
     @IntoSet
     fun provideVendorFilesDirectorySpec(): ManagedDirectorySpec = ModelAccessStorage.VendorFiles
+
+    @Provides
+    @IntoSet
+    fun provideMinimaxPendingVoicesDirectorySpec(): ManagedDirectorySpec = ModelAccessStorage.MinimaxPendingVoices
 }

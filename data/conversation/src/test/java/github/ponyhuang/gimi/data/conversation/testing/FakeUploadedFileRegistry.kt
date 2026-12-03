@@ -12,18 +12,19 @@ import kotlinx.coroutines.flow.map
  */
 class FakeUploadedFileRegistry : UploadedFileRegistry {
     private val entries = MutableStateFlow<Map<String, UploadedFileEntry>>(emptyMap())
+    private val extractedTexts = mutableMapOf<String, String>()
 
     /** 当前全部记录；测试断言辅助。 */
     val all: Collection<UploadedFileEntry> get() = entries.value.values
 
     override suspend fun record(entry: UploadedFileEntry) {
-        entries.value = entries.value + (key(entry.vendor, entry.fileId) to entry)
+        entries.value = entries.value + (key(entry.vendor, entry.fileId, entry.connectionScope) to entry)
     }
 
-    override fun entriesFor(vendor: String): Flow<List<UploadedFileEntry>> =
+    override fun entriesFor(vendor: String, connectionScope: String): Flow<List<UploadedFileEntry>> =
         entries.map { current ->
             current.values
-                .filter { it.vendor == vendor }
+                .filter { it.vendor == vendor && it.connectionScope == connectionScope }
                 .sortedByDescending { it.createdAtEpochSeconds }
         }
 
@@ -35,9 +36,21 @@ class FakeUploadedFileRegistry : UploadedFileRegistry {
         entries.value = entries.value + (key(vendor, fileId) to current.copy(localPath = localPath))
     }
 
-    override suspend fun remove(vendor: String, fileId: String) {
-        entries.value = entries.value - key(vendor, fileId)
+    override suspend fun remove(vendor: String, fileId: String, connectionScope: String) {
+        entries.value = entries.value - key(vendor, fileId, connectionScope)
     }
 
-    private fun key(vendor: String, fileId: String) = "$vendor/$fileId"
+    override suspend fun reconcile(additions: List<UploadedFileEntry>, stale: List<UploadedFileEntry>) {
+        stale.forEach { remove(it.vendor, it.fileId, it.connectionScope) }
+        additions.forEach { record(it) }
+    }
+
+    override suspend fun extractedTextFor(vendor: String, fileId: String): String? =
+        extractedTexts[key(vendor, fileId)]
+
+    override suspend fun bindExtractedText(vendor: String, fileId: String, text: String) {
+        extractedTexts[key(vendor, fileId)] = text
+    }
+
+    private fun key(vendor: String, fileId: String, scope: String = "") = "$vendor/$scope/$fileId"
 }

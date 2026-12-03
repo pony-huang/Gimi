@@ -41,7 +41,7 @@ sealed interface EnvironmentDestination : NavKey {
 
 @Composable
 fun EnvironmentEntryProvider(destination: NavKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
-    onOpenE2b: () -> Unit, onInstallPackage: (String) -> Unit): Boolean {
+    runtimePackage: String, onOpenE2b: () -> Unit, onInstallPackage: (String) -> Unit): Boolean {
     if (destination !is EnvironmentDestination) return false
     val viewModel: EnvironmentViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -86,7 +86,7 @@ fun EnvironmentEntryProvider(destination: NavKey, onBack: () -> Unit, navigate: 
         bottomBar = { if (destination == EnvironmentDestination.Variables) EnvironmentVariablesSaveBar(state, actions.save) }) { modifier ->
         EnvironmentScreen(destination, state, actions, navigate, onOpenE2b,
             { uriHandler.openUri("https://hub.docker.com/_/debian/tags?name=trixie") }, {
-                val root = DocumentsContract.buildRootUri("github.ponyhuang.gimi.environment.runtime.documents", "local")
+                val root = DocumentsContract.buildRootUri("$runtimePackage.documents", "local")
                 try {
                     context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(root, DocumentsContract.Root.MIME_TYPE_ITEM))
                 } catch (_: ActivityNotFoundException) {
@@ -95,14 +95,14 @@ fun EnvironmentEntryProvider(destination: NavKey, onBack: () -> Unit, navigate: 
             }, {
                 try {
                     recovery.launch(Intent("github.ponyhuang.gimi.environment.RECOVER")
-                        .setClassName("github.ponyhuang.gimi.environment.runtime", "github.ponyhuang.gimi.environment.runtime.RuntimeActivity"))
+                        .setClassName(runtimePackage, "github.ponyhuang.gimi.environment.runtime.RuntimeActivity"))
                 } catch (_: ActivityNotFoundException) {
                     Toast.makeText(context, R.string.environment_recovery_failed, Toast.LENGTH_LONG).show()
                 }
             }, {
                 try {
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        "package:github.ponyhuang.gimi.environment.runtime".toUri()))
+                        "package:$runtimePackage".toUri()))
                 } catch (_: ActivityNotFoundException) {
                     Toast.makeText(context, R.string.environment_files_unavailable, Toast.LENGTH_LONG).show()
                 }

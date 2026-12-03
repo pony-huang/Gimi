@@ -16,7 +16,7 @@ import org.json.JSONObject
 
 /** 固定官方 Debian OCI 层，校验后在 staging 中解包并原子提交，取消不提交半成品。 */
 internal class RootfsInstaller(private val context: Context) {
-    fun install(active: () -> Boolean, progress: (Int) -> Unit) {
+    fun install(active: () -> Boolean, progress: (Int) -> Unit, publish: (() -> Unit) -> Unit) {
         val archive = File(context.cacheDir, "debian-rootfs.tar.gz")
         if (!archive.isFile || RuntimeEngine.digest(archive.readBytes()) != DIGEST) {
             Log.w(TAG, "rootfs download starting (archive missing or digest mismatch)")
@@ -75,12 +75,13 @@ internal class RootfsInstaller(private val context: Context) {
                 Files.createSymbolicLink(file.toPath(), file.parentFile.toPath().relativize(target))
             }
             File(staging, "etc/resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
-            if (!active()) throw IOException("Installation canceled")
-            Log.w(TAG, "committing rootfs (removing old, atomic move)")
-            val root = File(context.filesDir, "rootfs")
-            if (File(context.filesDir, "installed").exists()) throw IOException("Environment already installed")
-            remove(root)
-            Files.move(staging.toPath(), root.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            publish {
+                Log.w(TAG, "committing rootfs (removing old, atomic move)")
+                val root = File(context.filesDir, "rootfs")
+                if (File(context.filesDir, "installed").exists()) throw IOException("Environment already installed")
+                remove(root)
+                Files.move(staging.toPath(), root.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            }
             Log.w(TAG, "rootfs installed")
             progress(100)
         } finally { remove(staging) }

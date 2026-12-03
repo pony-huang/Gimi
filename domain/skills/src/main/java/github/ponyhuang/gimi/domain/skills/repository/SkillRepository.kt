@@ -1,12 +1,12 @@
 package github.ponyhuang.gimi.domain.skills.repository
 
-import github.ponyhuang.gimi.domain.skills.model.InstalledSkill
 import github.ponyhuang.gimi.domain.skills.model.PreparedSkillImport
 import github.ponyhuang.gimi.domain.skills.model.SkillImportSource
+import github.ponyhuang.gimi.domain.skills.model.SkillLibraryState
 import kotlinx.coroutines.flow.Flow
 
 interface SkillRepository {
-    fun observeInstalled(): Flow<List<InstalledSkill>>
+    fun observeLibrary(): Flow<SkillLibraryState>
 
     suspend fun prepareImport(source: SkillImportSource): PreparedSkillImport
 

@@ -25,8 +25,11 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.MultimodalCapabilities
 import github.ponyhuang.gimi.domain.modelcatalog.model.ServiceCapability
 import github.ponyhuang.gimi.domain.modelcatalog.model.ServiceConnection
 import github.ponyhuang.gimi.domain.modelcatalog.usecase.ObserveDefaultModelSettingsUseCase
+import github.ponyhuang.gimi.domain.voice.model.CustomVoice
+import github.ponyhuang.gimi.domain.voice.model.CustomVoiceScope
 import github.ponyhuang.gimi.domain.voice.repository.ApplyVoiceConfigUseCase
 import github.ponyhuang.gimi.domain.voice.repository.ConversationVoiceOverrides
+import github.ponyhuang.gimi.domain.voice.repository.CustomVoiceRepository
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeVoiceCallController
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeVoiceCallState
 import github.ponyhuang.gimi.domain.voice.repository.TtsVoiceRepository
@@ -58,6 +61,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -82,6 +86,46 @@ import org.junit.Test
 class RealtimeVoiceViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun voicePickerDoesNotLeakChatDefaultTtsVoiceEvenWhenModelMatches() = runTest {
+        val defaults = defaultsFixture()
+        val settings = configuredSettings().copy(
+            ttsSelection = defaults.cascadedSynthesisModel,
+            ttsVoiceId = "chat-only-tts-voice",
+        )
+        val viewModel = viewModel(settings = settings)
+
+        viewModel.uiState.test {
+            awaitItem()
+            val state = awaitItem().settings
+            assertFalse(state.synthesisVoiceOptions.any { it.id == "chat-only-tts-voice" })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun voicePickerRendersCustomVoicesBoundToCurrentVendorAndModelOnly() = runTest {
+        val customVoices = FakeCustomVoiceRepository(
+            listOf(
+                CustomVoice("u1", CustomVoiceScope("qwen", "tts-model"), "qwen-tts-clone", "千问合成克隆"),
+                CustomVoice("u2", CustomVoiceScope("qwen", "qwen-realtime"), "qwen-rt-clone", "千问实时克隆"),
+                CustomVoice("u3", CustomVoiceScope("qwen", "other-model"), "other-model-clone", "其他模型克隆"),
+                CustomVoice("u4", CustomVoiceScope("openai", "tts-model"), "openai-clone", "跨厂商克隆"),
+            ),
+        )
+        val viewModel = viewModel(customVoiceRepository = customVoices)
+
+        viewModel.uiState.test {
+            awaitItem()
+            val state = awaitItem().settings
+            assertEquals("千问合成克隆", state.synthesisVoiceOptions.firstOrNull { it.id == "qwen-tts-clone" }?.name)
+            assertFalse(state.synthesisVoiceOptions.any { it.id == "other-model-clone" || it.id == "openai-clone" })
+            assertEquals("千问实时克隆", state.realtimeVoiceOptions.firstOrNull { it.id == "qwen-rt-clone" }?.name)
+            assertFalse(state.realtimeVoiceOptions.any { it.id == "other-model-clone" })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 
     @Test
     fun availabilitySurvivesControllerStateReset() = runTest {
@@ -215,259 +259,159 @@ class RealtimeVoiceViewModelTest {
     }
 
     @Test
-    fun completePipelineSelectionSavesAutomatically() = runTest {
+    fun selectingPipelinePersistsGlobally() = runTest {
         val defaults = FakeDefaultsRepository(defaultsFixture())
-        val overrides = FakeOverridesRepository()
         val lookup = FakeVoiceConfigLookup().apply { validModels += defaultsFixture().realtimeModel!! }
-        val viewModel = viewModel(defaults = defaults, overrides = overrides, lookup = lookup)
+        val viewModel = viewModel(defaults = defaults, lookup = lookup)
         val selection = ModelSelection("instance-qwen", "chat", "chat-model")
 
         viewModel.prepare("conversation", selection, "当前聊天")
         viewModel.uiState.test {
             awaitItem()
             awaitItem()
-            viewModel.openVoiceSettings()
             viewModel.selectPipeline(VoicePipeline.NATIVE_REALTIME)
             runCurrent()
             val state = expectMostRecentItem()
-            assertFalse(state.draft.isDirty)
+            assertEquals(VoicePipeline.NATIVE_REALTIME, defaults.defaults.value.pipeline)
             assertEquals("Qwen Realtime", state.modelName)
             cancelAndIgnoreRemainingEvents()
         }
-        assertEquals(VoicePipeline.NATIVE_REALTIME, overrides.storage["conversation"]?.pipeline?.orElse(null))
     }
 
     @Test
     fun selectingVoiceDuringCallLeavesSavedConfigurationUntouched() = runTest {
         val call = MutableStateFlow(RealtimeVoiceCallState(active = true))
         val controller = mockk<RealtimeVoiceCallController>(relaxed = true) { every { state } returns call }
-        val overrides = FakeOverridesRepository()
-        val viewModel = viewModel(controller = controller, overrides = overrides)
+        val memory = FakeVoiceMemoryRepository()
+        val viewModel = viewModel(controller = controller, voiceMemoryRepository = memory)
         viewModel.prepare("conversation", null, "当前聊天")
 
-        viewModel.openVoiceSettings()
         viewModel.selectPipelineVoice(VoicePipeline.CASCADED, "voice-1")
         runCurrent()
 
-        assertTrue(overrides.storage.isEmpty())
+        assertTrue(memory.remembered.isEmpty())
     }
 
     @Test
-    fun draftFieldModelChangeRestoresInheritWhenCleared() = runTest {
+    fun selectingFieldModelPersistsGlobally() = runTest {
         val defaults = FakeDefaultsRepository(defaultsFixture())
-        val overrides = FakeOverridesRepository()
-        val viewModel = viewModel(defaults = defaults, overrides = overrides)
-        val selection = ModelSelection("instance-qwen", "chat", "chat-model")
+        val viewModel = viewModel(defaults = defaults)
+        val customModel = ModelSelection("i", "c", "m")
 
-        viewModel.prepare("conversation", selection, "当前聊天")
-        viewModel.uiState.test {
-            awaitItem()
-            awaitItem()
-            viewModel.openVoiceSettings()
-            viewModel.selectFieldModel(VoiceConfigField.CASCADED_SYNTHESIS_MODEL, ModelSelection("i", "c", "m"))
-            var draft = awaitItem().draft
-            while (draft.cascadedSynthesisModel.value != ModelSelection("i", "c", "m")) {
-                draft = awaitItem().draft
-            }
-            assertTrue(draft.cascadedSynthesisModel.overridden)
-            // null 选择表示恢复继承：覆盖移除，草稿相对已提交内容不再算覆盖。
-            viewModel.selectFieldModel(VoiceConfigField.CASCADED_SYNTHESIS_MODEL, null)
-            var restored = awaitItem().draft
-            // 覆盖状态与解析值分属两路流，重算有先后：两者同时到位才算恢复完成。
-            while (restored.cascadedSynthesisModel.overridden ||
-                restored.cascadedSynthesisModel.value != defaultsFixture().cascadedSynthesisModel
-            ) {
-                restored = awaitItem().draft
-            }
-            assertFalse(restored.cascadedSynthesisModel.overridden)
-            assertEquals(defaultsFixture().cascadedSynthesisModel, restored.cascadedSynthesisModel.value)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun switchingSynthesisModelClearsDraftVoiceOverride() = runTest {
-        val defaults = FakeDefaultsRepository(defaultsFixture())
-        val overrides = FakeOverridesRepository()
-        val viewModel = viewModel(defaults = defaults, overrides = overrides)
-        val selection = ModelSelection("instance-qwen", "chat", "chat-model")
-        viewModel.prepare("conversation", selection, "当前聊天")
-
-        viewModel.uiState.test {
-            awaitItem()
-            awaitItem()
-            viewModel.openVoiceSettings()
-            viewModel.selectPipelineVoice(VoicePipeline.CASCADED, "voice-1")
-            var draft = awaitItem().draft
-            while (draft.cascadedVoice.value != "voice-1") {
-                draft = awaitItem().draft
-            }
-            assertTrue(draft.cascadedVoice.overridden)
-
-            // 换合成模型：旧音色与新模型不绑定，覆盖同步清空回到继承（厂商默认音色）。
-            viewModel.selectFieldModel(VoiceConfigField.CASCADED_SYNTHESIS_MODEL, ModelSelection("i", "c", "m"))
-            var switched = awaitItem().draft
-            while (switched.cascadedSynthesisModel.value != ModelSelection("i", "c", "m") ||
-                switched.cascadedVoice.overridden
-            ) {
-                switched = awaitItem().draft
-            }
-            assertFalse(switched.cascadedVoice.overridden)
-            assertNull(switched.cascadedVoice.value)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun repickingSameSynthesisModelKeepsDraftVoiceOverride() = runTest {
-        val defaults = FakeDefaultsRepository(defaultsFixture())
-        val overrides = FakeOverridesRepository()
-        val viewModel = viewModel(defaults = defaults, overrides = overrides)
-        val selection = ModelSelection("instance-qwen", "chat", "chat-model")
-        viewModel.prepare("conversation", selection, "当前聊天")
-
-        viewModel.uiState.test {
-            awaitItem()
-            awaitItem()
-            viewModel.openVoiceSettings()
-            viewModel.selectPipelineVoice(VoicePipeline.CASCADED, "voice-1")
-            var draft = awaitItem().draft
-            while (draft.cascadedVoice.value != "voice-1") {
-                draft = awaitItem().draft
-            }
-            // 重选当前有效合成模型不算变化：音色覆盖保留，不被误清。
-            viewModel.selectFieldModel(VoiceConfigField.CASCADED_SYNTHESIS_MODEL, defaultsFixture().cascadedSynthesisModel)
-            var latest = awaitItem().draft
-            while (latest.cascadedSynthesisModel.value != defaultsFixture().cascadedSynthesisModel) {
-                latest = awaitItem().draft
-            }
-            assertTrue(latest.cascadedVoice.overridden)
-            assertEquals("voice-1", latest.cascadedVoice.value)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun callCannotStartUntilAutomaticSaveFinishes() = runTest {
-        val saveGate = CompletableDeferred<Unit>()
-        val overrides = FakeOverridesRepository().apply { beforeApply = { saveGate.await() } }
-        val controller = mockk<RealtimeVoiceCallController>(relaxed = true) {
-            every { state } returns MutableStateFlow(RealtimeVoiceCallState())
-        }
-        val viewModel = viewModel(controller = controller, overrides = overrides)
-        val selection = ModelSelection("instance-qwen", "chat", "chat-model")
-        viewModel.prepare("conversation", selection, "当前聊天")
-
-        viewModel.openVoiceSettings()
-        viewModel.selectPipeline(VoicePipeline.NATIVE_REALTIME)
-        viewModel.closeVoiceSettings()
+        viewModel.prepare("conversation", ModelSelection("instance-qwen", "chat", "chat-model"), "当前聊天")
+        viewModel.selectFieldModel(VoiceConfigField.CASCADED_SYNTHESIS_MODEL, customModel)
         runCurrent()
-        viewModel.startCall()
-        verify(exactly = 0) { controller.start(any(), any(), any(), any(), any()) }
 
-        saveGate.complete(Unit)
-        runCurrent()
-        viewModel.startCall()
-        verify(exactly = 1) {
-            controller.start("conversation", selection, "当前聊天", VoiceConversationStyle.ASSISTANT, VoicePipeline.NATIVE_REALTIME)
-        }
+        assertEquals(customModel, defaults.defaults.value.cascadedSynthesisModel)
     }
 
     @Test
-    fun closingIncompletePipelineKeepsPreviousConfigurationForNextCall() = runTest {
-        val defaults = FakeDefaultsRepository(defaultsFixture().copy(realtimeModel = null))
-        val overrides = FakeOverridesRepository()
-        val controller = mockk<RealtimeVoiceCallController>(relaxed = true) {
-            every { state } returns MutableStateFlow(RealtimeVoiceCallState())
+    fun switchingSynthesisModelRemembersVoicePerModel() = runTest {
+        val defaults = FakeDefaultsRepository(defaultsFixture())
+        val memory = FakeVoiceMemoryRepository()
+        val modelA = defaultsFixture().cascadedSynthesisModel!!
+        val modelB = ModelSelection("i", "c", "m")
+        val lookup = FakeVoiceConfigLookup(memory).apply {
+            validModels += defaultsFixture().cascadedRecognitionModel!!
+            validModels += modelA
+            validModels += modelB
         }
-        val viewModel = viewModel(controller = controller, defaults = defaults, overrides = overrides)
+        val viewModel = viewModel(defaults = defaults, lookup = lookup, voiceMemoryRepository = memory)
         val selection = ModelSelection("instance-qwen", "chat", "chat-model")
         viewModel.prepare("conversation", selection, "当前聊天")
 
         viewModel.uiState.test {
             awaitItem()
-            viewModel.openVoiceSettings()
-            viewModel.selectPipeline(VoicePipeline.NATIVE_REALTIME)
+            awaitItem()
+            viewModel.selectPipelineVoice(VoicePipeline.CASCADED, "voice-1")
             runCurrent()
-            assertTrue(VoiceConfigField.REALTIME_MODEL in expectMostRecentItem().draft.missing)
-            assertTrue(overrides.storage.isEmpty())
+            assertEquals("voice-1", expectMostRecentItem().draft.cascadedVoice.value)
 
-            viewModel.closeVoiceSettings()
-            viewModel.startCall()
-            verify(exactly = 1) {
-                controller.start("conversation", selection, "当前聊天", VoiceConversationStyle.ASSISTANT, VoicePipeline.CASCADED)
-            }
+            viewModel.selectFieldModel(VoiceConfigField.CASCADED_SYNTHESIS_MODEL, modelB)
+            runCurrent()
+            assertNull(expectMostRecentItem().draft.cascadedVoice.value)
+
+            viewModel.selectFieldModel(VoiceConfigField.CASCADED_SYNTHESIS_MODEL, modelA)
+            runCurrent()
+            assertEquals("voice-1", expectMostRecentItem().draft.cascadedVoice.value)
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun fillingLastMissingModelSavesTheEntirePipeline() = runTest {
-        val defaults = FakeDefaultsRepository(defaultsFixture().copy(realtimeModel = null))
-        val overrides = FakeOverridesRepository()
-        val viewModel = viewModel(defaults = defaults, overrides = overrides)
-        val realtimeModel = defaultsFixture().realtimeModel
-        viewModel.prepare("conversation", null, "当前聊天")
-        viewModel.openVoiceSettings()
-        viewModel.selectPipeline(VoicePipeline.NATIVE_REALTIME)
-        runCurrent()
-        assertTrue(overrides.storage.isEmpty())
-
-        viewModel.selectFieldModel(VoiceConfigField.REALTIME_MODEL, realtimeModel)
-        viewModel.closeVoiceSettings()
-        runCurrent()
-
-        val saved = overrides.storage.getValue("conversation")
-        assertEquals(VoicePipeline.NATIVE_REALTIME, saved.pipeline.orElse(null))
-        assertEquals(realtimeModel, saved.realtimeModel.orElse(null))
-    }
-
-    @Test
-    fun voiceSelectionOnlyChangesTheCurrentConversation() = runTest {
-        val overrides = FakeOverridesRepository()
+    fun voiceSelectionPersistsInMemoryAcrossConversations() = runTest {
         val memory = FakeVoiceMemoryRepository()
         val synthesisModel = defaultsFixture().cascadedSynthesisModel!!
         val lookup = FakeVoiceConfigLookup(memory).apply {
             validModels += synthesisModel
             validModels += defaultsFixture().cascadedRecognitionModel!!
         }
-        val viewModel = viewModel(overrides = overrides, lookup = lookup)
+        val viewModel = viewModel(lookup = lookup, voiceMemoryRepository = memory)
         val selection = ModelSelection("instance-qwen", "chat", "chat-model")
 
         viewModel.prepare("conversation", selection, "当前聊天")
         viewModel.uiState.test {
             awaitItem()
             awaitItem()
-            viewModel.openVoiceSettings()
             viewModel.selectPipelineVoice(VoicePipeline.CASCADED, "voice-1")
-            viewModel.closeVoiceSettings()
             runCurrent()
-            assertEquals("voice-1", overrides.current("conversation").cascadedVoice.orElse(null))
+            assertEquals("voice-1", expectMostRecentItem().draft.cascadedVoice.value)
 
             viewModel.prepare("other", selection, "另一个聊天")
             runCurrent()
-            assertNull(expectMostRecentItem().draft.cascadedVoice.value)
-            assertFalse(overrides.current("other").hasAnyOverride)
+            assertEquals("voice-1", expectMostRecentItem().draft.cascadedVoice.value)
             cancelAndIgnoreRemainingEvents()
         }
-        assertTrue(memory.remembered.isEmpty())
     }
 
     @Test
     fun voiceSelectionReportsFailureWithoutPersistingTheNewVoice() = runTest {
-        val overrides = FakeOverridesRepository().apply { failApply = true }
-        val viewModel = viewModel(overrides = overrides)
+        val memory = FakeVoiceMemoryRepository().apply { failRemember = true }
+        val viewModel = viewModel(voiceMemoryRepository = memory)
 
         viewModel.prepare("conversation", ModelSelection("instance-qwen", "chat", "chat-model"), "当前聊天")
-        viewModel.openVoiceSettings()
         viewModel.selectPipelineVoice(VoicePipeline.CASCADED, "voice-1")
         advanceUntilIdle()
 
-        assertTrue(overrides.storage.isEmpty())
+        assertTrue(memory.remembered.isEmpty())
         assertEquals(
             RealtimeVoiceViewModel.ConfigNotice.SaveFailed(setOf(VoiceConfigField.CASCADED_VOICE)),
             viewModel.configNotices.value.second,
         )
+    }
+
+    @Test
+    fun addingAndDeletingCustomVoiceUpdatesScopeAndClearsActiveMemory() = runTest {
+        val defaults = FakeDefaultsRepository(defaultsFixture())
+        val memory = FakeVoiceMemoryRepository()
+        val customRepo = FakeCustomVoiceRepository()
+        val realtimeModel = defaultsFixture().realtimeModel!!
+        val lookup = FakeVoiceConfigLookup(memory).apply {
+            validModels += realtimeModel
+        }
+        val viewModel = viewModel(
+            defaults = defaults,
+            lookup = lookup,
+            customVoiceRepository = customRepo,
+            voiceMemoryRepository = memory,
+        )
+        viewModel.prepare("conversation", null, "当前聊天")
+        viewModel.selectPipeline(VoicePipeline.NATIVE_REALTIME)
+        runCurrent()
+
+        viewModel.addCustomVoice(VoicePipeline.NATIVE_REALTIME, "rt-clone-1", "我的音色")
+        runCurrent()
+        val added = customRepo.customVoices.value.single()
+        assertEquals("rt-clone-1", added.voiceId)
+
+        viewModel.selectPipelineVoice(VoicePipeline.NATIVE_REALTIME, "rt-clone-1")
+        runCurrent()
+        assertEquals("rt-clone-1", memory.rememberedVoice(VoicePipeline.NATIVE_REALTIME, realtimeModel))
+
+        viewModel.deleteCustomVoice(VoicePipeline.NATIVE_REALTIME, added.uid)
+        runCurrent()
+        assertTrue(customRepo.customVoices.value.isEmpty())
+        assertNull(memory.rememberedVoice(VoicePipeline.NATIVE_REALTIME, realtimeModel))
     }
 
     @Test
@@ -694,6 +638,8 @@ class RealtimeVoiceViewModelTest {
         },
         fileGateway: github.ponyhuang.gimi.domain.conversation.repository.VendorFileGateway = mockk(relaxed = true),
         uploadedFileRegistry: github.ponyhuang.gimi.domain.conversation.repository.UploadedFileRegistry = mockk(relaxed = true),
+        customVoiceRepository: CustomVoiceRepository = FakeCustomVoiceRepository(),
+        voiceMemoryRepository: VoiceMemoryRepository = FakeVoiceMemoryRepository(),
     ): RealtimeVoiceViewModel {
         val voiceCapabilities = mockk<VoiceCapabilityResolver>(relaxed = true) {
             every { isSupported(any(), ModelCapability.Realtime) } returns true
@@ -710,6 +656,7 @@ class RealtimeVoiceViewModelTest {
             overridesRepository = overrides,
             applyVoiceConfig = ApplyVoiceConfigUseCase(defaults, overrides, lookup),
             lookup = lookup,
+            voiceMemoryRepository = voiceMemoryRepository,
             observeSettings = observeSettings,
             attachmentRepository = mockk(relaxed = true),
             fileGateway = fileGateway,
@@ -717,6 +664,7 @@ class RealtimeVoiceViewModelTest {
             vendorAttachmentResolver = mockk(relaxed = true),
             refreshUploadedFilesUseCase = mockk(relaxed = true),
             validateAttachments = ValidateChatAttachmentsUseCase(),
+            customVoiceRepository = customVoiceRepository,
         )
     }
 
@@ -767,7 +715,6 @@ class RealtimeVoiceViewModelTest {
         speechSelection = null,
         ttsSelection = null,
         ttsVoiceId = "",
-        realtimeSelection = ModelSelection("instance-qwen", "conn-realtime", "qwen-realtime"),
     )
 }
 
@@ -782,14 +729,20 @@ private class FakeDefaultsRepository(
             val updated = transform(
                 VoiceGlobalPreference(
                     pipeline = current.pipeline,
+                    cascadedRecognitionModel = current.cascadedRecognitionModel,
+                    cascadedSynthesisModel = current.cascadedSynthesisModel,
                     semiCascadedUnderstandingModel = current.semiCascadedUnderstandingModel,
                     semiCascadedSynthesisModel = current.semiCascadedSynthesisModel,
+                    realtimeModel = current.realtimeModel,
                 ),
             )
             defaults.value = current.copy(
                 pipeline = updated.pipeline,
+                cascadedRecognitionModel = updated.cascadedRecognitionModel,
+                cascadedSynthesisModel = updated.cascadedSynthesisModel,
                 semiCascadedUnderstandingModel = updated.semiCascadedUnderstandingModel,
                 semiCascadedSynthesisModel = updated.semiCascadedSynthesisModel,
+                realtimeModel = updated.realtimeModel,
             )
         }
 }
@@ -872,15 +825,23 @@ private class FakeOverridesRepository : VoiceOverrideRepository {
 /** 内存版模型音色记忆仓库。 */
 private class FakeVoiceMemoryRepository : VoiceMemoryRepository {
     val remembered = mutableListOf<Triple<VoicePipeline, ModelSelection, String>>()
-    private val store = mutableMapOf<Pair<VoicePipeline, ModelSelection>, String>()
+    var failRemember = false
+    private val store = MutableStateFlow<Map<Pair<VoicePipeline, ModelSelection>, String>>(emptyMap())
+
+    override val memoryChanges: Flow<Unit> = store.map { }
 
     override suspend fun rememberVoice(pipeline: VoicePipeline, selection: ModelSelection, voiceId: String) {
+        if (failRemember) throw java.io.IOException("disk error")
         remembered += Triple(pipeline, selection, voiceId)
-        store[pipeline to selection] = voiceId
+        store.value = store.value + ((pipeline to selection) to voiceId)
+    }
+
+    override suspend fun forgetVoice(pipeline: VoicePipeline, selection: ModelSelection) {
+        store.value = store.value - (pipeline to selection)
     }
 
     override fun rememberedVoice(pipeline: VoicePipeline, selection: ModelSelection): String? =
-        store[pipeline to selection]
+        store.value[pipeline to selection]
 }
 
 /** 内存版配置查询：只有显式登记的模型选择有效。 */
@@ -893,4 +854,21 @@ private class FakeVoiceConfigLookup(private val memory: VoiceMemoryRepository? =
 
     override fun rememberedVoice(pipeline: VoicePipeline, selection: ModelSelection): String? =
         memory?.rememberedVoice(pipeline, selection)
+}
+
+/** 内存版自定义音色仓库。 */
+private class FakeCustomVoiceRepository(
+    initial: List<CustomVoice> = emptyList(),
+) : CustomVoiceRepository {
+    override val customVoices = MutableStateFlow(initial)
+    override fun observe(scope: CustomVoiceScope): Flow<List<CustomVoice>> =
+        MutableStateFlow(customVoices.value.filter { it.scope == scope })
+    override suspend fun add(scope: CustomVoiceScope, voiceId: String, displayName: String): CustomVoice {
+        val added = CustomVoice("uid-${customVoices.value.size}", scope, voiceId, displayName)
+        customVoices.value = listOf(added) + customVoices.value
+        return added
+    }
+    override suspend fun delete(uid: String) {
+        customVoices.value = customVoices.value.filterNot { it.uid == uid }
+    }
 }

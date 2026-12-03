@@ -1,5 +1,6 @@
 package github.ponyhuang.gimi.data.conversation.repository
 
+import github.ponyhuang.gimi.data.conversation.local.ExtractedDocumentEntity
 import github.ponyhuang.gimi.data.conversation.local.UploadedFileDao
 import github.ponyhuang.gimi.data.conversation.local.UploadedFileEntity
 import github.ponyhuang.gimi.domain.conversation.repository.UploadedFileEntry
@@ -76,6 +77,18 @@ class DefaultUploadedFileRegistryTest {
         assertNull(registry.localPathFor("deepseek", "file-1"))
     }
 
+    @Test
+    fun deletingRemoteEntryDoesNotDeleteExtractedDocument() = runTest {
+        val registry = DefaultUploadedFileRegistry(FakeUploadedFileDao())
+        registry.record(entry())
+        registry.bindExtractedText("deepseek", "file-1", "document text")
+
+        registry.remove("deepseek", "file-1")
+
+        assertEquals(emptyList<UploadedFileEntry>(), registry.entriesFor("deepseek").first())
+        assertEquals("document text", registry.extractedTextFor("deepseek", "file-1"))
+    }
+
     private fun entry(
         fileId: String = "file-1",
         vendor: String = "deepseek",
@@ -100,10 +113,16 @@ private class FakeUploadedFileDao : UploadedFileDao {
         rows.value = rows.value + (entity.fileId to entity)
     }
 
-    override fun observeForVendor(vendor: String): Flow<List<UploadedFileEntity>> =
+    private val documents = mutableMapOf<Pair<String, String>, ExtractedDocumentEntity>()
+
+    override suspend fun insertNew(entities: List<UploadedFileEntity>) {
+        entities.filterNot { it.fileId in rows.value }.forEach { upsert(it) }
+    }
+
+    override fun observeForScope(vendor: String, scope: String): Flow<List<UploadedFileEntity>> =
         rows.map { current ->
             current.values
-                .filter { it.vendor == vendor }
+                .filter { it.vendor == vendor && it.connectionScope == scope }
                 .sortedByDescending { it.createdAtEpochSeconds }
         }
 
@@ -116,9 +135,26 @@ private class FakeUploadedFileDao : UploadedFileDao {
         }
     }
 
-    override suspend fun delete(fileId: String, vendor: String) {
+    override suspend fun delete(fileId: String, vendor: String, scope: String) {
         rows.value[fileId]?.takeIf { it.vendor == vendor }?.let {
             rows.value = rows.value - fileId
         }
+    }
+
+    override suspend fun deleteSnapshotEntry(fileId: String, vendor: String, scope: String, createdAt: Long) {
+        if (rows.value[fileId]?.createdAtEpochSeconds == createdAt) delete(fileId, vendor, scope)
+    }
+
+    override suspend fun extractedDocument(fileId: String, vendor: String): ExtractedDocumentEntity? =
+        documents[vendor to fileId]
+
+    override suspend fun storeExtractedDocument(document: ExtractedDocumentEntity) {
+        documents[document.vendor to document.fileId] = document
+    }
+
+    override suspend fun bindExtractedDocumentPath(fileId: String, vendor: String, localPath: String): Int {
+        val existing = documents[vendor to fileId] ?: return 0
+        documents[vendor to fileId] = existing.copy(localPath = localPath)
+        return 1
     }
 }

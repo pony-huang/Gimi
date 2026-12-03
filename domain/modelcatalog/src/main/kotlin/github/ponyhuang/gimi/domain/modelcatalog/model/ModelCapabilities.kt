@@ -16,6 +16,12 @@ enum class FileIngestMode {
      * （如 `import_file_to_environment`）读取由 agent 自行决定，环境未配置时亦不特殊处理。
      */
     PATH_TEXT,
+    /**
+     * 文档先上传厂商 Files API 并由厂商解析为 Markdown，抽取文本本地留存后以
+     * "文件名 + 全文"text part 内联进发送消息——聊天请求不携带 file_id（如 Kimi 明确
+     * 要求内容进 prompt 而非 file_id）。重放读本地留存文本，不重传不重抽。
+     */
+    EXTRACTED_TEXT,
 }
 
 interface HasIngestMode {
@@ -42,6 +48,7 @@ data class AudioInputCapability(
 ) : HasIngestMode
 
 @Serializable
+/** 模型的文档输入约束，包括 MIME、大小和单轮附件数。 */
 data class DocumentInputCapability(
     val supportedMimeTypes: List<String> = listOf(
         "application/pdf",
@@ -59,6 +66,7 @@ data class DocumentInputCapability(
     override val ingestMode: FileIngestMode = FileIngestMode.INLINE,
     override val maxInlineBytes: Long? = 50 * 1024 * 1024,
     val maxUploadBytes: Long = 512 * 1024 * 1024,
+    val maxFilesPerRequest: Int? = null,
 ) : HasIngestMode
 
 /**

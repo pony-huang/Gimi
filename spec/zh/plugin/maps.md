@@ -12,4 +12,4 @@
 | [高德地图](https://lbs.amap.com/api/mcp-server/gettingstarted) | `https://mcp.amap.com/mcp` | 在 `key` 中传递 Key |
 | [腾讯地图](https://lbs.qq.com/service/MCPServer/MCPServerGuide/userGuide) | `https://mcp.map.qq.com/mcp` | 在 `key` 中传递 WebService API Key，并设置 `format=0` |
 
-独立 APK 根据已保存的配置声明连接，配置沿用现有插件加密存储。常驻和按需模式都向 Agent 声明带服务商标识的工具名。MCP 调用使用服务端原名。参见[宿主管理插件 MCP](../adr/0001-host-owned-plugin-mcp.md)。
+独立 APK 根据已保存的配置声明连接，配置沿用现有插件加密存储。常驻和按需模式都向 Agent 声明带服务商标识的工具名。MCP 调用使用服务端原名。

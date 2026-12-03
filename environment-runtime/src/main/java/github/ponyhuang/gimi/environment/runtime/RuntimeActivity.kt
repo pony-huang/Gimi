@@ -11,7 +11,7 @@ class RuntimeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(TextView(this).apply { setText(R.string.runtime_name) })
-        // pendingOperation 由宿主经 Provider（signature 权限）写入；无登记时（如 Launcher 点开）直接退出。
+        // pendingOperation 由宿主经 Provider（signature 权限）写入；无登记时直接退出。
         val engine = RuntimeEngine.get(this)
         val operation = if (intent.action == ACTION_RECOVER) {
             // for-result 启动的 callingPackage 由系统提供，恢复不依赖已被后台策略拦截的 Provider。

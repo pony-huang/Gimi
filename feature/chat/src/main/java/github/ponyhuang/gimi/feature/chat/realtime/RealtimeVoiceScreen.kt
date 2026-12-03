@@ -137,41 +137,35 @@ import github.ponyhuang.gimi.ui.theme.GimiTheme
 import kotlin.math.roundToInt
 
 /**
- * 语音抽屉的层级：一级「更多选项」入口 → 二级语音设置 → 三级模型 / 音色选择；角色管理共用 Chatbot 入口。
+ * 语音抽屉的层级：一级语音设置页 → 二级模型 / 音色选择页。
  *
  * 全部页面共用同一个 `GimiSheetBase`，只靠 `AnimatedContent` 翻页，不再叠加第二个模态抽屉。
  * [depth] 决定左右滑动方向；[parent] 让标题返回箭头与系统返回键走同一条回退路径。
  * [hasOwnTitle] 标记页面主体自带标题行，外壳只为 false 的页面绘制 header 标题。
- * 不能用 depth 推断：快捷入口的音色选择层级是 1，却复用了自带标题行的 [VoicePickerPage]。
  */
 private sealed interface VoiceSheetPage {
     val depth: Int
     val parent: VoiceSheetPage
     val hasOwnTitle: Boolean
 
-    object Entry : VoiceSheetPage {
+    /** 语音设置页（抽屉根页）：链路切换 + 当前链路的模型与音色。 */
+    data object Settings : VoiceSheetPage {
         override val depth = 0
-        override val parent get() = Entry
+        override val parent get() = Settings
         override val hasOwnTitle = false
     }
 
-    /** 语音设置页：链路切换 + 当前链路的模型与音色。 */
-    object Settings : VoiceSheetPage {
-        override val depth = 1
-        override val parent get() = Entry
-        override val hasOwnTitle = false
-    }
-
+    /** 链路模型选择子页。 */
     data class ModelPicker(val field: VoiceConfigField) : VoiceSheetPage {
-        override val depth = 2
+        override val depth = 1
         override val parent get() = Settings
         override val hasOwnTitle = true
     }
 
-    /** 音色选择页；[quick] 为 true 时来自更多选项快捷入口，保存不经草稿。 */
-    data class VoicePicker(val pipeline: VoicePipeline, val quick: Boolean) : VoiceSheetPage {
-        override val depth = if (quick) 1 else 2
-        override val parent get() = if (quick) Entry else Settings
+    /** 链路音色选择子页（渲染当前厂商 + 模型的自定义音色与内置音色）。 */
+    data class VoicePicker(val pipeline: VoicePipeline) : VoiceSheetPage {
+        override val depth = 1
+        override val parent get() = Settings
         override val hasOwnTitle = true
     }
 }
@@ -287,11 +281,12 @@ fun RealtimeVoiceScreen(
     onRetry: () -> Unit = {},
     onOpenVoiceSettings: () -> Unit = {},
     onCloseVoiceSettings: () -> Unit = {},
-    onResetVoiceSettings: () -> Unit = {},
     roleChips: (@Composable () -> Unit)? = null,
     onSelectPipeline: (VoicePipeline) -> Unit = {},
     onSelectFieldModel: (VoiceConfigField, ModelSelection?) -> Unit = { _, _ -> },
     onSelectVoice: (VoicePipeline, String?) -> Unit = { _, _ -> },
+    onAddCustomVoice: (VoicePipeline, String, String) -> Unit = { _, _, _ -> },
+    onDeleteCustomVoice: (VoicePipeline, String) -> Unit = { _, _ -> },
     onEditInput: () -> Unit = {},
     onOpenDocument: (FileAttachment) -> Unit = {},
     /** 页面切换过渡进度（0f = 文字聊天页，1f = 实时语音页），驱动背景、粒子球与底部输入坞分层动效。 */
@@ -306,8 +301,8 @@ fun RealtimeVoiceScreen(
     val savingFailed = state.failure == RealtimeVoiceFailure.Persistence
     val starting = state.phase == RealtimeVoicePhase.Idle || state.phase == RealtimeVoicePhase.Closed
     var modeSheetOpen by remember { mutableStateOf(false) }
-    // 抽屉层级由单一状态表达：点行进入下一页、点返回或选完退回上一页，全程只有一个抽屉。
-    var sheetPage by remember { mutableStateOf<VoiceSheetPage>(VoiceSheetPage.Entry) }
+    // 抽屉层级由单一状态表达：语音设置根页 ↔ 模型/音色选择子页，全程只有一个抽屉。
+    var sheetPage by remember { mutableStateOf<VoiceSheetPage>(VoiceSheetPage.Settings) }
     // 搜索态提升到宿主：返回键要先收搜索再逐级返回，两个选择页共用同一份开关。
     var sheetSearching by remember { mutableStateOf(false) }
     val closeVoiceSettings = {
@@ -322,10 +317,6 @@ fun RealtimeVoiceScreen(
         if (modeSheetOpen && (uiState.settingsLocked || !isVisible)) closeVoiceSettings()
     }
     val navigateSheetBack = {
-        if (sheetPage == VoiceSheetPage.Settings) {
-            // 返回一级时放下未补齐的链路；快捷音色入口继续读取已保存配置。
-            onCloseVoiceSettings()
-        }
         sheetPage = sheetPage.parent
     }
     // 翻页即收起搜索态：搜索是选择页的临时模式，不跨页残留。
@@ -407,15 +398,18 @@ fun RealtimeVoiceScreen(
                 VoiceInputDock(
                     state = uiState,
                     onSettings = {
-                        sheetPage = VoiceSheetPage.Entry
-                        modeSheetOpen = true
+                        if (!uiState.settingsSaving) {
+                            onOpenVoiceSettings()
+                            sheetPage = VoiceSheetPage.Settings
+                            modeSheetOpen = true
+                        }
                     },
                     onChat = onEditInput,
                     onCall = if (started) onEnd else onStartCall,
                     onMute = onToggleMute,
                     onBack = onBack,
                     composerContent = composerContent,
-                    settingsEnabled = !uiState.settingsLocked && !started && !uiState.switching,
+                    settingsEnabled = !uiState.settingsLocked && !started && !uiState.switching && !uiState.settingsSaving,
                 )
                 // 文本编辑态下收起底部双行配置微胶囊（已浓缩至输入卡底栏摘要），为软键盘上方的粒子球与字幕留出空间。
                 AnimatedVisibility(
@@ -545,23 +539,16 @@ fun RealtimeVoiceScreen(
     }
     val settings = uiState.settings
     if (modeSheetOpen && !uiState.settingsLocked && !started) {
-        // 选择页逐级返回；收起整个面板后直接回到语音页。
-        BackHandler(enabled = sheetPage != VoiceSheetPage.Entry, onBack = navigateSheetBack)
+        // 选择子页返回语音设置根页；根页下由抽屉自身接管返回并关闭面板。
+        BackHandler(enabled = sheetPage != VoiceSheetPage.Settings, onBack = navigateSheetBack)
         PreferenceStyleScope(PreferenceStyle.Compact) {
             GimiSheetBase(
                 onDismissRequest = closeVoiceSettings,
-                initialHeight = SheetHeight.Fraction(0.5f),
+                initialHeight = SheetHeight.Fraction(0.9f),
                 maxHeight = SheetHeight.Fraction(0.9f),
-                // 一级入口贴内容长；二级设置页与三级选择页放开到上限：语音设置的链路、
-                // 模型/音色行与应用按钮加起来超过半屏，压在半屏会把底部裁在可视区之外。
-                height = if (sheetPage.depth == 0) {
-                    SheetHeight.Fraction(0.5f)
-                } else {
-                    SheetHeight.Fraction(0.9f)
-                },
+                height = SheetHeight.Fraction(0.9f),
                 header = {
-                    // 外壳标题固定在主体上方、不随内容滚动；选择页自带标题行，外壳不再绘制，
-                    // 否则快捷入口的音色选择（层级 1）会叠出两个标题与两个返回箭头。
+                    // 外壳标题固定在主体上方、不随内容滚动；选择子页自带标题行，外壳不再绘制。
                     AnimatedContent(
                         targetState = sheetPage,
                         transitionSpec = voiceSheetPageTransition,
@@ -571,21 +558,6 @@ fun RealtimeVoiceScreen(
                         if (!page.hasOwnTitle) {
                             GimiSheetTitleRow(
                                 title = stringResource(page.titleRes()),
-                                navigationIcon = if (page == VoiceSheetPage.Entry) {
-                                    null
-                                } else {
-                                    Icons.AutoMirrored.Filled.ArrowBack
-                                },
-                                navigationContentDescription = if (page == VoiceSheetPage.Entry) {
-                                    null
-                                } else {
-                                    stringResource(R.string.voice_sheet_back)
-                                },
-                                onNavigationClick = if (page == VoiceSheetPage.Entry) {
-                                    null
-                                } else {
-                                    navigateSheetBack
-                                },
                             )
                         }
                     }
@@ -641,6 +613,14 @@ fun RealtimeVoiceScreen(
                                         },
                                         onBack = { sheetPage = page.parent },
                                         onClose = closeVoiceSettings,
+                                        customVoices = settings.realtimeCustomVoices,
+                                        canManageCustomVoices = settings.canManageRealtimeCustomVoices,
+                                        onAddCustomVoice = { voiceId, displayName ->
+                                            onAddCustomVoice(pipeline, voiceId, displayName)
+                                        },
+                                        onDeleteCustomVoice = { uid ->
+                                            onDeleteCustomVoice(pipeline, uid)
+                                        },
                                     )
                                 } else {
                                     VoicePickerPage(
@@ -660,11 +640,19 @@ fun RealtimeVoiceScreen(
                                         },
                                         onBack = { sheetPage = page.parent },
                                         onClose = closeVoiceSettings,
+                                        customVoices = settings.synthesisCustomVoices,
+                                        canManageCustomVoices = settings.canManageSynthesisCustomVoices,
+                                        onAddCustomVoice = { voiceId, displayName ->
+                                            onAddCustomVoice(pipeline, voiceId, displayName)
+                                        },
+                                        onDeleteCustomVoice = { uid ->
+                                            onDeleteCustomVoice(pipeline, uid)
+                                        },
                                     )
                                 }
                             }
-                            else -> {
-                                // 一、二级页的标题已固定在 header；主体统一提供有界滚动容器。
+                            VoiceSheetPage.Settings -> {
+                                // 设置根页标题已固定在 header；主体统一提供有界滚动容器。
                                 // 滚动容器拿不到明确上限时 viewport 会和内容一样高：既滚不动，
                                 // 超出的设置项又被抽屉主体裁掉。上限取 GimiSheetBase 实测后
                                 // 扣掉外壳的高度；短内容仍贴自身高度长，不会被拉到满屏。
@@ -680,30 +668,12 @@ fun RealtimeVoiceScreen(
                                         )
                                         .verticalScroll(rememberScrollState()),
                                 ) {
-                                    when (page) {
-                                        VoiceSheetPage.Entry -> VoiceSheetEntryPage(
-                                            uiState = uiState,
-                                            onOpenQuickVoice = {
-                                                if (!uiState.settingsSaving) {
-                                                    onOpenVoiceSettings()
-                                                    sheetPage = VoiceSheetPage.VoicePicker(uiState.pipeline, quick = true)
-                                                }
-                                            },
-                                            onOpenSettings = {
-                                                if (!uiState.settingsSaving) {
-                                                    onOpenVoiceSettings()
-                                                    sheetPage = VoiceSheetPage.Settings
-                                                }
-                                            },
-                                        )
-                                        VoiceSheetPage.Settings -> VoiceSettingsPage(
-                                            uiState = uiState,
-                                            onOpenModelPicker = { field -> sheetPage = VoiceSheetPage.ModelPicker(field) },
-                                            onOpenVoicePicker = { pipeline -> sheetPage = VoiceSheetPage.VoicePicker(pipeline, quick = false) },
-                                            onSelectPipeline = onSelectPipeline,
-                                            onResetVoiceSettings = onResetVoiceSettings,
-                                        )
-                                    }
+                                    VoiceSettingsPage(
+                                        uiState = uiState,
+                                        onOpenModelPicker = { field -> sheetPage = VoiceSheetPage.ModelPicker(field) },
+                                        onOpenVoicePicker = { pipeline -> sheetPage = VoiceSheetPage.VoicePicker(pipeline) },
+                                        onSelectPipeline = onSelectPipeline,
+                                    )
                                 }
                             }
                         }
@@ -729,7 +699,6 @@ private fun draftFieldValue(draft: VoiceDraftUiState, field: VoiceConfigField): 
 /** 外壳 header 的标题；选择页标题由页面自身给出，这里仅保留穷尽分支。 */
 @StringRes
 private fun VoiceSheetPage.titleRes(): Int = when (this) {
-    VoiceSheetPage.Entry -> R.string.voice_more_options
     VoiceSheetPage.Settings -> R.string.voice_settings_page
     is VoiceSheetPage.ModelPicker -> field.pickerTitleRes()
     is VoiceSheetPage.VoicePicker -> when (pipeline) {
@@ -750,73 +719,6 @@ private fun VoiceConfigField.pickerTitleRes(): Int = when (this) {
 }
 
 /**
- * 抽屉一级页：音色快捷入口、语音设置与 Chatbot 角色预设，各带当前值副标题；
- * 草稿有未应用修改时提供应用／放弃。条目与聊天界面抽屉同一套 One UI 语言：
- * 灰画布上的白色圆角分组卡片 + 内缩分隔线。
- */
-@Composable
-private fun VoiceSheetEntryPage(
-    uiState: RealtimeVoiceUiState,
-    onOpenQuickVoice: () -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    val settings = uiState.settings
-    val draft = uiState.draft
-    val pipeline = draft.pipeline.value
-    val voiceField = when (pipeline) {
-        VoicePipeline.CASCADED -> draft.cascadedVoice
-        VoicePipeline.SEMI_CASCADED -> draft.semiVoice
-        VoicePipeline.NATIVE_REALTIME -> draft.realtimeVoice
-    }
-    val voiceOptions = if (pipeline == VoicePipeline.NATIVE_REALTIME) {
-        settings.realtimeVoiceOptions
-    } else {
-        settings.synthesisVoiceOptions
-    }
-    val voiceName = voiceField.value?.let { id ->
-        voiceOptions.firstOrNull { it.id == id }?.name ?: id
-    } ?: stringResource(R.string.voice_settings_default_voice)
-    val modelName = if (pipeline == VoicePipeline.NATIVE_REALTIME) {
-        settings.realtimeRows.selectionRow(draft.realtimeModel.value)?.model?.name.orEmpty()
-    } else {
-        uiState.chatModelName
-    }.ifBlank { stringResource(R.string.voice_settings_not_configured) }
-    val settingsSubtitle = stringResource(pipelineTitleRes(pipeline)) + " · " + modelName
-    // 滚动由抽屉骨架统一提供（有界 viewport），页面本身只排内容。
-    Column(Modifier.fillMaxWidth()) {
-        PreferenceGroupCard(Modifier.padding(top = 8.dp)) {
-            PreferenceListItem(
-                icon = Icons.Default.GraphicEq,
-                title = stringResource(R.string.voice_voice_entry),
-                subtitle = if (voiceField.substituted) {
-                    stringResource(R.string.voice_voice_substituted, voiceName)
-                } else {
-                    voiceName
-                },
-                onClick = onOpenQuickVoice,
-                showDivider = true,
-            )
-            PreferenceListItem(
-                icon = Icons.Default.Settings,
-                title = stringResource(R.string.voice_settings_entry),
-                subtitle = settingsSubtitle,
-                onClick = onOpenSettings,
-            )
-        }
-        Text(
-            stringResource(
-                if (draft.hasAnyOverride) R.string.voice_scope_conversation_hint
-                else R.string.voice_scope_global_hint
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 32.dp, vertical = 12.dp),
-        )
-        Spacer(Modifier.height(12.dp))
-    }
-}
-
-/**
  * 语音设置页：链路三段选择 + 当前链路的模型与音色行，展示继承/覆盖状态，
  * 有效配置会自动保存；缺少必需模型时在对应行给出补齐入口。
  */
@@ -826,7 +728,6 @@ private fun VoiceSettingsPage(
     onOpenModelPicker: (VoiceConfigField) -> Unit,
     onOpenVoicePicker: (VoicePipeline) -> Unit,
     onSelectPipeline: (VoicePipeline) -> Unit,
-    onResetVoiceSettings: () -> Unit,
 ) {
     val settings = uiState.settings
     val draft = uiState.draft
@@ -950,19 +851,7 @@ private fun VoiceSettingsPage(
                 }
             }
         }
-        Text(
-            stringResource(R.string.voice_settings_scope_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 32.dp, vertical = 12.dp),
-        )
-        TextButton(
-            onClick = onResetVoiceSettings,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        ) {
-            Text(stringResource(R.string.voice_reset_defaults))
-        }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -1050,22 +939,19 @@ private fun VoicePipelineSegmentedRow(
     }
 }
 
-/** 配置行共用的副标题：值名 + 继承/覆盖/未应用标记 + 缺项提示。 */
+/** 配置行共用的副标题：值名 + 未应用标记（不再区分继承全局默认／对话内修改）。 */
 @Composable
 private fun voiceFieldSubtitle(
     name: String?,
-    overridden: Boolean,
+    @Suppress("UNUSED_PARAMETER") overridden: Boolean,
     dirty: Boolean,
 ): String {
     val value = name ?: stringResource(R.string.voice_settings_not_configured)
-    val markers = buildList {
-        when {
-            dirty -> add(stringResource(R.string.voice_settings_unsaved))
-            overridden -> add(stringResource(R.string.voice_field_overridden))
-            else -> add(stringResource(R.string.voice_field_inherited))
-        }
+    return if (dirty) {
+        "$value · ${stringResource(R.string.voice_settings_unsaved)}"
+    } else {
+        value
     }
-    return listOf(value, *markers.toTypedArray()).joinToString(" · ")
 }
 
 /**
@@ -1438,24 +1324,11 @@ private fun VoiceSheetPagePreview(
     }
 }
 
-@Preview(name = "抽屉 · 更多选项 · 浅色", widthDp = 390, locale = "zh")
-@Preview(name = "抽屉 · 更多选项 · 深色", widthDp = 390, locale = "zh", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun VoiceSheetEntryPagePreview() {
-    VoiceSheetPagePreview(title = "更多选项", showBack = false) {
-        VoiceSheetEntryPage(
-            uiState = RealtimeVoiceUiState(settings = previewVoiceSettings()),
-            onOpenQuickVoice = {},
-            onOpenSettings = {},
-        )
-    }
-}
-
 @Preview(name = "抽屉 · 语音设置（级联） · 浅色", widthDp = 390, locale = "zh")
 @Preview(name = "抽屉 · 语音设置（级联） · 深色", widthDp = 390, locale = "zh", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun VoiceSettingsCascadedPreview() {
-    VoiceSheetPagePreview(title = "语音设置", showBack = true) {
+    VoiceSheetPagePreview(title = "语音设置", showBack = false) {
         VoiceSettingsPage(
             uiState = RealtimeVoiceUiState(
                 settings = previewVoiceSettings(),
@@ -1464,7 +1337,6 @@ private fun VoiceSettingsCascadedPreview() {
             onOpenModelPicker = {},
             onOpenVoicePicker = {},
             onSelectPipeline = {},
-            onResetVoiceSettings = {},
         )
     }
 }
@@ -1473,7 +1345,7 @@ private fun VoiceSettingsCascadedPreview() {
 @Preview(name = "抽屉 · 语音设置（实时） · 深色", widthDp = 390, locale = "zh", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun VoiceSettingsRealtimePreview() {
-    VoiceSheetPagePreview(title = "语音设置", showBack = true) {
+    VoiceSheetPagePreview(title = "语音设置", showBack = false) {
         VoiceSettingsPage(
             uiState = RealtimeVoiceUiState(
                 settings = previewVoiceSettings(),
@@ -1486,7 +1358,6 @@ private fun VoiceSettingsRealtimePreview() {
             onOpenModelPicker = {},
             onOpenVoicePicker = {},
             onSelectPipeline = {},
-            onResetVoiceSettings = {},
         )
     }
 }

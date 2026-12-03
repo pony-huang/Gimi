@@ -4,12 +4,14 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.ModelSelection
 import github.ponyhuang.gimi.domain.modelcatalog.model.ResolvedServiceConnection
 import github.ponyhuang.gimi.domain.modelcatalog.repository.ModelCatalogRepository
 import github.ponyhuang.gimi.domain.voice.model.TtsVoice
+import github.ponyhuang.gimi.domain.voice.repository.CustomVoiceRepository
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeVoiceSupport
 import github.ponyhuang.gimi.domain.voice.repository.VoiceCapabilityResolver
 import github.ponyhuang.gimi.domain.voice.repository.VoiceCatalogResolver
 import github.ponyhuang.gimi.domain.voice.repository.VoicePipeline
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -30,7 +32,10 @@ class DefaultVoiceConfigLookupTest {
         val capabilities = mockk<VoiceCapabilityResolver> {
             every { realtimeSupport("openai-speech") } returns realtimeSupport
         }
-        val lookup = DefaultVoiceConfigLookup(catalog, capabilities, mockk(), FakeVoiceCatalog(emptyMap()))
+        val customVoices = mockk<CustomVoiceRepository> {
+            every { customVoices } returns MutableStateFlow(emptyList())
+        }
+        val lookup = DefaultVoiceConfigLookup(catalog, capabilities, mockk(), FakeVoiceCatalog(emptyMap()), customVoices)
 
         assertEquals(true, lookup.isVoiceValid(VoicePipeline.NATIVE_REALTIME, selection, "cedar"))
         assertNull(lookup.isVoiceValid(VoicePipeline.NATIVE_REALTIME, selection, "00123"))
@@ -77,7 +82,10 @@ class DefaultVoiceConfigLookupTest {
         val catalog = mockk<ModelCatalogRepository> {
             every { resolveConnection(selection) } returns connection
         }
-        return DefaultVoiceConfigLookup(catalog, mockk(), mockk(), FakeVoiceCatalog(owners))
+        val customVoices = mockk<CustomVoiceRepository> {
+            every { customVoices } returns MutableStateFlow(emptyList())
+        }
+        return DefaultVoiceConfigLookup(catalog, mockk(), mockk(), FakeVoiceCatalog(owners), customVoices)
     }
 
     /** 固定归属表的假音色目录：只服务归属判定断言。 */

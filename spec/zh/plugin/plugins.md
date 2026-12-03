@@ -2,13 +2,13 @@
 
 [English](../../en/plugin/plugins.md) · 简体中文
 
-应用内置一组可安装插件，源码位于仓库根目录的 `plugins/`。每个插件是独立 APK，向 Agent 暴露工具。本页仅记录各插件对接的平台及其官方地址；实现细节见 `plugins/<name>/` 源码。
+应用内置一组可安装插件，源码位于仓库根目录的 `plugins/`。每个插件是独立 APK，向 Agent 暴露工具。修改插件前，在本页查找接入资料。实现细节见 `plugins/<name>/` 源码。
 
-## 官方地址
+## 接入参考
 
-| 插件 | 对接平台 | 官方地址 |
+| 插件 | 对接平台 | 参考资料 |
 |---|---|---|
-| `maps` | 百度地图、高德地图、腾讯地图 | [MCP 接入](maps.md) |
+| `maps` | 百度地图、高德地图、腾讯地图 | 修改地图服务商或 MCP 契约前，先阅读[地图插件接入规范](maps.md)。 |
 | `netease` | 网易云音乐 | <https://music.163.com>（接口使用详解：[netease.md](netease.md)） |
 | `spotify` | Spotify Web API | <https://developer.spotify.com/documentation/web-api>（详细接入参考：[spotify.md](spotify.md)） |
 | `v2ex` | V2EX API v2 | <https://www.v2ex.com>（令牌管理：<https://www.v2ex.com/settings/tokens>） |

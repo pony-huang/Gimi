@@ -1,15 +1,13 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="doc/icon-dark.png" />
-  <img src="doc/icon-light.png" width="192" alt="Gimi" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/icon-dark.png" />
+  <img src="docs/icon-light.png" width="192" alt="Gimi" />
 </picture>
 
 # Gimi
 
-**An Android AI assistant with your own API keys, phone tools, and extensible agents.**
-
-Built as a fully native Android app with Material 3 and Jetpack Compose.
+**Gimi is an open-source AI assistant for Android with your choice of models, voice calls, A2UI interactive cards, and extensions for plugins and external tools.**
 
 [![CI](https://github.com/pony-huang/Gimi/actions/workflows/ci.yml/badge.svg)](https://github.com/pony-huang/Gimi/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pony-huang/Gimi)](https://github.com/pony-huang/Gimi/releases/latest)
@@ -21,84 +19,90 @@ English · [简体中文](README.md)
 
 ## Features
 
-- **Dual chat modes**: **Assistant** (full agent with phone tools, MCP, plugins, skills, and sandboxes) and **Chatbot** (lightweight conversation with web search and file interactions).
-- **Voice calls**: three pipelines (Cascaded, Semi-cascaded, and Native Realtime) with client-side VAD turn detection and instant barge-in, hardware/software AEC with echo gating, background calls, and audio device routing.
-- **File gateway**: upload documents via provider Files APIs with server-side reference reuse and per-conversation file management.
-- **Phone tools**: calendars, alarms, media, volume, brightness, location, contacts, app management, and local file search.
-- **Background tasks**: continue workflows in the background with system notifications for approvals and completion.
-- **Personalization & memory**: per-conversation model and tool configuration, thinking depth controls, on-device memory, and Mem0 cloud memory.
-- **Interactive cards**: asynchronous rendering of native interactive A2UI cards with client-side validation and inline retry.
-- **Extensions**: official provider tools, MCP servers, remote A2A agents, APK plugins, skills, AppFunctions, Shizuku, a local Debian environment, and an E2B cloud sandbox.
+- **Two chat modes**: Use **Chatbot** to chat, rewrite text, or customize a character. Use **Assistant** to check your calendar, set alarms, find files, or complete tasks with the tools you enable.
+- **A2UI interactive cards**: Assistant can create cards you can use right in the chat. Play music, browse playlists, adjust the volume, toggle the flashlight, or check the weather.
+- **Voice calls**: Talk out loud in **Chatbot**, with the same conversation and character as in text chat. You can interrupt a reply or keep talking while using another app. The microphone button also lets you dictate a message.
+- **Web search and file questions**: With a supported service, search the web, summarize a document, or ask follow-up questions about an uploaded file. If your model supports images, you can also ask about a photo you take or pick from your gallery.
+- **Phone tools and background tasks**: Ask Assistant to manage your calendar, alarms, or phone settings. With **Request approval** enabled, actions that need confirmation wait for your approval. Some tasks can continue in the background and notify you when approval is needed or the task is complete.
+- **Personalization and memory**: Choose models and tools for individual chats and adjust how much the model thinks when that option is available. Turn on memory to let Gimi use information saved on your device or in the cloud with Mem0.
+- **Chat history and read-aloud**: Search for past chats from the top-left corner and pick up where you left off. You can also turn on automatic read-aloud for replies.
 
 <div align="center">
 <table>
 <tr>
-<td><img src="doc/screenshots/assistant-chat.png" width="220" alt="Assistant chat" /><br /><sub>Assistant chat</sub></td>
-<td><img src="doc/screenshots/chatbot-persona.png" width="220" alt="Chatbot persona" /><br /><sub>Chatbot persona</sub></td>
-<td><img src="doc/screenshots/conversation-drawer.png" width="220" alt="Conversation drawer" /><br /><sub>Conversation drawer</sub></td>
-<td><img src="doc/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot file summary" /><br /><sub>Chatbot file summary</sub></td>
+<td><img src="docs/screenshots/assistant-chat.png" width="220" alt="Assistant chat" /><br /><sub>Assistant chat</sub></td>
+<td><img src="docs/screenshots/chatbot-persona.png" width="220" alt="Chatbot persona" /><br /><sub>Chatbot persona</sub></td>
+<td><img src="docs/screenshots/conversation-drawer.png" width="220" alt="Conversation history" /><br /><sub>Conversation history</sub></td>
+<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot file summary" /><br /><sub>Chatbot file summary</sub></td>
 </tr>
 <tr>
-<td><img src="doc/screenshots/voice-cascaded.png" width="220" alt="Voice call, cascaded" /><br /><sub>Voice call, cascaded</sub></td>
-<td><img src="doc/screenshots/voice-cascaded-dark.png" width="220" alt="Voice call, dark mode" /><br /><sub>Voice call, dark mode</sub></td>
-<td><img src="doc/screenshots/voice-settings.png" width="220" alt="Voice settings" /><br /><sub>Voice settings</sub></td>
-<td><img src="doc/screenshots/chatbot-mode-dark.png" width="220" alt="Chatbot mode, dark mode" /><br /><sub>Chatbot mode, dark mode</sub></td>
+<td><img src="docs/screenshots/voice-cascaded.png" width="220" alt="Voice call" /><br /><sub>Voice call</sub></td>
+<td><img src="docs/screenshots/voice-cascaded-dark.png" width="220" alt="Voice call, dark mode" /><br /><sub>Voice call, dark mode</sub></td>
+<td><img src="docs/screenshots/voice-settings.png" width="220" alt="Voice settings" /><br /><sub>Voice settings</sub></td>
+<td><img src="docs/screenshots/chatbot-mode-dark.png" width="220" alt="Chatbot in dark mode" /><br /><sub>Chatbot in dark mode</sub></td>
 </tr>
 <tr>
-<td><img src="doc/screenshots/add-service.png" width="220" alt="Add service" /><br /><sub>Add service</sub></td>
-<td><img src="doc/screenshots/mobileuse-background-control.png" width="220" alt="Background app control on a virtual display" /><br /><sub>Background app control (virtual display)</sub></td>
-<td><img src="doc/screenshots/a2ui-spotify-card.png" width="220" alt="A2UI interactive card" /><br /><sub>A2UI interactive card</sub></td>
-<td><img src="doc/screenshots/a2ui-playlist-sheet.png" width="220" alt="A2UI playlist sheet" /><br /><sub>A2UI playlist sheet</sub></td>
+<td><img src="docs/screenshots/add-service.png" width="220" alt="Add service" /><br /><sub>Add service</sub></td>
+<td><img src="docs/screenshots/mobileuse-background-control.png" width="220" alt="Control another app in the background" /><br /><sub>Background app control</sub></td>
+<td><img src="docs/screenshots/a2ui-spotify-card.png" width="220" alt="A2UI music playback card" /><br /><sub>A2UI music playback card</sub></td>
+<td><img src="docs/screenshots/a2ui-playlist-sheet.png" width="220" alt="Playlists" /><br /><sub>Playlists</sub></td>
 </tr>
 </table>
 </div>
 
+## Extensions
+
+| Extension | What it does |
+|---|---|
+| **External tools (MCP)** | Connect a service so Assistant can use the tools it provides. |
+| **Remote assistants (A2A)** | Hand off tasks to another AI assistant you have connected. |
+| **Plugins** | Add and manage maps, music, and community features under **Settings → Plugins**. |
+| **Skills** | Add instructions and resources so Assistant can follow specific steps for a task. |
+| **Execution environments** | Work with files and run scripts on your phone or through the E2B cloud service. |
+| **Shizuku** | With setup, permissions, and a model that supports images, Assistant can operate other apps in the background. |
+| **AppFunctions** | On supported devices running Android 16 or later, use features that other apps make available, with system authorization. |
+
+Available plugins:
+
+| Plugin | Capabilities |
+|---|---|
+| Maps | Connect Baidu Maps, Amap, or Tencent Maps to look up places, find nearby shops, and plan routes. |
+| Spotify | Search, playback, playlists, and library |
+| Zhihu | Search, hot lists, synthesized answers, knowledge bases, and document tasks |
+| V2EX | Nodes, topics, replies, notifications, and account information |
+| Weibo | Trending searches, AI summaries, Super Topics, posts, and comments |
+| Xiaohongshu | Sign-in, feeds, search, interactions, and image/video publishing |
+| NetEase Cloud Music | Sign-in, search, lyrics, playlists |
+
+Some plugins require you to sign in, grant permission, or enter an API key from the service they connect to.
+
 ## Getting started
 
-Requires **Android 14+** and your own model API key.
+You’ll need a device running **Android 14 or later** and an **API key**. An API key is a code you get from an AI provider so Gimi can connect to that service. Your provider may charge you based on usage.
 
-1. Download a matching app APK from [Releases](https://github.com/pony-huang/Gimi/releases/latest).
-2. In **Settings → Models**, add a built-in provider or a compatible endpoint, then configure its chat connection with your API key and models, test the connection, and enable the service.
-3. In **Settings → Defaults**, select your default chat model, quick model (for titles and suggestions), and voice models (recognition, synthesis, and realtime).
-4. Grant permissions as needed and start chatting. Toggle between **Assistant** and **Chatbot** modes using the mode switch in the top bar or drawer.
+1. Open the [Gimi download page](https://github.com/pony-huang/Gimi/releases/latest), download the Gimi installer (APK) for your device, and open it on your phone to install.
+2. In Gimi, go to **Settings → Models**, add your provider, enter your API key, and choose a chat model. Test the connection and make sure the service is enabled.
+3. Under **Settings → Default models**, choose your default chat model. Go back to the main screen and try asking, “Help me write a message asking for a day off.”
 
 ### Chat and voice workflows
 
-- **Assistant mode**: Orchestrates full agent capabilities. In the composer's **Add to chat** panel, configure tools, attachments, and the global permission mode (*request approval* pauses sensitive tool calls for confirmation; *full approval* allows them automatically). Manage suggestions, A2UI cards, and tool loading in **Settings → Personalization**.
-- **Chatbot mode**: A lightweight conversation mode. Pick or customize persona roles via the top chips, utilize official provider web search, and upload files. Tap the microphone icon beside the input box to start a voice call.
-- **Voice calls and audio processing**: Voice calls bind to the current Chatbot conversation, sharing the same context and persona. Across all three modes, the client manages audio capture, client-side VAD turn detection, echo cancellation (AEC), and real-time interruption:
-  - *Three pipelines*: Cascaded (ASR → LLM → TTS), Semi-cascaded (omni audio understanding → TTS), and Native Realtime (OpenAI & Qwen-Audio Realtime full-duplex audio).
-  - *Client-side VAD turn detection & barge-in*: Client-side VAD evaluates speech probability per frame for turn segmentation; speaking immediately stops playback and cancels pending generation and synthesis.
-  - *Echo cancellation & feedback suppression*: Hardware AEC preferred with software fallback; playback reference frames locked to the audio clock; persistent playback echo gating and acoustic tail guards prevent speaker playback from triggering echo loops.
-  - *In-call controls*: Expand the bottom text dock to type or attach drafts (pauses microphone capture); background calls continue via foreground service and notification controls with audio routing and hang-up actions.
+- **Assistant mode**: Switch to **Assistant** at the top of the main screen. Tap **+** by the message box to add photos, files, or tools. With **Request approval** enabled, actions that require confirmation wait for your approval.
+- **Chatbot mode**: Switch to **Chatbot** at the top of the main screen. Pick or customize a chat character, search the web, or summarize files if your service supports those features.
+- **Voice calls**: Set up voice models under **Settings → Default models**, then open the voice conversation screen in **Chatbot** and tap **Start call**. You can also use the microphone by the message box to turn speech into text.
 
 ## Models and official tools
 
-Presets: <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/openai.svg" width="16" alt="OpenAI" /> **OpenAI** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/anthropic.svg" width="16" alt="Anthropic" /> **Anthropic** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/deepseek-color.svg" width="16" alt="DeepSeek" /> **DeepSeek** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/kimi-color.svg" width="16" alt="Kimi" /> **Kimi** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/zhipu-color.svg" width="16" alt="GLM" /> **GLM** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/minimax-color.svg" width="16" alt="MiniMax" /> **MiniMax** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/xiaomimimo.svg" width="16" alt="MiMo" /> **MiMo** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/qwen-color.svg" width="16" alt="Qwen" /> **Qwen**
-
-Each model service is an independent named instance created from a provider template or custom endpoint. Multiple instances can share a provider while maintaining independent credentials, endpoints, connections, and model selections.
-
 ### Service connections
 
-A model service provides dedicated capability connections:
-- **Conversation**: standard LLM chat, agent execution, and quick-model tasks across supported providers.
-- **Speech Recognition (ASR)**: dedicated transcription models or audio-understanding models.
-- **Speech Synthesis (TTS)**: speech synthesis with model-specific voice selection.
-- **Realtime**: full-duplex realtime voice call connections.
+Gimi has built-in setup options for OpenAI, Anthropic (Claude), DeepSeek, Moonshot (Kimi), GLM, MiniMax, MiMo, and Qwen. You can add multiple services and pick a different model for each conversation. Features such as web search, file uploads, and voice depend on the service and model you choose.
 
-Voice capabilities are configured as connections of a model service: Qwen (Alibaba Cloud Bailian), OpenAI, MiniMax, MiMo, and DeepSeek provide recognition and synthesis; Kimi and GLM also serve synthesis and audio understanding over compatible audio channels.
+### File uploads
 
-Qwen (Alibaba Cloud Bailian via DashScope) covers the entire voice pipeline: `qwen-audio` models provide streaming recognition, whole-utterance transcription, `flash`/`plus` synthesis with dialect and multilingual voices, and full-duplex WebSocket Realtime sessions.
-
-### Vendor file uploads
-
-For model services supporting Files APIs (e.g. DeepSeek, Anthropic, OpenAI), configure **File upload** in service details:
-- **Enabled**: documents are uploaded to the vendor and referenced by server-side handles, eliminating repeat uploads across turns and managed in the drawer.
-- **Disabled**: only the local file path is passed as text for agent environment tools to read on demand.
+If your service supports file uploads, you can enable them in the service details. You can ask follow-up questions about a file in the same conversation, or view and delete uploaded files.
 
 ### Official provider tools
 
-Enable official tools under **Provider tools** in a service's details (**Settings → Models**), then select them in conversations:
+Some providers also offer tools to search the web, read pages, or generate images. Enable the tools you need under **Settings → Models**, then open **Add to chat → Official tools** in a conversation to choose which ones to use there.
 
 | Provider | Official tools |
 |---|---|
@@ -106,50 +110,19 @@ Enable official tools under **Provider tools** in a service's details (**Setting
 | Anthropic | Web search |
 | MiniMax | Web search, text-to-image, reference-image generation |
 | GLM | Web search and webpage reading |
-| Kimi | Search Basic / Pro and web fetch |
-
-**Why no Gemini on mobile?** Gimi does not currently support Gemini on phones. The [Google Gen AI Kotlin SDK](https://github.com/googleapis/kotlin-genai#readme) supports Android, but its security guidance discourages embedding API keys or Google Cloud credentials in public mobile clients and recommends [Firebase AI Logic with App Check](https://firebase.google.com/docs/ai-logic) or a secure backend. Gimi has not adopted either architecture.
-
-## Extensions
-
-Configure optional capabilities in Settings:
-
-| Extension | Purpose and requirements |
-|---|---|
-| **MCP** | Remote tools over Streamable HTTP; import `mcpServers` JSON or curl snippets. Supports bearer tokens and custom headers. |
-| **A2A** | Delegate tasks to remote agents using an Agent URL and optional bearer token. |
-| **Plugins** | Install separate APKs from Releases or the in-app subscription catalog; downloads are SHA-256 verified. |
-| **Skills** | Install instructions and resources from a URL or local ZIP; run scripts in the local Debian environment or the E2B sandbox. |
-| **Local environment** | Under **Settings → Environments**, the bundled Gimi Runtime companion APK (`:environment-runtime`) runs a local Debian (trixie) environment under a separate UID. Install or update the runtime component, edit environment variables, browse the directory tree, share persistent `HOME` across sessions (retaining logins like `ncm-cli`), and let the agent run shell commands, Python/JavaScript, and background jobs. |
-| **E2B sandbox** | Configure an E2B API key for shell commands, Python/JavaScript, and files in an isolated cloud environment per conversation. |
-| **AppFunctions** | Discover other apps' functions on supported Android 16+ devices; execution requires privileged system access. See the [execution guide](spec/en/appfunctions.md). |
-| **Shizuku** | Configure it from **Settings → Shizuku**. Background app control requires Shizuku in ADB shell mode, an image-capable model, and overlay permission; text input and native element actions also need the Gimi Accessibility service. |
-
-Available plugins:
-
-| Plugin | Capabilities |
-|---|---|
-| Spotify | Search, playback, playlists, and library |
-| Zhihu | Search, hot lists, synthesized answers, knowledge bases, and document tasks |
-| V2EX | Nodes, topics, replies, notifications, and account information |
-| Weibo | Trending searches, AI summaries, Super Topics, posts, and comments |
-| Xiaohongshu | Sign-in, feeds, search, interactions, and image/video publishing through an on-device WebView |
-| NetEase Cloud Music | Sign-in, search, lyrics, playlists, and authorized audio URLs; no playback control |
-
-Some plugins require their own platform credentials and authorization. Third-party plugins can use the public [plugin API](plugin-api/).
+| Kimi | Search and web fetch |
 
 ## Privacy and permissions
 
-Conversations, attachments, and settings are stored on the device. The developer operates no servers and collects no analytics or telemetry. Relevant content is sent to the model and other services you configure or enable; these services follow their own privacy policies.
+Gimi stores conversations, attachments, and settings on your device. When you use an AI service, upload a file, use cloud memory, or use a plugin, relevant data goes to the service that handles the request. Each service applies its own privacy policy.
 
-Grant system permissions as needed and revoke them in Android settings. Document search across shared storage requires all-files access. See the [Privacy Policy](https://github.com/pony-huang/Gimi/wiki/Privacy-Policy).
+Gimi asks for permissions such as microphone or calendar access when needed. You can revoke them in Android settings. Searching for documents in shared storage requires Android’s **All files access** permission. [Privacy policy](https://github.com/pony-huang/Gimi/wiki/Privacy-Policy)
 
 ## Contributing and documentation
 
-Issues, feature suggestions, translations, and code contributions are welcome. Describe the use case and discuss substantial changes in an issue first.
-
-- [Contributing](CONTRIBUTING.md)
-- [Changelog](CHANGELOG.md)
+- See what changed in recent releases. [Changelog (Chinese)](CHANGELOG.md)
+- Report a problem or suggest a feature. [GitHub Issues](https://github.com/pony-huang/Gimi/issues)
+- Read the technical specs or learn how to contribute. [Project specs](spec/en/) · [Contributing](CONTRIBUTING.md)
 
 ## Thanks
 

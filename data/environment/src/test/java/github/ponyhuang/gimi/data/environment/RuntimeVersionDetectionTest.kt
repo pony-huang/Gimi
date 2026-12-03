@@ -112,6 +112,34 @@ class RuntimeVersionDetectionTest {
         assertFalse(state.available)
         assertEquals(66L, state.bundledRuntimeVersion?.code)
     }
+    @Test fun debugHostIgnoresInstalledReleaseRuntime() = runTest {
+        val releasePackage = "github.ponyhuang.gimi.environment.runtime"
+        val debugPackage = "$releasePackage.debug"
+        every { packages.getPackageArchiveInfo(any(), PackageManager.GET_META_DATA) } returns
+            info(66).apply { packageName = debugPackage }
+        every { packages.getPackageInfo(releasePackage, PackageManager.GET_META_DATA) } returns
+            info(65).apply { packageName = releasePackage }
+        every { packages.getPackageInfo(debugPackage, PackageManager.GET_META_DATA) } throws
+            PackageManager.NameNotFoundException()
+
+        val state = repository.status()
+
+        assertFalse(state.available)
+        assertEquals(66L, state.bundledRuntimeVersion?.code)
+        verify(exactly = 0) { packages.getPackageInfo(releasePackage, PackageManager.GET_META_DATA) }
+    }
+    @Test fun debugHostRejectsBundledReleaseRuntimeForInstallation() = runTest {
+        every { packages.getPackageArchiveInfo(any(), PackageManager.GET_META_DATA) } returns
+            info(66).apply { packageName = "github.ponyhuang.gimi.environment.runtime" }
+
+        assertNull(repository.status().bundledRuntimeVersion)
+        try {
+            repository.companionApk()
+            fail("A release runtime must not be offered by the debug installer.")
+        } catch (error: IOException) {
+            assertTrue(error.message.orEmpty().contains("Unexpected bundled runtime package"))
+        }
+    }
     @Test fun legacyProviderFailureStillOffersUpdate() = runTest {
         every { packages.getPackageInfo(RUNTIME_PACKAGE, PackageManager.GET_META_DATA) } returns info(66, 0)
         every { resolver.call(any<Uri>(), "status", null, any()) } throws IllegalArgumentException("Unknown authority")

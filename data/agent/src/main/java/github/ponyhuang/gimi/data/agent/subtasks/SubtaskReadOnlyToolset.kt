@@ -10,6 +10,7 @@ import com.google.adk.kt.types.FunctionDeclaration
 import com.google.adk.kt.types.Schema
 import com.google.adk.kt.types.Type
 import github.ponyhuang.gimi.data.agent.tools.system.LocalToolset
+import github.ponyhuang.gimi.domain.skills.repository.SkillLibraryStorage
 import github.ponyhuang.gimi.domain.workfiles.repository.DocumentSearchRepository
 import github.ponyhuang.gimi.domain.toolauthorization.repository.ToolAuthorizationRepository
 import javax.inject.Inject
@@ -20,11 +21,14 @@ class SubtaskReadOnlyToolset @Inject constructor(
     private val skills: SkillSource,
     private val documentSearch: DocumentSearchRepository,
     private val authorization: ToolAuthorizationRepository,
+    private val library: SkillLibraryStorage,
 ) : Toolset {
-    override suspend fun getTools(readonlyContext: ReadonlyContext?): List<BaseTool> =
-        (local.getTools(readonlyContext) + SkillToolset(skills).getTools(readonlyContext))
+    override suspend fun getTools(readonlyContext: ReadonlyContext?): List<BaseTool> {
+        val skillTools = if (library.isAvailable()) SkillToolset(skills).getTools(readonlyContext) else emptyList()
+        return (local.getTools(readonlyContext) + skillTools)
             .filter { SubtaskPolicy.permits(it.name) && it.name !in FILE_SEARCHES } +
             FILE_SEARCHES.filter { it in authorization.enabledToolIds() }.map(::searchTool) + ParentReadRequestTool
+    }
 
     /** 直接使用纯查询契约，避免复用会在权限变化时打开系统设置的原工具入口。 */
     private fun searchTool(toolName: String): BaseTool = object : BaseTool(

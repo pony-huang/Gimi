@@ -6,6 +6,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConversationToolConfigurationTest {
+    @Test
+    fun newOfficialToolDoesNotResetExistingFunctionSelections() {
+        val initial = ConversationToolConfiguration(enabledOfficialFunctionIds = mapOf(
+            "minimax_voice_cloning" to setOf("minimax_list_voices"),
+            "deepseek_web_fetch" to emptySet(),
+        ))
+
+        val updated = initial.initializeOfficialFunctions(
+            setOf("minimax_voice_cloning", "deepseek_web_fetch", "qwen_voice_cloning"),
+        )
+
+        assertEquals(setOf("minimax_list_voices"), updated.enabledOfficialFunctionIds("minimax_voice_cloning"))
+        assertTrue(updated.enabledOfficialFunctionIds("deepseek_web_fetch").isEmpty())
+        assertEquals(
+            setOf(ConversationToolConfiguration.ALL_FUNCTIONS_MARKER),
+            updated.enabledOfficialFunctionIds("qwen_voice_cloning"),
+        )
+    }
+
 
     @Test
     fun officialFunctionsDefaultToTheAllMarkerForUnseenTools() {

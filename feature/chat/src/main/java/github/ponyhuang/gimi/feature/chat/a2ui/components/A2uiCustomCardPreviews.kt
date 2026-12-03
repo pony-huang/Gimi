@@ -1,9 +1,12 @@
 package github.ponyhuang.gimi.feature.chat.a2ui.components
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -28,11 +31,15 @@ private fun PreviewCanvas(
     }
 }
 
-@Preview(name = "A2UI charts and table", widthDp = 400)
+@Preview(name = "A2UI charts", widthDp = 400)
+@Preview(name = "A2UI charts narrow", widthDp = 300, fontScale = 1.25f)
 @Composable
 private fun ChartCardsPreview() {
     GimiTheme(darkTheme = false) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             BarChart(
                 CardValues(
                     mapOf(
@@ -88,6 +95,7 @@ private fun CandlestickDarkPreview() {
 }
 
 @Preview(name = "A2UI data table and chips dark", widthDp = 400)
+@Preview(name = "A2UI data table and chips narrow", widthDp = 280, fontScale = 1.25f)
 @Composable
 private fun DataTableAndChipsDarkPreview() {
     PreviewCanvas(darkTheme = true) {
@@ -124,6 +132,53 @@ private fun DataTableAndChipsDarkPreview() {
                 ),
                 update = {},
             )
+    }
+}
+
+@Preview(name = "A2UI long voice ID", widthDp = 360)
+@Preview(
+    name = "A2UI long voice ID narrow and large text",
+    widthDp = 280,
+    fontScale = 1.5f,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun KeyValueListResponsivePreview() {
+    GimiTheme {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            KeyValueList(
+                CardValues(
+                    mapOf(
+                        "items" to listOf(
+                            mapOf(
+                                "label" to "音色 ID",
+                                "value" to "qwen-audio-3.1-tts-plus-fengge-d65b0b8a18874a3097027b1138303fa6",
+                            ),
+                            mapOf("label" to "绑定目标模型", "value" to "qwen-audio-3.1-tts-plus"),
+                            mapOf("label" to "音色前缀", "value" to "fengge"),
+                        ),
+                    ),
+                ),
+                Modifier,
+            )
+            KeyValueList(
+                CardValues(
+                    mapOf(
+                        "columns" to 2,
+                        "items" to listOf(
+                            mapOf("label" to "Duration", "value" to "2 minutes"),
+                            mapOf("label" to "Format", "value" to "WAV"),
+                            mapOf(
+                                "label" to "Notes",
+                                "value" to "Preview audio for the cloned voice.",
+                                "hint" to "Ready to play",
+                            ),
+                        ),
+                    ),
+                ),
+                Modifier,
+            )
+        }
     }
 }
 
@@ -239,28 +294,51 @@ private fun RecordCardsPreview() {
             ),
             Modifier,
         )
-        StockTicker(
-            CardValues(
-                mapOf(
-                    "name" to "Kestrel Robotics Inc.",
-                    "symbol" to "HLVR",
-                    "currency" to "USD",
-                    "price" to 182.47,
-                    "change" to 3.21,
-                    "changePct" to 1.79,
-                    "sample" to true,
-                    "series" to listOf(176.2, 177.1, 176.4, 178.3, 177.9, 179.6, 179.1, 180.4, 179.8, 181.2, 182.47),
-                    "stats" to listOf(
-                        mapOf("label" to "Open", "value" to "179.40"),
-                        mapOf("label" to "High", "value" to "183.12"),
-                        mapOf("label" to "Volume", "value" to "24.1M"),
-                        mapOf("label" to "P/E", "value" to "31.4"),
-                    ),
+        SampleStockTicker()
+    }
+}
+
+@Preview(name = "A2UI stock quote", widthDp = 390)
+@Preview(
+    name = "A2UI stock quote narrow and large text",
+    widthDp = 280,
+    fontScale = 1.5f,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun StockTickerResponsivePreview() {
+    GimiTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.padding(16.dp)) {
+                SampleStockTicker()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SampleStockTicker() {
+    StockTicker(
+        CardValues(
+            mapOf(
+                "name" to "Kestrel Robotics Inc.",
+                "symbol" to "HLVR",
+                "currency" to "USD",
+                "price" to 182.47,
+                "change" to 3.21,
+                "changePct" to 1.79,
+                "sample" to true,
+                "series" to listOf(176.2, 177.1, 176.4, 178.3, 177.9, 179.6, 179.1, 180.4, 179.8, 181.2, 182.47),
+                "stats" to listOf(
+                    mapOf("label" to "Open", "value" to "179.40"),
+                    mapOf("label" to "High", "value" to "183.12"),
+                    mapOf("label" to "Volume", "value" to "24.1M"),
+                    mapOf("label" to "P/E", "value" to "31.4"),
                 ),
             ),
-            Modifier,
-        )
-    }
+        ),
+        Modifier,
+    )
 }
 
 @Preview(name = "A2UI music player light", widthDp = 400)

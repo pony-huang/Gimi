@@ -3,10 +3,13 @@ package github.ponyhuang.gimi.data.agent.tools.skills
 import github.ponyhuang.gimi.domain.sandbox.*
 import github.ponyhuang.gimi.domain.skills.model.*
 import github.ponyhuang.gimi.domain.skills.repository.SkillRepository
+import github.ponyhuang.gimi.domain.skills.repository.SkillLibraryStorage
 import github.ponyhuang.gimi.domain.skills.usecase.InstallSkillArchiveUseCase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
+import io.mockk.coEvery
+import io.mockk.mockk
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -31,7 +34,15 @@ class SandboxSkillInstallerTest {
             return result
         }
     }
-    private val installer = SandboxSkillInstaller(settings, execution, InstallSkillArchiveUseCase(repository))
+    private val library = mockk<SkillLibraryStorage> { coEvery { isAvailable() } returns true }
+    private val installer = SandboxSkillInstaller(settings, execution, InstallSkillArchiveUseCase(repository), library)
+
+    @Test fun unavailableLocalEnvironmentStopsBeforeDownloadingTheArchive() = runTest {
+        coEvery { library.isAvailable() } returns false
+        val response = installer.install(session, "/skill.zip", false)
+        assertEquals("EnvironmentUnavailable", response["error_code"])
+        assertEquals(0, calls)
+    }
 
     @Test fun installsBinaryArchiveUsingCurrentConversationWithoutReturningBytes() = runTest {
         val response = installer.install(session, "/skill.zip", false)
@@ -121,7 +132,7 @@ class SandboxSkillInstallerTest {
         var allowReplace: Boolean? = null
         var commitFailure: Exception? = null
         var prepareFailure: SkillImportFailure? = null
-        override fun observeInstalled() = MutableStateFlow(emptyList<InstalledSkill>())
+        override fun observeLibrary() = MutableStateFlow(SkillLibraryState.Available(emptyList()))
         override suspend fun prepareImport(source: SkillImportSource): PreparedSkillImport {
             prepareFailure?.let { throw it }
             this.source = source

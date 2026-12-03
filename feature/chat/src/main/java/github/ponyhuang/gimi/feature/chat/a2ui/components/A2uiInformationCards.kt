@@ -4,11 +4,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,7 +58,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -95,7 +95,7 @@ internal fun ComponentCard(
     val colors = MaterialTheme.colorScheme
     val container = tint?.copy(alpha = 0.09f) ?: colors.surfaceContainerLow
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.a2uiCardWidth().fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = container,
         contentColor = colors.onSurface,
@@ -144,6 +144,7 @@ internal fun M3TonalBadge(
     text: String,
     tone: String,
     modifier: Modifier = Modifier,
+    maxLines: Int = 1,
 ) {
     if (text.isBlank()) return
     val darkTheme = LocalGimiDarkTheme.current
@@ -174,7 +175,7 @@ internal fun M3TonalBadge(
             .padding(horizontal = 9.dp, vertical = 3.dp),
         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
         color = fg,
-        maxLines = 1,
+        maxLines = maxLines,
     )
 }
 
@@ -189,7 +190,7 @@ internal fun KeyValueList(values: CardValues, modifier: Modifier) {
     val cols = (values.number("columns")?.toInt() ?: 1).coerceIn(1, 2)
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.a2uiCardWidth().fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = cardBg,
         contentColor = colors.onSurface,
@@ -206,66 +207,46 @@ internal fun KeyValueList(values: CardValues, modifier: Modifier) {
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 )
             }
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(wellBg, MaterialTheme.shapes.medium)
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             ) {
-                val rowGroups = items.chunked(cols)
-                rowGroups.forEachIndexed { rowIdx, group ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        group.forEach { item ->
-                            val rawVal = item.cell("value")
-                            val valText = when (rawVal) {
-                                is Number -> amount(rawVal.toDouble())
-                                else -> item.text("value")
-                            }
-                            val hint = item.text("hint")
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                Text(
-                                    text = item.text("label"),
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                    color = colors.onSurfaceVariant,
-                                )
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = valText,
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontFeatureSettings = "tnum",
-                                        ),
-                                        color = colors.onSurface,
-                                        textAlign = TextAlign.End,
-                                    )
-                                    if (hint.isNotBlank()) {
-                                        Text(
-                                            text = hint,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                            color = colors.onSurfaceVariant,
-                                            textAlign = TextAlign.End,
-                                        )
-                                    }
+                val columnGap = 16.dp
+                val visibleColumns = if (fitsTwoColumns(columnGap)) cols else 1
+                Column(Modifier.fillMaxWidth()) {
+                    val rowGroups = items.chunked(visibleColumns)
+                    rowGroups.forEachIndexed { rowIndex, group ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(columnGap),
+                        ) {
+                            group.forEach { item ->
+                                val value = when (val rawValue = item.cell("value")) {
+                                    is Number -> amount(rawValue.toDouble())
+                                    else -> item.text("value")
                                 }
+                                AdaptiveLabelValue(
+                                    label = item.text("label"),
+                                    value = value,
+                                    hint = item.text("hint"),
+                                    modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                                    labelStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                    valueStyle = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                )
+                            }
+                            repeat(visibleColumns - group.size) {
+                                Spacer(Modifier.weight(1f))
                             }
                         }
-                        repeat(cols - group.size) {
-                            Spacer(Modifier.weight(1f))
+                        if (rowIndex < rowGroups.lastIndex) {
+                            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
                         }
-                    }
-                    if (rowIdx < rowGroups.lastIndex) {
-                        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
                     }
                 }
             }
@@ -273,6 +254,7 @@ internal fun KeyValueList(values: CardValues, modifier: Modifier) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Timeline(values: CardValues, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
@@ -281,7 +263,7 @@ internal fun Timeline(values: CardValues, modifier: Modifier) {
     val title = values.text("title")
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.a2uiCardWidth().fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = cardBg,
         contentColor = colors.onSurface,
@@ -378,21 +360,17 @@ internal fun Timeline(values: CardValues, modifier: Modifier) {
                             .padding(bottom = if (isLast) 0.dp else 14.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
                         ) {
                             Text(
                                 text = event.text("title"),
-                                modifier = Modifier.weight(1f).padding(end = 8.dp),
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontSize = 13.5.sp,
                                     fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
                                 ),
                                 color = if (!isDone && !isCurrent) colors.onSurfaceVariant else colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
                             val time = event.text("time")
                             if (time.isNotBlank()) {
@@ -429,7 +407,7 @@ internal fun Agenda(values: CardValues, modifier: Modifier) {
     val locale = Locale.getDefault()
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.a2uiCardWidth().fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = cardBg,
         contentColor = colors.onSurface,
@@ -562,8 +540,6 @@ internal fun Agenda(values: CardValues, modifier: Modifier) {
                                                 fontWeight = FontWeight.SemiBold,
                                             ),
                                             color = colors.onSurface,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
                                         )
                                         val speaker = event.text("speaker")
                                         if (speaker.isNotBlank()) Detail(speaker)
@@ -585,8 +561,6 @@ internal fun Agenda(values: CardValues, modifier: Modifier) {
                                                     text = location,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = colors.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
                                         }
@@ -614,7 +588,7 @@ internal fun SettingSwitch(
 
     // 方案 A：M3 Tonal 无框容器 + 复用全局 GimiSwitch 44×26dp 轨道
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.a2uiCardWidth().fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = colors.surfaceContainerLow,
         contentColor = colors.onSurface,
@@ -701,7 +675,7 @@ internal fun ReceiptCard(values: CardValues, modifier: Modifier) {
     val discountColor = if (darkTheme) Color(0xFF2DD4BF) else Emerald
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.a2uiCardWidth().fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = cardBg,
         contentColor = colors.onSurface,
@@ -908,28 +882,20 @@ internal fun ReceiptCard(values: CardValues, modifier: Modifier) {
 @Composable
 private fun ReceiptSummaryRow(label: String, value: String, valueColor: Color? = null) {
     val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-            color = colors.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Medium,
-                fontFeatureSettings = "tnum",
-            ),
-            color = valueColor ?: colors.onSurface,
-        )
-    }
+    AdaptiveLabelValue(
+        label = label,
+        value = value,
+        labelStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+        valueStyle = MaterialTheme.typography.bodySmall.copy(
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            fontFeatureSettings = "tnum",
+        ),
+        valueColor = valueColor ?: colors.onSurface,
+    )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StockTicker(values: CardValues, modifier: Modifier) {
     val darkTheme = LocalGimiDarkTheme.current
@@ -953,178 +919,177 @@ internal fun StockTicker(values: CardValues, modifier: Modifier) {
     val stats = values.rows("stats")
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.a2uiCardWidth().fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = cardBg,
         contentColor = colors.onSurface,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
+        BoxWithConstraints {
+            // é«åº¦åéæ¶åæµéä»·æ ¼åææ ï¼è¶å¿å¾ä½¿ç¨å©ä½ç©ºé´ã
+            val boundedHeight = constraints.hasBoundedHeight
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .widthIn(min = 36.dp)
-                            .background(colors.secondaryContainer, RoundedCornerShape(10.dp))
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = symbol.take(4),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = colors.onSecondaryContainer,
+                        Box(
+                            modifier = Modifier
+                                .height(34.dp)
+                                .widthIn(min = 36.dp)
+                                .background(colors.secondaryContainer, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = symbol.take(4),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = colors.onSecondaryContainer,
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = name.ifBlank { symbol },
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (name.isNotBlank()) {
+                                Detail("$symbol · $currency")
+                            }
+                        }
+                    }
+                    if (values.flag("sample")) {
+                        M3TonalBadge(
+                            text = stringResource(R.string.chat_a2ui_sample),
+                            tone = "warning",
                         )
                     }
-                    Column {
-                        Text(
-                            text = name.ifBlank { symbol },
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (name.isNotBlank()) {
-                            Detail("$symbol · $currency")
+                }
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = price?.let { amount(it, currency) } ?: "--",
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = colors.onSurface,
+                    )
+                    if (change != null || percent != null) {
+                        val chgText = buildString {
+                            if (change != null) {
+                                append(if (change >= 0) "+" else "")
+                                append(String.format(Locale.US, "%.2f", change))
+                            }
+                            if (percent != null) {
+                                if (isNotEmpty()) append(" ")
+                                append("(${if (percent >= 0) "+" else ""}${String.format(Locale.US, "%.2f", percent)}%)")
+                            }
+                        }
+                        val badgeBg = if (isUp) {
+                            if (darkTheme) Color(0x2E14B8A6) else Color(0xFFCCFBF1)
+                        } else {
+                            if (darkTheme) Color(0x33F43F5E) else Color(0xFFFFE4E6)
+                        }
+                        val badgeFg = if (isUp) {
+                            if (darkTheme) Color(0xFF99F6E4) else Color(0xFF115E59)
+                        } else {
+                            if (darkTheme) Color(0xFFFECDD3) else Color(0xFF9F1239)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .background(badgeBg, MaterialTheme.shapes.small)
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (isUp) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown,
+                                contentDescription = null,
+                                tint = badgeFg,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = chgText,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = badgeFg,
+                            )
                         }
                     }
                 }
-                if (values.flag("sample")) {
-                    M3TonalBadge(
-                        text = stringResource(R.string.chat_a2ui_sample),
-                        tone = "warning",
+
+                if (series.size > 1) {
+                    val description = stringResource(R.string.chat_a2ui_stock_trend, amount(series.first(), currency), amount(series.last(), currency))
+                    val sparklineModifier = if (boundedHeight) Modifier.weight(1f, fill = false) else Modifier
+                    StockSparklineArea(
+                        series = series,
+                        color = trendColor,
+                        baselineColor = colors.outlineVariant,
+                        modifier = sparklineModifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .semantics { contentDescription = description },
                     )
                 }
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = price?.let { amount(it, currency) } ?: "--",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = colors.onSurface,
-                )
-                if (change != null || percent != null) {
-                    val chgText = buildString {
-                        if (change != null) {
-                            append(if (change >= 0) "+" else "")
-                            append(String.format(Locale.US, "%.2f", change))
-                        }
-                        if (percent != null) {
-                            if (isNotEmpty()) append(" ")
-                            append("(${if (percent >= 0) "+" else ""}${String.format(Locale.US, "%.2f", percent)}%)")
-                        }
-                    }
-                    val badgeBg = if (isUp) {
-                        if (darkTheme) Color(0x2E14B8A6) else Color(0xFFCCFBF1)
-                    } else {
-                        if (darkTheme) Color(0x33F43F5E) else Color(0xFFFFE4E6)
-                    }
-                    val badgeFg = if (isUp) {
-                        if (darkTheme) Color(0xFF99F6E4) else Color(0xFF115E59)
-                    } else {
-                        if (darkTheme) Color(0xFFFECDD3) else Color(0xFF9F1239)
-                    }
-                    Row(
+                if (stats.isNotEmpty()) {
+                    BoxWithConstraints(
                         modifier = Modifier
-                            .background(badgeBg, MaterialTheme.shapes.small)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            .fillMaxWidth()
+                            .background(wellBg, MaterialTheme.shapes.medium)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
-                        Icon(
-                            imageVector = if (isUp) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown,
-                            contentDescription = null,
-                            tint = badgeFg,
-                            modifier = Modifier.size(14.dp),
+                        val columnGap = 16.dp
+                        val columnCount = if (fitsTwoColumns(columnGap)) 2 else 1
+                        val valueStyle = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
                         )
-                        Text(
-                            text = chgText,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = badgeFg,
-                        )
-                    }
-                }
-            }
-
-            if (series.size > 1) {
-                val description = stringResource(R.string.chat_a2ui_stock_trend, amount(series.first(), currency), amount(series.last(), currency))
-                StockSparklineArea(
-                    series = series,
-                    color = trendColor,
-                    baselineColor = colors.outlineVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .semantics { contentDescription = description },
-                )
-            }
-
-            if (stats.isNotEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(wellBg, MaterialTheme.shapes.medium)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    stats.chunked(2).forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            pair.forEach { stat ->
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            stats.chunked(columnCount).forEach { group ->
                                 Row(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(columnGap),
                                 ) {
-                                    Text(
-                                        text = stat.text("label"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = stat.text("value"),
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontFeatureSettings = "tnum",
-                                        ),
-                                        color = colors.onSurface,
-                                    )
+                                    group.forEach { stat ->
+                                        AdaptiveLabelValue(
+                                            label = stat.text("label"),
+                                            value = stat.text("value"),
+                                            modifier = Modifier.weight(1f),
+                                            valueStyle = valueStyle,
+                                            scrollLongValue = false,
+                                        )
+                                    }
+                                    if (group.size < columnCount) Spacer(Modifier.weight(1f))
                                 }
                             }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
@@ -1220,7 +1185,7 @@ internal fun DataTable(values: CardValues, modifier: Modifier) {
     val title = values.text("title")
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.a2uiCardWidth().fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = cardBg,
         contentColor = colors.onSurface,
@@ -1261,80 +1226,85 @@ internal fun DataTable(values: CardValues, modifier: Modifier) {
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .boundedHorizontalScroll()
-                    .width((114.dp * columns.size).coerceAtLeast(300.dp)),
-            ) {
-                // M3 Tonal 表头带
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(wellBg, MaterialTheme.shapes.small)
-                        .padding(horizontal = 4.dp),
-                ) {
-                    columns.forEach { column ->
-                        val key = column.text("key")
-                        val format = column.text("format")
-                        val alignRight = column.text("align") == "right" || format in setOf("number", "currency", "percent")
-                        val selected = sortKey == key
-                        val sortState = if (!selected) "" else stringResource(
-                            if (descending) R.string.chat_a2ui_sort_desc else R.string.chat_a2ui_sort_asc,
-                        )
-                        Text(
-                            text = column.text("label") + if (!selected) " ↕" else if (descending) " ↓" else " ↑",
-                            modifier = Modifier
-                                .width(114.dp)
-                                .heightIn(min = 36.dp)
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable {
-                                    descending = selected && !descending
-                                    sortKey = key
-                                }
-                                .semantics { if (selected) stateDescription = sortState }
-                                .padding(horizontal = 8.dp, vertical = 9.dp),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                            textAlign = if (alignRight) TextAlign.End else TextAlign.Start,
-                        )
-                    }
-                }
-
-                pageRows.forEachIndexed { rowIdx, row ->
-                    if (rowIdx > 0) {
-                        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.45f))
-                    }
-                    Row(
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+            if (columns.isNotEmpty()) {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val sidePadding = 4.dp
+                    val columnWidth = ((maxWidth - sidePadding * 2) / columns.size)
+                        .coerceAtLeast(114.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .boundedHorizontalScroll()
+                            .width(columnWidth * columns.size + sidePadding * 2),
                     ) {
-                        columns.forEach { column ->
-                            val key = column.text("key")
-                            val format = column.text("format")
-                            val alignRight = column.text("align") == "right" || format in setOf("number", "currency", "percent")
-                            val rawCell = row.cell(key)
-                            val formatted = formatTableCell(rawCell, format)
+                        // M3 Tonal 表头带
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(wellBg, MaterialTheme.shapes.small)
+                                .padding(horizontal = sidePadding),
+                        ) {
+                            columns.forEach { column ->
+                                val key = column.text("key")
+                                val format = column.text("format")
+                                val alignRight = column.text("align") == "right" || format in setOf("number", "currency", "percent")
+                                val selected = sortKey == key
+                                val sortState = if (!selected) "" else stringResource(
+                                    if (descending) R.string.chat_a2ui_sort_desc else R.string.chat_a2ui_sort_asc,
+                                )
+                                Text(
+                                    text = column.text("label") + if (!selected) " ↕" else if (descending) " ↓" else " ↑",
+                                    modifier = Modifier
+                                        .width(columnWidth)
+                                        .heightIn(min = 36.dp)
+                                        .clip(MaterialTheme.shapes.small)
+                                        .clickable {
+                                            descending = selected && !descending
+                                            sortKey = key
+                                        }
+                                        .semantics { if (selected) stateDescription = sortState }
+                                        .padding(horizontal = 8.dp, vertical = 9.dp),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                                    textAlign = if (alignRight) TextAlign.End else TextAlign.Start,
+                                )
+                            }
+                        }
 
-                            Box(
-                                modifier = Modifier
-                                    .width(114.dp)
-                                    .padding(horizontal = 8.dp, vertical = 9.dp),
-                                contentAlignment = if (alignRight) Alignment.CenterEnd else Alignment.CenterStart,
+                        pageRows.forEachIndexed { rowIdx, row ->
+                            if (rowIdx > 0) {
+                                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.45f))
+                            }
+                            Row(
+                                modifier = Modifier.padding(horizontal = sidePadding),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                if (format == "badge" && formatted.isNotBlank()) {
-                                    TableStatusBadge(formatted)
-                                } else {
-                                    Text(
-                                        text = formatted,
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            fontWeight = if (alignRight) FontWeight.SemiBold else FontWeight.Normal,
-                                            fontFeatureSettings = if (alignRight) "tnum" else null,
-                                        ),
-                                        color = colors.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                columns.forEach { column ->
+                                    val key = column.text("key")
+                                    val format = column.text("format")
+                                    val alignRight = column.text("align") == "right" || format in setOf("number", "currency", "percent")
+                                    val rawCell = row.cell(key)
+                                    val formatted = formatTableCell(rawCell, format)
+
+                                    Box(
+                                        modifier = Modifier
+                                            .width(columnWidth)
+                                            .padding(horizontal = 8.dp, vertical = 9.dp),
+                                        contentAlignment = if (alignRight) Alignment.CenterEnd else Alignment.CenterStart,
+                                    ) {
+                                        if (format == "badge" && formatted.isNotBlank()) {
+                                            TableStatusBadge(formatted)
+                                        } else {
+                                            Text(
+                                                text = formatted,
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    fontWeight = if (alignRight) FontWeight.SemiBold else FontWeight.Normal,
+                                                    fontFeatureSettings = if (alignRight) "tnum" else null,
+                                                ),
+                                                color = colors.onSurface,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1397,7 +1367,7 @@ private fun TableStatusBadge(text: String) {
         "scale", "pro", "info" -> "info"
         else -> "neutral"
     }
-    M3TonalBadge(text = text, tone = tone)
+    M3TonalBadge(text = text, tone = tone, maxLines = Int.MAX_VALUE)
 }
 
 private fun formatTableCell(value: Any?, format: String): String {
@@ -1425,9 +1395,3 @@ private fun compareTableCells(a: Any?, b: Any?): Int = when {
     b is Number -> 1
     else -> tableCell(a).compareTo(tableCell(b), ignoreCase = true)
 }
-
-/** 标准横向 List 的条目可能收到无限宽，先补足内部表格和逐小时预报的视口。 */
-@Composable
-internal fun Modifier.boundedHorizontalScroll(): Modifier =
-    widthIn(max = LocalConfiguration.current.screenWidthDp.coerceAtLeast(1).dp)
-        .horizontalScroll(rememberScrollState())

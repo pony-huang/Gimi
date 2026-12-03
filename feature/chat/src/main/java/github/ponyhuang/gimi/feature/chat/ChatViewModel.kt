@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.stateIn
 import github.ponyhuang.gimi.domain.conversation.repository.ChatAttachmentRepository
 import github.ponyhuang.gimi.domain.conversation.model.ChatTurn
 import github.ponyhuang.gimi.domain.conversation.model.ChatTurnStatus
+import github.ponyhuang.gimi.domain.conversation.repository.uploadedFileScope
 import github.ponyhuang.gimi.domain.conversation.usecase.PrepareChatSendUseCase
 import github.ponyhuang.gimi.domain.conversation.usecase.ChatHistorySnapshot
 import github.ponyhuang.gimi.domain.conversation.usecase.ValidateChatAttachmentsUseCase
@@ -165,8 +166,15 @@ class ChatViewModel @Inject constructor(
         resolveConnection = { selection -> modelServices.resolveConnection(selection) },
         isFileUploadEnabled = { selection ->
             modelServices.currentInstances().firstOrNull { it.id == selection.instanceId }
-                ?.findModel(selection)?.multimodal?.documentInput?.ingestMode ==
-                github.ponyhuang.gimi.domain.modelcatalog.model.FileIngestMode.FILE_REFERENCE
+                ?.findModel(selection)?.multimodal?.documentInput?.ingestMode.let { mode ->
+                    mode == github.ponyhuang.gimi.domain.modelcatalog.model.FileIngestMode.FILE_REFERENCE ||
+                        mode == github.ponyhuang.gimi.domain.modelcatalog.model.FileIngestMode.EXTRACTED_TEXT
+                }
+        },
+        documentIngestMode = { selection ->
+            modelServices.currentInstances().firstOrNull { it.id == selection.instanceId }
+                ?.findModel(selection)?.multimodal?.documentInput?.ingestMode
+                ?: github.ponyhuang.gimi.domain.modelcatalog.model.FileIngestMode.INLINE
         },
     )
 
@@ -270,6 +278,7 @@ class ChatViewModel @Inject constructor(
         scope = viewModelScope,
         repository = repository,
         sessionResolver = sessionResolver,
+        awaitToolConfigurationWrites = toolConfigurationCoordinator::awaitPendingWrites,
         runtimeFor = ::runtimeFor,
         runtimeOrNull = { sessionRuntimes[it] },
         showRuntime = ::showRuntime,
@@ -675,21 +684,17 @@ class ChatViewModel @Inject constructor(
         fileUploads.clear(references)
     }
 
-    /** 当前厂商已上传文件的注册记录；抽屉"上传的文件"列表数据源（按当前厂商过滤）。 */
+    /** 当前连接文件空间的本地列表，供附件抽屉展示。 */
     val uploadedFiles: StateFlow<List<github.ponyhuang.gimi.domain.conversation.repository.UploadedFileEntry>> =
         _uiState
             .map { state ->
-                val selection = state.currentModelSelection
-                state.availableLLMModelSettings
-                    .firstOrNull { it.id == selection?.instanceId }?.templateId
+                state.currentModelSelection?.let(modelServices::resolveConnection)?.let { connection ->
+                    connection.templateId?.let { it to connection.uploadedFileScope() }
+                }
             }
             .distinctUntilChanged()
-            .flatMapLatest { vendor ->
-                if (vendor == null) {
-                    flowOf(emptyList())
-                } else {
-                    fileUploadRegistry.entriesFor(vendor)
-                }
+            .flatMapLatest { target ->
+                if (target == null) flowOf(emptyList()) else fileUploadRegistry.entriesFor(target.first, target.second)
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -704,14 +709,17 @@ class ChatViewModel @Inject constructor(
 
     /** 抽屉复用：请求把已上传文件回填为输入框 chip（同厂商 file_id 即就绪态）。 */
     fun requestAttachVendorFile(entry: github.ponyhuang.gimi.domain.conversation.repository.UploadedFileEntry) {
-        _attachFileRequests.tryEmit(entry)
+        val resolved = modelServices.resolveConnection(_uiState.value.currentModelSelection) ?: return
+        if (resolved.templateId == entry.vendor && resolved.uploadedFileScope() == entry.connectionScope) {
+            _attachFileRequests.tryEmit(entry)
+        }
     }
 
     /** 删除已上传文件：厂商侧删除成功后本地注册表由网关同步移除，失败仅提示保留条目。 */
     private fun deleteUploadedFile(entry: github.ponyhuang.gimi.domain.conversation.repository.UploadedFileEntry) {
         val resolved = modelServices.resolveConnection(_uiState.value.currentModelSelection)
-        // 列表按当前厂商过滤；厂商不一致或无法解析连接时直接视为失败，不发请求。
-        if (resolved == null || resolved.templateId != entry.vendor) {
+        // 防止界面切换连接后，仍对上一连接的条目发出删除请求。
+        if (resolved == null || resolved.templateId != entry.vendor || resolved.uploadedFileScope() != entry.connectionScope) {
             emitNotice(ChatNotice.UploadedFileDeleteFailed)
             return
         }
@@ -773,6 +781,7 @@ class ChatViewModel @Inject constructor(
         var handedOff = false
         val job = viewModelScope.launch {
             try {
+                toolConfigurationCoordinator.awaitPendingWrites()
                 val snapshot = if (state.sessionId.isBlank()) {
                     sessionResolver.resolveCurrentOrCreate()
                 } else {
@@ -845,6 +854,7 @@ class ChatViewModel @Inject constructor(
             preparedTurn?.let { turnRecoveryCoordinator.recordFailure(sessionId, it) }
         }) { runToken ->
             try {
+                toolConfigurationCoordinator.awaitPendingWrites()
                 // 准备流程不持有运行所有权；接管前仍由本类核对 token 与导航版本。
                 val prepared = prepareChatSend(
                     sessionId = sessionId,

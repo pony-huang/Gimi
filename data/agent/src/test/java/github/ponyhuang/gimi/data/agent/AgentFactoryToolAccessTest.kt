@@ -175,7 +175,6 @@ class AgentFactoryToolAccessTest {
                 McpConfigurationTool.NAME,
                 McpAuthorizationTool.NAME,
                 McpManualConfigurationTool.NAME,
-                "install_skill",
             ),
             agent.tools.map(BaseTool::name),
         )
@@ -198,7 +197,6 @@ class AgentFactoryToolAccessTest {
                 McpConfigurationTool.NAME,
                 McpAuthorizationTool.NAME,
                 McpManualConfigurationTool.NAME,
-                "install_skill",
             ),
             agent.tools.map(BaseTool::name),
         )
@@ -358,7 +356,11 @@ class AgentFactoryToolAccessTest {
                     mcpRepository = mcpRepository,
                 ),
                 OfficialToolContribution(officialToolset, officialCatalog),
-                SkillToolContribution(mockk<SkillSource>(relaxed = true), github.ponyhuang.gimi.data.agent.tools.skills.InstallSkillTool(mockk())),
+                SkillToolContribution(
+                    mockk<SkillSource>(relaxed = true),
+                    github.ponyhuang.gimi.data.agent.tools.skills.InstallSkillTool(mockk()),
+                    mockk { coEvery { isAvailable() } returns true },
+                ),
                 PluginToolContribution(pluginRuntimeProvider),
                 BaseToolContribution(),
                 ModelCatalogContribution(modelServices),

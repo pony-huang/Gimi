@@ -31,6 +31,7 @@ class MinimaxVoiceProvider(
      */
     private val defaultEndpoint: String? = null,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val pendingVoiceStore: MinimaxPendingVoiceStore? = null,
 ) : TtsVoiceProvider {
 
     override val serviceIds: Set<String> = setOf(MINIMAX_SERVICE_ID)
@@ -40,16 +41,21 @@ class MinimaxVoiceProvider(
             return@withContext MinimaxTtsVoices.all
         }
 
+        val endpoint = defaultEndpoint ?: MiniMaxEndpoints.voice(context.baseUrl)
         try {
-            fetchRemoteVoices(context)
+            fetchRemoteVoices(context, endpoint)
         } catch (e: Exception) {
             Log.w(TAG, "Failed to fetch remote Minimax voices, falling back to built-in voices", e)
-            MinimaxTtsVoices.all
+            val pendingVoices = pendingVoiceStore
+                ?.listPending(endpoint, context.apiKey)
+                .orEmpty()
+                .filter { pending -> MinimaxTtsVoices.all.none { it.id == pending.voiceId } }
+                .map(::pendingToTtsVoice)
+            MinimaxTtsVoices.all + pendingVoices
         }
     }
 
-    private fun fetchRemoteVoices(context: TtsVoiceContext): List<TtsVoice> {
-        val endpoint = defaultEndpoint ?: MiniMaxEndpoints.voice(context.baseUrl)
+    private suspend fun fetchRemoteVoices(context: TtsVoiceContext, endpoint: String): List<TtsVoice> {
         val payload = JsonObject().apply {
             addProperty("voice_type", "all")
         }
@@ -78,11 +84,24 @@ class MinimaxVoiceProvider(
             val systemVoices = parseSystemVoices(root)
             val cloningVoices = parseClonedOrGeneratedVoices(root, "voice_cloning", "克隆音色")
             val generationVoices = parseClonedOrGeneratedVoices(root, "voice_generation", "生成音色")
+            val remoteIds = (systemVoices + cloningVoices + generationVoices).mapTo(linkedSetOf()) { it.id }
+            val pendingVoices = pendingVoiceStore
+                ?.reconcileWithRemote(endpoint, context.apiKey, remoteIds)
+                .orEmpty()
+                .map(::pendingToTtsVoice)
 
-            val remoteVoices = systemVoices + cloningVoices + generationVoices
+            val remoteVoices = systemVoices + cloningVoices + pendingVoices + generationVoices
             return remoteVoices.ifEmpty { MinimaxTtsVoices.all }
         }
     }
+
+    private fun pendingToTtsVoice(entry: MinimaxPendingVoice): TtsVoice = TtsVoice(
+        id = entry.voiceId,
+        name = entry.voiceId,
+        language = null,
+        gender = null,
+        description = "克隆音色 · 待首次合成激活",
+    )
 
     private fun parseSystemVoices(root: JsonObject): List<TtsVoice> {
         val array = root.getAsJsonArray("system_voice") ?: return emptyList()

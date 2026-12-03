@@ -79,6 +79,31 @@ class OfficialToolCatalogTest {
     }
 
     @Test
+    fun minimaxVoiceCloningExposesCloneAndListFunctionsAndCrossModelAvailability() = runTest {
+        assertEquals(
+            listOf(
+                OfficialToolIds.MINIMAX_CLONE_VOICE,
+                OfficialToolIds.MINIMAX_LIST_VOICES,
+            ),
+            registry.listFunctions(OfficialToolIds.MINIMAX_VOICE_CLONING).map { it.id },
+        )
+        for (protocol in setOf(ApiProtocol.OpenaiChatcompletions, ApiProtocol.Anthropic)) {
+            assertTrue(
+                support.specsFor("minimax", protocol, "MiniMax-M2.7")
+                    .any { it.toolId == OfficialToolIds.MINIMAX_VOICE_CLONING },
+            )
+        }
+        val crossModelCatalog = catalogFor(templateId = "minimax")
+        assertTrue(
+            crossModelCatalog.availableSpecsFor(
+                templateId = "deepseek",
+                protocol = ApiProtocol.Anthropic,
+                modelId = "deepseek-chat",
+            ).any { it.toolId == OfficialToolIds.MINIMAX_VOICE_CLONING },
+        )
+    }
+
+    @Test
     fun supportedToolIdsMatchServiceAndProtocolOnly() {
         assertEquals(
             setOf("gemini_web_search", "gemini_url_context", "gemini_google_maps"),

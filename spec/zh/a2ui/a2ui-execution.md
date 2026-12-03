@@ -60,7 +60,8 @@ A2uiSurface (material3-a2ui) 在所属 MessageBubble 内渲染卡片
 ## 直出与延迟
 
 - **首个有用内容**是用户首次看到可操作的控件或可直接阅读的结果。对设备控件来说，实际状态已显示且控件可操作时才计入。加载占位单独计时。
-- `generate_a2ui` 可通过 `template_id=device_controls` 直出，也可接收 `components` 和可选 `data` JSON 字符串。两条路径沿用 A2UI 0.9.1 校验和历史链路，UI 子模型请求数均为零，通过校验后立即向渲染器提交完整组件树。
+- `generate_a2ui` 可通过 `template_id=device_controls`、`template_id=voice_clone`（支持可选 `data` 预填）直出，也可接收 `components` 和可选 `data` JSON 字符串。两条路径沿用 A2UI 0.9.1 校验和历史链路，UI 子模型请求数均为零，通过校验后立即向渲染器提交完整组件树。
+- `qwen_voice_clone` 预设复用 `VoiceCloneCard`，提供 Qwen-Audio 原生目标模型、音色前缀和可选 TTS 试听文案，提交 `submit_qwen_voice_clone` 事件调用 `qwen_clone_voice`。
 - 直接组合校验失败时，返回校验错误和单次有效的 `repair_id`，限定在同一轮的同一张卡。修正仍失败时，如果有 `changes` 和受支持的 `component_names`，回退到现有 UI 生成链路并沿用其校验和重试上限。无效草稿不会成为卡片文档。
 - 用 `adb shell setprop log.tag.GimiA2uiTiming DEBUG` 启用本地计时。耗时从聊天提交开始，覆盖进入工具、UI 模型请求和首个输出、格式纠错、占位与卡片帧、最终更新交付。可见且可操作的设备控件另记 `first_useful_device_frame`。日志只含阶段、耗时和用于关联的 surface 短后缀。
 - 先取得基线，再以天气卡试点增量更新。天气卡的首个有用结果包含地点和已确认的当前温度。
@@ -71,7 +72,7 @@ A2uiSurface (material3-a2ui) 在所属 MessageBubble 内渲染卡片
 
 ## 渲染链路（feature/chat/a2ui）
 
-- **Catalog**：`chatA2uiCatalog` 提供 AndroidX Material 3 Basic Catalog，接入媒体、链接处理和有界的 List 视口。`chatA2uiCustomCatalog` 独立持有 12 个 Gimi 卡片和控件（含同时兼容网易云音乐与 Spotify 的 `MusicPlayerCard`，以网易红为基础默认主题色并支持专辑封面动态取色、Media3 卡片内流式播放与 Spotify Connect 远程控制、歌单列表弹窗、红心收藏事件及 `orpheus://` / `spotify:` 客户端跳转回退）。聊天宿主向生成和校验导出版本化联合目录，同时注册联合目录和官方目录用于渲染。每个 surface 仍使用一个 A2UI 0.9.1 目录 ID。有明确起止时间的日程使用 Agenda，状态进展使用 Timeline。Switch 只写入绑定的数据模型，提交业务变更仍需 Button 事件。
+- **Catalog**：`chatA2uiCatalog` 提供 AndroidX Material 3 Basic Catalog，接入媒体、链接处理和有界的 List 视口。`chatA2uiCustomCatalog` 独立持有 17 个 Gimi 卡片和控件（含同时兼容网易云音乐与 Spotify 的 `MusicPlayerCard`，以网易红为基础默认主题色并支持专辑封面动态取色、Media3 卡片内流式播放与 Spotify Connect 远程控制、歌单列表弹窗、红心收藏事件及 `orpheus://` / `spotify:` 客户端跳转回退，以及用于 MiniMax 音色快速复刻并带工作区音频校验的 `VoiceCloneCard`）。聊天宿主向生成和校验导出版本化联合目录，同时注册联合目录和官方目录用于渲染。每个 surface 仍使用一个 A2UI 0.9.1 目录 ID。有明确起止时间的日程使用 Agenda，状态进展使用 Timeline。Switch 只写入绑定的数据模型，提交业务变更仍需 Button 事件。
 - **协调器**：每会话一个官方 `A2uiMessageProcessor`；提交经 `canSubmit` 门控（agent 未在运行）。`sync` 对重放记录做差异：仅数据变化只补丁 `updateDataModel`（删除仍在显示的 surface 会因必需绑定缺失导致 Compose 崩溃）；保留相同 id 和类型的增量组件更新原 surface，其余结构变更删除后重推。出站客户端事件变成 `A2uiInteraction` 聊天回合（草稿不进历史）。目录 ID 不匹配的历史 surface 会跳过渲染。
 - **宿主 UI**：`ChatA2uiContent` 无状态，按 surface id 渲染，另有 `A2uiTaskStatus` 占位卡（转圈/失败/取消 + 重试）。surface 在 `ChatScreen`/`MessageBubble` 按所属消息过滤。surface 继承聊天的 Material 主题。 新收到的多组件卡片可先渲染结构，再经官方处理器补齐已校验的组件树。历史卡片直接渲染。
 

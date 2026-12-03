@@ -10,13 +10,13 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.Model
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelCapability
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelSelection
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelServiceInstance
-import github.ponyhuang.gimi.domain.modelcatalog.model.RealtimeVoiceOverride
 import github.ponyhuang.gimi.domain.modelcatalog.model.ServiceCapability
 import github.ponyhuang.gimi.domain.modelcatalog.model.ServiceConnection
 import github.ponyhuang.gimi.domain.modelcatalog.repository.ModelCatalogRepository
 import github.ponyhuang.gimi.domain.modelcatalog.usecase.ObserveDefaultModelSettingsUseCase
 import github.ponyhuang.gimi.domain.modelcatalog.usecase.UpdateDefaultModelSettingsUseCase
 import github.ponyhuang.gimi.domain.voice.model.TtsVoice
+import github.ponyhuang.gimi.domain.voice.repository.CustomVoiceRepository
 import github.ponyhuang.gimi.domain.voice.repository.EndpointStrategy
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeVoiceSupport
 import github.ponyhuang.gimi.domain.voice.repository.SpeechConnectionProbe
@@ -77,8 +77,7 @@ class DefaultModelSettingsViewModelCharacterizationTest {
         val chatConnection = connection.copy(models = connection.models.filter { it.id != "tts" })
         val instances = MutableStateFlow(listOf(instance.copy(connections = listOf(chatConnection, unkeyedVoiceConnection))))
         val tts = ModelSelection(instance.id, unkeyedVoiceConnection.id, "tts")
-        val realtime = ModelSelection(instance.id, unkeyedVoiceConnection.id, "realtime")
-        val repository = repository(ttsSelection = tts, realtimeSelection = realtime)
+        val repository = repository(ttsSelection = tts)
         every { repository.observeInstances() } returns instances
         val voices = mockk<TtsVoiceRepository> { coEvery { getVoices(any()) } returns emptyList() }
 
@@ -87,9 +86,7 @@ class DefaultModelSettingsViewModelCharacterizationTest {
             val unavailable = expectMostRecentItem()
             assertTrue(unavailable.chatModels.isNotEmpty())
             assertTrue(unavailable.ttsModels.isEmpty())
-            assertTrue(unavailable.realtimeModels.isEmpty())
             assertNull(unavailable.ttsSelection)
-            assertNull(unavailable.realtimeSelection)
             assertEquals("", unavailable.ttsVoiceId)
             coVerify(exactly = 0) { voices.getVoices(any()) }
 
@@ -98,9 +95,7 @@ class DefaultModelSettingsViewModelCharacterizationTest {
             runCurrent()
             val available = expectMostRecentItem()
             assertEquals(tts, available.ttsModels.single().selection())
-            assertEquals(realtime, available.realtimeModels.single().selection())
             assertEquals(tts, available.ttsSelection)
-            assertEquals(realtime, available.realtimeSelection)
             assertEquals("female-shaonv", available.ttsVoiceId)
             coVerify(exactly = 1) { voices.getVoices(tts) }
             cancelAndIgnoreRemainingEvents()
@@ -197,6 +192,9 @@ class DefaultModelSettingsViewModelCharacterizationTest {
         ttsVoiceRepository = ttsVoiceRepository,
         voiceCapabilities = AllCapabilitiesSupportedResolver,
         voiceCatalog = mockk(relaxed = true),
+        customVoiceRepository = mockk<CustomVoiceRepository> {
+            every { customVoices } returns MutableStateFlow(emptyList())
+        },
     )
 
     /**
@@ -218,8 +216,6 @@ class DefaultModelSettingsViewModelCharacterizationTest {
     private fun repository(
         ttsSelection: ModelSelection? = null,
         ttsVoiceFlow: MutableStateFlow<String> = MutableStateFlow("female-shaonv"),
-        realtimeSelection: ModelSelection? = null,
-        realtimeVoiceFlow: MutableStateFlow<RealtimeVoiceOverride?> = MutableStateFlow(null),
     ): ModelCatalogRepository = mockk(relaxed = true) {
         every { observeInstances() } returns MutableStateFlow(listOf(instance()))
         every { observeAssistantSelection() } returns MutableStateFlow(null)
@@ -227,8 +223,6 @@ class DefaultModelSettingsViewModelCharacterizationTest {
         every { observeSpeechSelection() } returns MutableStateFlow(null)
         every { observeTtsSelection() } returns MutableStateFlow(ttsSelection)
         every { observeTtsVoice() } returns ttsVoiceFlow
-        every { observeRealtimeSelection() } returns MutableStateFlow(realtimeSelection)
-        every { observeRealtimeVoice() } returns realtimeVoiceFlow
     }
 
     private fun instance() = ModelServiceInstance(

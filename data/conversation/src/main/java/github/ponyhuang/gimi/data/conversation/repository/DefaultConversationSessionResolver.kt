@@ -26,6 +26,7 @@ class DefaultConversationSessionResolver @Inject constructor(
     private val modelCatalog: ModelCatalogRepository,
     private val mcpRepository: McpRepository,
     private val officialTools: OfficialToolFunctionCatalog,
+    private val officialToolDefaults: OfficialToolDefaultsPreferences,
 ) : ConversationSessionResolver {
     private val mutex = Mutex()
 
@@ -65,14 +66,16 @@ class DefaultConversationSessionResolver @Inject constructor(
         if (stored != selection) {
             conversations.setConversationModel(sessionId, ModelSelectionCodec.encode(selection))
         }
-        val tools = resolveToolConfigurationLocked(sessionId, selection)
+        val tools = resolveToolConfigurationLocked(sessionId, selection, applyOfficialToolDefaults = true)
         return ConversationSessionSnapshot(sessionId, selection, tools)
     }
 
     private suspend fun create(): ConversationSessionSnapshot {
         val selection = defaultSelection()
             ?: throw NoAvailableAssistantModelException()
-        val tools = defaultToolConfiguration(selection)
+        val tools = defaultToolConfiguration()
+            .applyOfficialToolDefaults()
+            .initializeOfficialFunctions(supportedOfficialToolIds(selection))
         val sessionId = conversations.createConversation(
             initialModel = ModelSelectionCodec.encode(selection),
             activate = true,
@@ -89,13 +92,29 @@ class DefaultConversationSessionResolver @Inject constructor(
         resolveToolConfigurationLocked(sessionId, modelSelection)
     }
 
+    override suspend fun saveOfficialFunctionSelection(
+        sessionId: String,
+        configuration: ConversationToolConfiguration,
+        toolId: String,
+        remember: Boolean,
+    ): Boolean = mutex.withLock {
+        val saved = conversations.setConversationToolConfiguration(sessionId, configuration)
+        if (saved && remember) {
+            officialToolDefaults.remember(toolId, configuration.enabledOfficialFunctionIds(toolId))
+        }
+        saved
+    }
+
     private suspend fun resolveToolConfigurationLocked(
         sessionId: String,
         selection: ModelSelection,
+        applyOfficialToolDefaults: Boolean = false,
     ): ConversationToolConfiguration {
         val stored = conversations.conversationToolConfiguration(sessionId)
         val availableMcpIds = mcpRepository.currentServers().mapTo(hashSetOf()) { it.id }
-        val resolved = (stored ?: defaultToolConfiguration(selection))
+        val current = stored ?: defaultToolConfiguration()
+        // 只在进入会话时应用空白页设置，当前会话临时调整后可立即发送。
+        val resolved = (if (applyOfficialToolDefaults) current.applyOfficialToolDefaults() else current)
             .sanitize(availableMcpIds)
             .initializeOfficialFunctions(supportedOfficialToolIds(selection))
         if (stored != resolved) {
@@ -106,13 +125,14 @@ class DefaultConversationSessionResolver @Inject constructor(
         return resolved
     }
 
-    private fun defaultToolConfiguration(selection: ModelSelection): ConversationToolConfiguration =
+    private fun ConversationToolConfiguration.applyOfficialToolDefaults(): ConversationToolConfiguration =
+        copy(enabledOfficialFunctionIds = enabledOfficialFunctionIds + officialToolDefaults.read())
+
+    private fun defaultToolConfiguration(): ConversationToolConfiguration =
         ConversationToolConfiguration(
             enabledMcpServerIds = mcpRepository.currentServers()
                 .filter { it.isEnabled }
                 .mapTo(linkedSetOf()) { it.id },
-            enabledOfficialFunctionIds = supportedOfficialToolIds(selection)
-                .associateWith { setOf(ConversationToolConfiguration.ALL_FUNCTIONS_MARKER) },
         )
 
     private fun defaultSelection(): ModelSelection? {

@@ -83,16 +83,62 @@ data class ModelServiceInstance(
 }
 
 /**
- * 支持厂商文件上传的模板集合；实例级"文件上传"开关只在这些厂商展示与生效。
+ * 为整个对话服务提供文档上传的模板。千问另按模型和协议提供上传能力。
  *
  * 文件客户端按对话连接的生效协议分派；新增兼容厂商只需声明对应协议并加入本集合。
  * 文档上限取各家保守公共值（单文件 100 MiB）。
  */
-val FILE_UPLOAD_TEMPLATE_IDS: Set<String> = setOf("deepseek", "anthropic", "openai")
+val FILE_UPLOAD_TEMPLATE_IDS: Set<String> = setOf("deepseek", "anthropic", "openai", "kimi")
 
-/** 文件上传开启时文档能力的统一声明：走厂商 file 引用，单文件上限 100 MiB。 */
+const val QWEN_LONG_MODEL_ID = "qwen-long"
+const val QWEN_DOC_TURBO_MODEL_ID = "qwen-doc-turbo"
+const val QWEN_DOCUMENT_UPLOAD_MAX_BYTES = 150_000_000L
+
+fun supportsQwenDocumentFiles(templateId: String?, protocol: ApiProtocol, modelId: String): Boolean =
+    templateId == "qwen" && protocol == ApiProtocol.OpenaiChatcompletions &&
+        (modelId == QWEN_LONG_MODEL_ID || modelId == QWEN_DOC_TURBO_MODEL_ID)
+
+fun supportsFileUploadPreference(templateId: String?): Boolean =
+    templateId in FILE_UPLOAD_TEMPLATE_IDS || templateId == "qwen"
+
+private val qwenDocumentMimeTypes = listOf(
+    "application/pdf",
+    "text/plain",
+    "text/markdown",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+)
+
+private val qwenLongDocumentCapability = DocumentInputCapability(
+    supportedMimeTypes = qwenDocumentMimeTypes + listOf("text/csv", "application/json"),
+    ingestMode = FileIngestMode.FILE_REFERENCE,
+    maxInlineBytes = null,
+    maxUploadBytes = QWEN_DOCUMENT_UPLOAD_MAX_BYTES,
+)
+
+private val qwenDocTurboDocumentCapability = qwenLongDocumentCapability.copy(
+    supportedMimeTypes = qwenDocumentMimeTypes,
+    maxFilesPerRequest = 1,
+)
+
+/**
+ * 文档走"上传 → 厂商抽取 → Markdown 内联消息"路径的模板集合（EXTRACTED_TEXT）。
+ *
+ * Kimi 明确要求把抽取内容放进 prompt 而非 file_id，聊天请求不能引用 file 块；
+ * 仅 OpenAI 兼容连接生效，Anthropic 连接不提供文件上传开关（运行时强制 PATH_TEXT）。
+ */
+val EXTRACTED_TEXT_TEMPLATE_IDS: Set<String> = setOf("kimi")
+
+/** 文件上传开启时文档能力的统一声明（file 引用厂商）：单文件上限 100 MiB。 */
 private val fileUploadDocumentCapability = DocumentInputCapability(
     ingestMode = FileIngestMode.FILE_REFERENCE,
+    maxInlineBytes = null,
+    maxUploadBytes = 100L * 1024 * 1024,
+)
+
+/** 文件上传开启时文档能力声明（抽取内联厂商）：抽取文本本地留存，上传上限 100 MiB。 */
+private val extractedTextDocumentCapability = DocumentInputCapability(
+    ingestMode = FileIngestMode.EXTRACTED_TEXT,
     maxInlineBytes = null,
     maxUploadBytes = 100L * 1024 * 1024,
 )
@@ -116,8 +162,30 @@ private val pathTextDocumentCapability = DocumentInputCapability(
  * 两处语义需保持一致，改动任一侧时必须同步评估另一侧。
  */
 fun ModelServiceInstance.withDerivedUploadCapabilities(): ModelServiceInstance {
+    if (templateId == "qwen") {
+        val updatedConnections = connections.map { connection ->
+            if (connection.capability != ServiceCapability.Conversation) return@map connection
+            val models = connection.models.map modelLoop@{ model ->
+                if (!supportsQwenDocumentFiles(templateId, connection.protocol, model.id)) return@modelLoop model
+                val document = when {
+                    !isFileUploadEnabled -> null
+                    model.id == QWEN_DOC_TURBO_MODEL_ID -> qwenDocTurboDocumentCapability
+                    else -> qwenLongDocumentCapability
+                }
+                model.copy(multimodal = model.multimodal.copy(documentInput = document))
+            }
+            if (models == connection.models) connection else connection.copy(models = models)
+        }
+        return if (updatedConnections == connections) this else copy(connections = updatedConnections)
+    }
     if (templateId !in FILE_UPLOAD_TEMPLATE_IDS) return this
-    val documentInput = if (isFileUploadEnabled) fileUploadDocumentCapability else pathTextDocumentCapability
+    // 开启时的文档形态随厂商分化：file 引用（DeepSeek/OpenAI/Claude）或抽取内联（Kimi）。
+    // UI 准入不区分连接协议；运行时以 derivedDocumentIngestMode（按协议解析）为准。
+    val documentInput = when {
+        !isFileUploadEnabled -> pathTextDocumentCapability
+        templateId in EXTRACTED_TEXT_TEMPLATE_IDS -> extractedTextDocumentCapability
+        else -> fileUploadDocumentCapability
+    }
     val changed = connections.any { connection ->
         connection.capability == ServiceCapability.Conversation &&
             connection.models.any { it.multimodal.documentInput != documentInput }
@@ -176,7 +244,7 @@ data class ServiceConnection(
  * @property templateId 派生模板 ID；null 表示自定义 LLM 服务。创建后不可变更。
  * @property name 用户命名。
  * @property isOfficialToolsEnabled 厂商工具偏好；无集成工具的服务不展示该开关。
- * @property isFileUploadEnabled 服务实例级"文件上传"偏好；仅在 [FILE_UPLOAD_TEMPLATE_IDS] 厂商生效。
+ * @property isFileUploadEnabled 服务实例级"文件上传"偏好；由 [supportsFileUploadPreference] 判定是否适用。
  * @property sharedApiKey 服务级共享凭据。
  * @property connections 连接草稿；连接 ID 保持稳定以便默认引用跟随。
  */
@@ -189,10 +257,6 @@ data class ModelServiceDraft(
     val sharedApiKey: String,
     val connections: List<ServiceConnection>,
 ) {
-    /** 草稿是否要求厂商工具开关；自定义服务与未集成工具的模板不需要。 */
-    val supportsOfficialTools: Boolean
-        get() = templateId != null && OFFICIAL_TOOL_TEMPLATE_IDS.contains(templateId)
-
     fun connection(connectionId: String): ServiceConnection? =
         connections.firstOrNull { it.id == connectionId }
 
@@ -212,13 +276,6 @@ data class ModelServiceDraft(
     fun withConnection(connection: ServiceConnection): ModelServiceDraft = copy(
         connections = connections.map { if (it.id == connection.id) connection else it },
     )
-
-    companion object {
-        /** 已集成厂商工具的模板；其它模板不展示厂商工具入口。 */
-        val OFFICIAL_TOOL_TEMPLATE_IDS: Set<String> = setOf(
-            "deepseek", "anthropic", "minimax", "gemini", "glm", "kimi",
-        )
-    }
 }
 
 /**
@@ -322,16 +379,14 @@ data class ResolvedServiceConnection(
  *
  * @property roles 引用该实例模型（或整体服务）的默认角色。
  * @property hasTtsVoiceBinding 朗读音色默认值是否绑定在该实例的合成模型上。
- * @property hasRealtimeVoiceBinding 通话音色覆盖是否绑定在该实例的实时模型上。
  */
 data class DeletionImpact(
     val roles: List<DefaultModelRole>,
     val hasTtsVoiceBinding: Boolean,
-    val hasRealtimeVoiceBinding: Boolean,
 ) {
     /** 是否存在任何需要用户确认的影响。 */
     val hasImpact: Boolean
-        get() = roles.isNotEmpty() || hasTtsVoiceBinding || hasRealtimeVoiceBinding
+        get() = roles.isNotEmpty() || hasTtsVoiceBinding
 }
 
 /**
@@ -339,7 +394,7 @@ data class DeletionImpact(
  *
  * 音色不属于独立角色：朗读音色跟随合成默认，通话音色跟随实时默认。
  */
-enum class DefaultModelRole { Assistant, Fast, SpeechRecognition, SpeechSynthesis, Realtime }
+enum class DefaultModelRole { Assistant, Fast, SpeechRecognition, SpeechSynthesis }
 
 /**
  * 按选择在实例快照中解析连接视图：实例、连接、模型、生效凭据与端点。

@@ -27,6 +27,7 @@ internal class ChatSessionNavigationCoordinator(
     @AssistantConversationPartition
     private val repository: ConversationRepository,
     private val sessionResolver: ConversationSessionResolver,
+    private val awaitToolConfigurationWrites: suspend () -> Unit,
     private val runtimeFor: (String) -> ChatSessionRuntime,
     private val runtimeOrNull: (String) -> ChatSessionRuntime?,
     private val showRuntime: (String, Boolean) -> Unit,
@@ -167,6 +168,7 @@ internal class ChatSessionNavigationCoordinator(
         showRuntime(sessionId, requiresHistoryLoad)
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
+                awaitToolConfigurationWrites()
                 val snapshot = sessionResolver.activate(sessionId)
                 currentCoroutineContext().ensureActive()
                 if (activeSessionLoadToken !== loadToken) return@launch
@@ -235,6 +237,7 @@ internal class ChatSessionNavigationCoordinator(
 
     /** 创建会话并固定解析得到的模型与工具配置，消息展示交由导航提交。 */
     private suspend fun createConversationWithDefaults(): String {
+        awaitToolConfigurationWrites()
         val snapshot = sessionResolver.createAndActivate()
         runtimeFor(snapshot.sessionId).apply {
             modelSelection = snapshot.modelSelection

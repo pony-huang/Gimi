@@ -89,11 +89,9 @@ class InMemoryRealtimeVoiceCallController @Inject constructor(
         }
     }
 
-    /** 解析当前目标会话的有效语音配置；无会话绑定（Chatbot 直达）时不读对话覆盖。 */
-    private fun resolveEffective(): EffectiveVoiceConfig {
-        val overrides = targetId?.let { overridesRepository.current(it) } ?: ConversationVoiceOverrides("")
-        return VoiceConfigResolver.resolve(defaultsRepository.defaults.value, overrides, lookup)
-    }
+    /** 解析语音界面全局有效配置；不再读取单对话覆盖，音色由按模型记忆与厂商缺省解析。 */
+    private fun resolveEffective(): EffectiveVoiceConfig =
+        VoiceConfigResolver.resolve(defaultsRepository.defaults.value, ConversationVoiceOverrides(""), lookup)
 
     private fun isModelValid(selection: ModelSelection?): Boolean =
         selection != null && lookup.isModelValid(selection)

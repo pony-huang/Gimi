@@ -575,7 +575,14 @@ private fun OfficialToolsDetailPage(
         modifier = Modifier.fillMaxWidth().wrapContentHeight()
             .testTag("official-tools-detail"),
     ) {
-        PageStatus(state)
+        PageStatus(
+            state,
+            notice = if (state.rememberOfficialTools) {
+                R.string.chat_official_tool_defaults_notice
+            } else {
+                R.string.chat_session_only_notice
+            },
+        )
         val anyLoading = state.officialTools.any { it.isLoadingFunctions }
         val anyError = state.officialTools.any { it.loadError != null && it.functions.isEmpty() }
 
@@ -880,10 +887,13 @@ internal fun rememberLowerBoundaryNestedScrollConnection(
     }
 
 @Composable
-internal fun PageStatus(state: ChatAddToChatState) {
+internal fun PageStatus(
+    state: ChatAddToChatState,
+    notice: Int = R.string.chat_session_only_notice,
+) {
     Column {
         Text(
-            stringResource(R.string.chat_session_only_notice),
+            stringResource(notice),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
@@ -932,6 +942,8 @@ private fun officialToolLabel(toolId: String): String = when (toolId) {
     OfficialToolIds.MINIMAX_WEB_SEARCH,
     OfficialToolIds.GEMINI_WEB_SEARCH,
     -> stringResource(R.string.chat_official_tool_web_search)
+    OfficialToolIds.MINIMAX_IMAGE_GENERATION -> stringResource(R.string.chat_official_tool_image_generation)
+    OfficialToolIds.MINIMAX_VOICE_CLONING -> stringResource(R.string.chat_official_tool_voice_cloning)
     OfficialToolIds.KIMI_WEB_TOOLS -> stringResource(R.string.chat_official_tool_kimi_web_tools)
     OfficialToolIds.GLM_WEB_SEARCH -> stringResource(R.string.chat_official_tool_glm_web_search)
     OfficialToolIds.GEMINI_URL_CONTEXT -> stringResource(R.string.chat_official_tool_url_context)
@@ -949,6 +961,8 @@ private fun officialToolDescription(toolId: String): String = when (toolId) {
     OfficialToolIds.MINIMAX_WEB_SEARCH,
     OfficialToolIds.GEMINI_WEB_SEARCH,
     -> stringResource(R.string.chat_official_tool_web_search_description)
+    OfficialToolIds.MINIMAX_IMAGE_GENERATION -> stringResource(R.string.chat_official_tool_image_generation_description)
+    OfficialToolIds.MINIMAX_VOICE_CLONING -> stringResource(R.string.chat_official_tool_voice_cloning_description)
     OfficialToolIds.KIMI_WEB_TOOLS ->
         stringResource(R.string.chat_official_tool_kimi_web_tools_description)
     OfficialToolIds.GLM_WEB_SEARCH ->
@@ -982,6 +996,10 @@ private fun officialFunctionLabel(toolId: String, functionId: String): String =
             stringResource(R.string.chat_official_tool_text_to_image)
         functionId == OfficialToolIds.MINIMAX_IMAGE_TO_IMAGE ->
             stringResource(R.string.chat_official_tool_image_to_image)
+        functionId == OfficialToolIds.MINIMAX_CLONE_VOICE ->
+            stringResource(R.string.chat_official_tool_clone_voice)
+        functionId == OfficialToolIds.MINIMAX_LIST_VOICES ->
+            stringResource(R.string.chat_official_tool_list_voices)
         else -> functionId
     }
 
@@ -1003,6 +1021,10 @@ private fun officialFunctionDescription(toolId: String, functionId: String, fall
             stringResource(R.string.chat_official_tool_text_to_image_description)
         functionId == OfficialToolIds.MINIMAX_IMAGE_TO_IMAGE ->
             stringResource(R.string.chat_official_tool_image_to_image_description)
+        functionId == OfficialToolIds.MINIMAX_CLONE_VOICE ->
+            stringResource(R.string.chat_official_tool_clone_voice_description)
+        functionId == OfficialToolIds.MINIMAX_LIST_VOICES ->
+            stringResource(R.string.chat_official_tool_list_voices_description)
         else -> fallback
     }
 
@@ -1138,6 +1160,23 @@ private fun previewMinimaxOfficialToolsState(): ChatAddToChatState =
                     ),
                 ),
             ),
+            OfficialToolDescriptor(
+                id = OfficialToolIds.MINIMAX_VOICE_CLONING,
+                sourceServiceId = "minimax",
+                sourceServiceName = "MiniMax",
+                functions = listOf(
+                    OfficialToolFunction(
+                        id = OfficialToolIds.MINIMAX_CLONE_VOICE,
+                        name = "Clone voice",
+                        description = "Clone a voice from a local audio sample",
+                    ),
+                    OfficialToolFunction(
+                        id = OfficialToolIds.MINIMAX_LIST_VOICES,
+                        name = "List voices",
+                        description = "List active and pending cloned voices",
+                    ),
+                ),
+            ),
         ),
     )
 
@@ -1172,6 +1211,7 @@ private fun KimiOfficialToolsPreview() {
     ChatSheetPreviewTheme {
         OfficialToolsDetailPage(
             state = previewAddToChatState().copy(
+                rememberOfficialTools = true,
                 configuration = ConversationToolConfiguration(
                     enabledOfficialFunctionIds = mapOf(
                         OfficialToolIds.KIMI_WEB_TOOLS to setOf(OfficialToolIds.KIMI_SEARCH_PRO, OfficialToolIds.KIMI_FETCH),

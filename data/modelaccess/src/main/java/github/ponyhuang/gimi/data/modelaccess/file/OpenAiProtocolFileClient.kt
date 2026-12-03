@@ -18,17 +18,18 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 
 /**
- * OpenAI Files 协议客户端（`{base}/files`），覆盖 DeepSeek 等兼容 OpenAI 协议的厂商。
+ * OpenAI Files 协议客户端（`{base}/files`），用于 OpenAI 和通用协议路由。
  *
  * 协议要点：
  * - multipart 表单中 `purpose` 字段必须写在 `file` 之前，否则厂商拒绝请求；
- * - 上传用途由厂商策略决定；通用 OpenAI 兼容接入使用 user_data；
+ * - 上传用途为 user_data；
  * - 分页用 `after` 游标，响应 `has_more` + `last_id` 映射为统一 `nextCursor`；
  * - 删除响应 `{id, deleted}`；内容端点为 `/files/{id}/content`；
  * - 文档须在 120 秒内完成上传，客户端超时取 150 秒留出余量。
@@ -57,22 +58,18 @@ class OpenAiProtocolFileClient @Inject constructor(
                 "draft file is gone: ${request.filePath}",
             )
         }
-        val upload = VendorFilesPolicyFactory.forConnection(vendor, protocol).prepare(file, request, protocol)
-            ?: return VendorFileUploadResult.Failure(
-                VendorFileFailureReason.UNSUPPORTED_FORMAT,
-                "Unsupported file format or upload purpose for $vendor",
-            )
+        val mime = request.mimeType.trim().toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()
         val url = url(endpoint, "files")
             ?: return VendorFileUploadResult.Failure(VendorFileFailureReason.VENDOR_ERROR, "invalid endpoint: $endpoint")
         val body = MultipartBody.Builder().apply {
             // Files API 按表单解析；Builder 默认的 multipart/mixed 会被厂商拒绝。
             setType(MultipartBody.FORM)
             // purpose 必须先于 file：厂商按字段顺序校验表单。
-            upload.purpose?.let { addFormDataPart("purpose", it) }
+            addFormDataPart("purpose", "user_data")
             addFormDataPart(
                 "file",
                 FileClientSupport.asciiFileName(request.displayName.ifEmpty { file.name }),
-                file.asRequestBody(upload.mimeType.toMediaType()),
+                file.asRequestBody(mime),
             )
         }.build()
         val httpRequest = authorized(url, apiKey).post(body).build()
@@ -86,8 +83,6 @@ class OpenAiProtocolFileClient @Inject constructor(
             // 上传成功返回的 id 即聊天 file 块引用的 file_id；bytes/created_at 进注册表。
             VendorFileUploadResult.Uploaded(
                 fileId = decoded.id,
-                resolvedMimeType = upload.resolvedMimeType,
-                requiresDocumentReference = upload.requiresDocumentReference,
                 bytes = decoded.bytes ?: file.length(),
                 createdAtEpochSeconds = decoded.createdAt ?: 0L,
             )
@@ -112,11 +107,13 @@ class OpenAiProtocolFileClient @Inject constructor(
                 VendorFileFailureReason.VENDOR_ERROR,
                 "malformed list response",
             )
-            VendorFileListResult.Success(
-                files = decoded.data.map { it.toDomain(FileClientSupport.rawObject(payload)) },
-                // OpenAI 用 has_more + last_id 表达分页；last_id 即下一页 after 游标。
-                nextCursor = decoded.lastId.takeIf { decoded.hasMore },
-            )
+            val nextCursor = if (decoded.hasMore) {
+                decoded.lastId?.takeIf(String::isNotBlank) ?: return@execute VendorFileListResult.Failure(
+                    VendorFileFailureReason.VENDOR_ERROR, "OpenAI list response is missing its next cursor",
+                )
+            } else null
+            val raw = FileClientSupport.rawObject(payload)
+            VendorFileListResult.Success(decoded.data.map { it.toDomain(raw) }, nextCursor)
         }
     }
 
@@ -247,7 +244,7 @@ class OpenAiProtocolFileClient @Inject constructor(
         }?.build()
 }
 
-/** OpenAI Files 协议上传响应的最小字段集（DeepSeek 同构）。 */
+/** OpenAI Files 协议上传响应的最小字段集。 */
 @Serializable
 private data class UploadResponse(
     val id: String,

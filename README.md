@@ -1,15 +1,13 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="doc/icon-dark.png" />
-  <img src="doc/icon-light.png" width="192" alt="Gimi" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/icon-dark.png" />
+  <img src="docs/icon-light.png" width="192" alt="Gimi" />
 </picture>
 
 # Gimi
 
-**使用自己的 API Key，在 Android 上对话、调用手机工具并扩展 Agent 能力。**
-
-使用 Material 3 与 Jetpack Compose 构建的纯原生 Android 应用。
+**Gimi 是一款开源 Android AI 助手，支持自选模型、语音通话、A2UI 交互卡片，并可通过插件和外部工具扩展。**
 
 [![CI](https://github.com/pony-huang/Gimi/actions/workflows/ci.yml/badge.svg)](https://github.com/pony-huang/Gimi/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pony-huang/Gimi)](https://github.com/pony-huang/Gimi/releases/latest)
@@ -21,84 +19,90 @@
 
 ## 主要能力
 
-- **双对话模式**：**助手**（支持系统工具、MCP、插件、技能与沙盒的全功能 Agent）与 **Chatbot**（专注日常交流、联网搜索与文件交互的轻量对话）。
-- **语音通话**：提供级联、半级联与原生实时三种链路；端侧 VAD 智能断句与随时打断（Barge-in）、硬件/软件互斥回声消除（AEC）与回声门控防自激，支持后台通话与音频设备切换。
-- **文件网关**：接入主流模型厂商文件接口，支持文档跨轮次引用免重复传输，并在会话中统一管理。
-- **手机工具**：日历、闹钟、媒体、音量、亮度、位置、联系人、应用管理与本地文件搜索。
-- **后台任务**：任务切入后台持续运行，通过系统通知推送授权与完成提醒。
-- **个性化与记忆**：按会话独立配置模型与工具，支持思考深度调节、本地记忆与 Mem0 云端记忆。
-- **交互卡片**：异步渲染原生交互式 A2UI 卡片，支持客户端校验与行内重试。
-- **多维扩展**：官方工具、MCP、远程 A2A Agent、APK 插件、技能、AppFunction、Shizuku、本地 Debian 环境与 E2B 云端沙盒。
+- **双对话模式**：用 **Chatbot** 日常聊天、改写文字或自定义角色。用 **助手** 查日程、设闹钟、找文件，或配合已启用的工具完成任务。
+- **A2UI 交互卡片**：助手可以在聊天里生成可操作的卡片。你可以直接点播歌曲、浏览歌单、调节音量或开关手电筒，也能用卡片查看天气。
+- **语音通话**：在 **Chatbot** 里边说边聊。文字和语音共用对话和角色，回复时可以开口打断，也可以切到后台继续通话。麦克风按钮还能把口述转成文字。
+- **联网搜索与文件问答**：使用支持的服务查网页、总结文档，对同一份已上传的文件继续追问。支持图片的模型也能回答拍摄照片或相册图片里的问题。
+- **手机工具与后台任务**：让助手管理日历、闹钟或手机设置。选择 **请求批准** 后，需要确认的操作会等你同意。部分任务可以在后台继续，并通过通知请求确认或提醒你查看结果。
+- **个性化与记忆**：为每个对话选择模型和可用工具，按需调整思考强度。开启记忆后，可让 Gimi 参考保存在本机或 Mem0 云端的信息。
+- **搜索历史与朗读回复**：从左上角搜索旧对话并接着聊，也可以开启自动朗读。
 
 <div align="center">
 <table>
 <tr>
-<td><img src="doc/screenshots/assistant-chat.png" width="220" alt="助手对话" /><br /><sub>助手对话</sub></td>
-<td><img src="doc/screenshots/chatbot-persona.png" width="220" alt="Chatbot 角色对话" /><br /><sub>Chatbot 角色对话</sub></td>
-<td><img src="doc/screenshots/conversation-drawer.png" width="220" alt="会话抽屉" /><br /><sub>会话抽屉</sub></td>
-<td><img src="doc/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot 文件总结" /><br /><sub>Chatbot 文件总结</sub></td>
+<td><img src="docs/screenshots/assistant-chat.png" width="220" alt="助手对话" /><br /><sub>助手对话</sub></td>
+<td><img src="docs/screenshots/chatbot-persona.png" width="220" alt="Chatbot 角色对话" /><br /><sub>Chatbot 角色对话</sub></td>
+<td><img src="docs/screenshots/conversation-drawer.png" width="220" alt="对话历史" /><br /><sub>对话历史</sub></td>
+<td><img src="docs/screenshots/chatbot-file-summary.png" width="220" alt="Chatbot 文件总结" /><br /><sub>Chatbot 文件总结</sub></td>
 </tr>
 <tr>
-<td><img src="doc/screenshots/voice-cascaded.png" width="220" alt="语音通话（级联）" /><br /><sub>语音通话（级联）</sub></td>
-<td><img src="doc/screenshots/voice-cascaded-dark.png" width="220" alt="语音通话深色模式" /><br /><sub>语音通话深色模式</sub></td>
-<td><img src="doc/screenshots/voice-settings.png" width="220" alt="语音设置" /><br /><sub>语音设置</sub></td>
-<td><img src="doc/screenshots/chatbot-mode-dark.png" width="220" alt="Chatbot 模式深色" /><br /><sub>Chatbot 模式深色</sub></td>
+<td><img src="docs/screenshots/voice-cascaded.png" width="220" alt="语音通话" /><br /><sub>语音通话</sub></td>
+<td><img src="docs/screenshots/voice-cascaded-dark.png" width="220" alt="语音通话深色模式" /><br /><sub>语音通话深色模式</sub></td>
+<td><img src="docs/screenshots/voice-settings.png" width="220" alt="语音设置" /><br /><sub>语音设置</sub></td>
+<td><img src="docs/screenshots/chatbot-mode-dark.png" width="220" alt="Chatbot 深色模式" /><br /><sub>Chatbot 深色模式</sub></td>
 </tr>
 <tr>
-<td><img src="doc/screenshots/add-service.png" width="220" alt="添加模型服务" /><br /><sub>添加模型服务</sub></td>
-<td><img src="doc/screenshots/mobileuse-background-control.png" width="220" alt="虚拟屏窗口后台控制" /><br /><sub>虚拟屏窗口后台控制</sub></td>
-<td><img src="doc/screenshots/a2ui-spotify-card.png" width="220" alt="A2UI 交互卡片" /><br /><sub>A2UI 交互卡片</sub></td>
-<td><img src="doc/screenshots/a2ui-playlist-sheet.png" width="220" alt="A2UI 歌单列表" /><br /><sub>A2UI 歌单列表</sub></td>
+<td><img src="docs/screenshots/add-service.png" width="220" alt="添加模型服务" /><br /><sub>添加模型服务</sub></td>
+<td><img src="docs/screenshots/mobileuse-background-control.png" width="220" alt="在后台操作其他应用" /><br /><sub>在后台操作其他应用</sub></td>
+<td><img src="docs/screenshots/a2ui-spotify-card.png" width="220" alt="A2UI 音乐播放卡片" /><br /><sub>A2UI 音乐播放卡片</sub></td>
+<td><img src="docs/screenshots/a2ui-playlist-sheet.png" width="220" alt="歌单列表" /><br /><sub>歌单列表</sub></td>
 </tr>
 </table>
 </div>
 
+## 扩展能力
+
+| 扩展 | 用途与条件 |
+|---|---|
+| **外部工具（MCP）** | 连接已配置的外部服务，让助手使用它提供的工具。 |
+| **远程助手（A2A）** | 把任务交给你已连接的其他 AI 助手。 |
+| **插件** | 在 **设置 → 插件** 中添加和管理地图、音乐、社区等功能。 |
+| **技能** | 添加说明和资源，让助手按指定步骤完成某类任务。 |
+| **运行环境** | 可以在手机上或借助 E2B 云服务处理文件、运行脚本。 |
+| **Shizuku** | 完成设置并授予所需权限后，助手可以在后台操作其他应用。需要支持图片的模型。 |
+| **AppFunctions** | 在支持的 Android 16 或更新版本设备上，经系统授权后可以使用其他应用开放的功能。 |
+
+现有插件：
+
+| 插件 | 能力 |
+|---|---|
+| 地图 | 接入百度地图、高德地图或腾讯地图，查地点、找附近的店和规划路线。 |
+| Spotify | 搜索、播放、歌单和音乐库 |
+| 知乎 | 搜索、热榜、直答、知识库和文档任务 |
+| V2EX | 节点、主题、回复、通知和账号信息 |
+| 微博 | 热搜、智搜摘要、超话、微博和评论 |
+| 小红书 | 登录、浏览、搜索、互动和发布图文/视频 |
+| 网易云音乐 | 登录、搜索、歌词和歌单 |
+
+部分插件需要登录、授权或填写对应平台的 API 密钥。
+
 ## 快速上手
 
-需要 **Android 14+** 和自己的模型 API Key。
+你需要一台运行 **Android 14 或更新版本**的设备，以及一个 **API 密钥**。API 密钥是你从 AI 服务商获取的一串字符，Gimi 用它来连接你的 AI 服务。服务商可能按用量收费。
 
-1. 从 [Releases](https://github.com/pony-huang/Gimi/releases/latest) 下载适配设备的应用 APK。
-2. 在 **设置 → 模型服务** 添加内置服务商或兼容接口，填写 API 密钥、选择对话模型，检测连接并启用服务。
-3. 在 **设置 → 默认模型** 选定默认对话模型、快速模型（用于标题生成与任务推荐）以及语音模型（识别、合成与实时语音）。
-4. 按需授予权限，即可开始对话。通过顶栏或抽屉中的模式滑块在 **助手** 与 **Chatbot** 模式间自由切换。
+1. 打开 [Gimi 下载页](https://github.com/pony-huang/Gimi/releases/latest)，下载适合你设备的 Gimi 安装包（APK），在手机上打开并安装。
+2. 在 Gimi 里打开 **设置 → 模型服务**，添加服务商，填入 API 密钥，选一个对话模型。测试连接后，确认服务已启用。
+3. 在 **设置 → 默认模型** 选择聊天用的默认模型。回到首页，发一句「帮我写一条请假消息」试试。
 
 ### 对话与语音工作流
 
-- **助手模式**：调度完整的 Agent 智能体能力。在输入栏的 **添加到聊天** 面板中按需配置工具、附件与全局权限模式（“请求批准”暂停敏感操作等待确认，“完全批准”自动放行）。在 **设置 → 个性化选项** 管理任务推荐、A2UI 卡片与工具加载策略。
-- **Chatbot 模式**：轻量对话体验。通过顶部胶囊快速切换或自定义人设角色，使用厂商官方联网搜索并上传文件。点击输入框旁的麦克风图标可直接发起语音通话。
-- **语音通话与音频处理**：语音通话与当前 Chatbot 会话绑定，文本与语音共享上下文和人设。客户端统一负责音频采集、端侧 VAD 断句、回声消除（AEC）与打断控制：
-  - *三种链路*：级联模式（ASR → LLM → TTS）、半级联模式（全模态模型直接理解音频 → TTS 朗读）、原生实时模式（OpenAI Realtime 与阿里百炼 Qwen-Audio Realtime 全双工音频交互）。
-  - *端侧 VAD 断句与打断（Barge-in）*：基于端侧 VAD 逐帧检测语音概率，识别停顿断句；播报期间只要用户开口说话，立即停止播放并取消未完成的生成与合成任务。
-  - *回声消除与防自激抑制*：优先使用硬件 AEC，未适配时回落软件消除器；参考信号对齐播放时钟；通过常驻播放回声门控与声学尾音防护，避免扬声器播放被录入产生回声自激。
-  - *通话交互与控制*：支持随时展开文字输入抽屉输入文本或暂存草稿（自动暂停收音）；切到后台后通过前台服务与通知栏控制保持运行，支持静音、音频输出切换与挂断。
+- **助手模式**：在首页顶部切换到 **助手**，点输入框旁的 **+** 添加照片、文件或工具。选择 **请求批准** 后，需要确认的操作会等你同意。
+- **Chatbot 模式**：在首页顶部切换到 **Chatbot**，可以选择或自定义聊天角色，也可以用支持的服务联网搜索和总结文件。
+- **语音通话**：在 **设置 → 默认模型** 配好语音模型后，从 **Chatbot** 打开语音对话并点 **开始通话**。也可以用输入框旁的麦克风把语音转成文字。
 
 ## 模型与官方工具
 
-内置预设：<img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/openai.svg" width="16" alt="OpenAI" /> **OpenAI** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/anthropic.svg" width="16" alt="Anthropic" /> **Anthropic** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/deepseek-color.svg" width="16" alt="DeepSeek" /> **DeepSeek** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/kimi-color.svg" width="16" alt="Kimi" /> **Kimi** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/zhipu-color.svg" width="16" alt="GLM" /> **GLM** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/minimax-color.svg" width="16" alt="MiniMax" /> **MiniMax** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/xiaomimimo.svg" width="16" alt="MiMo" /> **MiMo** · <img src="https://raw.githubusercontent.com/lobehub/lobe-icons/refs/heads/master/packages/static-svg/icons/qwen-color.svg" width="16" alt="Qwen" /> **千问 Qwen**
-
-每个模型服务均为基于服务商模板或自定义端点创建的独立命名实例。同一服务商可添加多套独立配置，各自保存独立的密钥、端点、连接与模型。
-
 ### 服务连接
 
-每个模型服务支持配置多种能力连接：
-- **对话连接**：负责日常对话、智能体执行与快速模型任务，支持主流模型接口。
-- **语音识别（ASR）**：专用语音转写模型或音频理解模型。
-- **语音合成（TTS）**：语音合成播报，可按模型配置专属音色。
-- **实时语音（Realtime）**：全双工实时音频通话连接。
+应用内置 OpenAI、Anthropic（Claude）、DeepSeek、Moonshot（Kimi）、GLM、MiniMax、MiMo 和千问（Qwen）的配置。你可以添加多个服务，也可以为不同对话选择不同模型。联网搜索、文件上传和语音等功能取决于你选用的服务和模型。
 
-语音能力作为模型服务的连接配置：Qwen（阿里云百炼）、OpenAI、MiniMax、MiMo 和 DeepSeek 提供识别与合成；Kimi、GLM 也可通过音频接口提供合成与音频理解。
+### 文件上传
 
-千问（阿里云百炼，经 DashScope 平台接入）覆盖完整的语音链路：`qwen-audio` 模型提供流式识别、整段转写与 `flash`/`plus` 合成（包含方言与多语种音色），其实时模型支持全双工 WebSocket 会话与服务端智能打断。
-
-### 厂商文件上传
-
-对于支持文件接口的模型服务（如 DeepSeek、Anthropic、OpenAI），可在服务详情中开启**文件上传**：
-- **开启**：文档上传至服务商后以服务端引用传递，多轮对话无需重复传输，支持在抽屉中集中管理与删除。
-- **关闭**：仅向模型传递本地文件路径文本，由 Agent 环境工具按需读取。
+如果选用的服务支持文件上传，可以在服务详情开启。上传后可以在同一对话里继续追问，也可以查看和删除已上传的文件。
 
 ### 官方服务商工具
 
-在 **设置 → 模型服务** 的服务详情「厂商工具」中启用官方工具，再在会话中选择使用：
+部分服务商还提供联网搜索、读取网页或生成图片等工具。可在 **设置 → 模型服务** 中打开所需的工具，再到聊天里的 **添加到聊天 → 官方工具** 选择本次对话要用的工具。
 
 | 服务商 | 官方工具 |
 |---|---|
@@ -106,50 +110,19 @@
 | Anthropic | 联网搜索 |
 | MiniMax | 联网搜索、文生图、参考图生成 |
 | GLM | 联网搜索、网页读取 |
-| Kimi | 联网搜索 Basic / Pro、网页抓取 |
-
-**为什么手机端暂不支持 Gemini？** [Google Gen AI Kotlin SDK](https://github.com/googleapis/kotlin-genai#readme) 虽支持 Android，但其安全指南不建议在公开移动客户端中嵌入 API Key 或 Google Cloud 凭据，推荐使用 [Firebase AI Logic + App Check](https://firebase.google.com/docs/ai-logic) 或安全后端。Gimi 尚未采用上述架构，因此手机端目前不提供 Gemini 支持。
-
-## 扩展能力
-
-以下能力均可按需在设置中配置：
-
-| 扩展 | 用途与条件 |
-|---|---|
-| **MCP** | 通过 Streamable HTTP 接入远程工具，可导入 `mcpServers` JSON 或 curl 片段，支持 Bearer Token 和自定义请求头。 |
-| **A2A** | 填写 Agent 地址及可选的 Bearer Token，将任务委派给远程 Agent。 |
-| **插件** | 安装 Releases 或应用内订阅目录中的独立 APK；下载后校验 SHA-256。 |
-| **技能** | 从链接或本地 ZIP 安装说明与资源；可在本地 Debian 运行环境或 E2B 沙盒中运行脚本。 |
-| **本地运行环境** | 在 **设置 → 运行环境** 中，随主 App 提供的 Gimi 运行组件（`:environment-runtime`）以独立 UID 运行本地 Debian（trixie）环境；可安装或更新运行组件、编辑环境变量、浏览本地环境目录、跨会话共享持久化 `HOME` 目录（持久化 `ncm-cli` 等命令行工具登录态），并让 Agent 执行命令、Python/JavaScript 和后台任务。 |
-| **E2B 沙盒** | 配置 E2B API Key，为每个会话提供独立的云端隔离环境，执行命令、Python/JavaScript 和文件操作。 |
-| **AppFunction** | 在支持的 Android 16+ 设备上发现其他应用功能；执行需要系统特权，参见[执行指南](spec/zh/appfunctions.md)。 |
-| **Shizuku** | 从 **设置 → Shizuku** 进入配置。后台操作其他应用，需 ADB shell 模式的 Shizuku、支持图片理解的模型和悬浮窗权限；文字输入与原生元素操作还需开启 Gimi 无障碍服务。 |
-
-现有插件：
-
-| 插件 | 能力 |
-|---|---|
-| Spotify | 搜索、播放、歌单和音乐库 |
-| 知乎 | 搜索、热榜、直答、知识库和文档任务 |
-| V2EX | 节点、主题、回复、通知和账号信息 |
-| 微博 | 热搜、智搜摘要、超话、微博和评论 |
-| 小红书 | 通过本机 WebView 登录、浏览、搜索、互动和发布图文/视频 |
-| 网易云音乐 | 登录、搜索、歌词、歌单和授权音频链接；不含播放控制 |
-
-部分插件需要单独配置平台凭据并授权。第三方可通过公开的[插件 API](plugin-api/) 开发扩展。
+| Kimi | 联网搜索、网页抓取 |
 
 ## 隐私与权限
 
-对话、附件和配置保存在设备本地。开发者不运营服务器，不收集统计或遥测数据。调用模型及其他已配置或启用的服务时，会向对应服务发送必要内容，数据处理遵循其各自的隐私政策。
+Gimi 将对话、附件和设置保存在设备上。使用 AI 服务、文件上传、云端记忆或插件时，相关内容会按功能需要发送给对应服务，数据由各服务按自己的隐私政策处理。
 
-系统权限按需授予，可随时在 Android 设置中撤销；搜索共享存储中的文档需要“所有文件访问权限”。详见[隐私政策](https://github.com/pony-huang/Gimi/wiki/Privacy-Policy)。
+Gimi 会在需要时请求麦克风、日历等权限，你可以在 Android 设置中撤销。搜索共享存储里的文档需要 Android 的「所有文件访问权限」。[隐私政策](https://github.com/pony-huang/Gimi/wiki/Privacy-Policy)
 
 ## 贡献与文档
 
-欢迎反馈问题、提出功能建议、改进翻译和提交代码。请说明具体使用场景，较大的调整先通过 Issue 讨论。
-
-- [贡献指南](CONTRIBUTING.md)
-- [更新日志](CHANGELOG.md)
+- 查看最近有哪些变化。[更新日志](CHANGELOG.md)
+- 反馈问题或提出功能建议。[问题反馈](https://github.com/pony-huang/Gimi/issues)
+- 查阅开发规范或了解如何参与项目。[项目规格](spec/zh/) · [贡献指南](CONTRIBUTING.md)
 
 ## 致谢
 

@@ -128,7 +128,7 @@ private fun ChartCardFrame(
 
     // 方案 A：M3 Tonal 无框容器（surfaceContainerLow），靠色阶明度差与画布区分层级
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.a2uiCardWidth().fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = colors.surfaceContainerLow,
         contentColor = colors.onSurface,
@@ -283,149 +283,157 @@ internal fun BarChart(values: CardValues, modifier: Modifier) {
             }
         } else null,
     ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(chartHeight)
-                .semantics { contentDescription = a11yDesc }
-                .pointerInput(categories, horizontal) {
-                    detectTapGestures { offset ->
-                        if (categories.isEmpty()) return@detectTapGestures
-                        val idx = if (horizontal) {
-                            val plotTop = 6.dp.toPx()
-                            val plotBottom = size.height - 24.dp.toPx()
-                            if (plotBottom <= plotTop) 0
-                            else (((offset.y - plotTop) / (plotBottom - plotTop)) * categories.size).toInt()
-                        } else {
-                            val plotLeft = 46.dp.toPx()
-                            val plotRight = size.width - 4.dp.toPx()
-                            if (plotRight <= plotLeft) 0
-                            else (((offset.x - plotLeft) / (plotRight - plotLeft)) * categories.size).toInt()
-                        }.coerceIn(0, categories.lastIndex)
-                        selectedIndex = if (selectedIndex == idx) null else idx
-                    }
-                },
-        ) {
-            if (size.width <= 0f || size.height <= 0f || categories.isEmpty()) return@Canvas
-            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()), 0f)
-
-            if (horizontal) {
-                val leftPad = 68.dp.toPx()
-                val bottomPad = 24.dp.toPx()
-                val topPad = 4.dp.toPx()
-                val plotW = (size.width - leftPad - 6.dp.toPx()).coerceAtLeast(1f)
-                val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
-                val zeroX = leftPad + (((0.0 - axisMin) / axisSpan).toFloat().coerceIn(0f, 1f) * plotW)
-
-                ticks.forEach { tick ->
-                    val frac = ((tick - axisMin) / axisSpan).toFloat().coerceIn(0f, 1f)
-                    val x = leftPad + frac * plotW
-                    drawLine(gridColor, Offset(x, topPad), Offset(x, topPad + plotH), strokeWidth = 1.dp.toPx(), pathEffect = dashEffect)
-                    val label = formatAxisTick(tick, format, unit)
-                    val measured = textMeasurer.measure(label, axisLabelStyle)
-                    drawText(
-                        measured,
-                        topLeft = Offset((x - measured.size.width / 2f).coerceIn(leftPad, size.width - measured.size.width), topPad + plotH + 6.dp.toPx()),
-                    )
-                }
-
-                val slotH = plotH / categories.size
-                categories.forEachIndexed { catIdx, cat ->
-                    val group = groupedByCat[cat].orEmpty()
-                    val catTop = topPad + catIdx * slotH
-                    val measuredCat = textMeasurer.measure(cat, axisLabelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = (leftPad - 8.dp.toPx()).toInt().coerceAtLeast(1)))
-                    drawText(measuredCat, topLeft = Offset((leftPad - measuredCat.size.width - 8.dp.toPx()).coerceAtLeast(0f), catTop + (slotH - measuredCat.size.height) / 2f))
-
-                    val innerH = slotH * 0.70f
-                    val barStartY = catTop + (slotH - innerH) / 2f
-                    val barCount = if (stacked || !multi) 1 else group.size.coerceAtLeast(1)
-                    val barH = (innerH / barCount).coerceAtMost(22.dp.toPx())
-                    val totalBarsH = barH * barCount
-                    val offsetCenterY = barStartY + (innerH - totalBarsH) / 2f
-
-                    var posCursor = zeroX
-                    var negCursor = zeroX
-                    group.forEachIndexed { sIdx, item ->
-                        val deltaPx = ((item.y / axisSpan).toFloat() * plotW)
-                        val startX = if (!stacked) zeroX else if (item.y >= 0) posCursor else negCursor
-                        if (stacked) {
-                            if (item.y >= 0) posCursor += deltaPx else negCursor += deltaPx
-                        }
-                        val left = min(startX, startX + deltaPx)
-                        val width = abs(deltaPx).coerceAtLeast(2.dp.toPx())
-                        val y = if (stacked || !multi) offsetCenterY else offsetCenterY + sIdx * barH
-                        val dimmed = (selectedIndex != null && selectedIndex != catIdx) || (highlight.isNotBlank() && highlight != item.series)
-                        val barColor = palette.getValue(item.series).copy(alpha = if (dimmed) 0.32f else 1f)
-                        drawRoundRect(
-                            color = barColor,
-                            topLeft = Offset(left, y + 1.dp.toPx()),
-                            size = Size(width, (barH - 2.dp.toPx()).coerceAtLeast(2.dp.toPx())),
-                            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-                        )
-                    }
-                }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val minSlotWidth = 44.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val plotWidth = 52.dp + minSlotWidth * categories.size
+            val plotModifier = if (!horizontal && plotWidth > maxWidth) {
+                Modifier.fillMaxWidth().boundedHorizontalScroll().width(plotWidth)
             } else {
-                val leftPad = 48.dp.toPx()
-                val bottomPad = 26.dp.toPx()
-                val topPad = 8.dp.toPx()
-                val plotW = (size.width - leftPad - 4.dp.toPx()).coerceAtLeast(1f)
-                val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
-                val zeroY = topPad + plotH - (((0.0 - axisMin) / axisSpan).toFloat().coerceIn(0f, 1f) * plotH)
-
-                ticks.forEach { tick ->
-                    val frac = ((tick - axisMin) / axisSpan).toFloat().coerceIn(0f, 1f)
-                    val y = topPad + plotH - frac * plotH
-                    drawLine(gridColor, Offset(leftPad, y), Offset(leftPad + plotW, y), strokeWidth = 1.dp.toPx(), pathEffect = if (tick == 0.0) null else dashEffect)
-                    val label = formatAxisTick(tick, format, unit)
-                    val measured = textMeasurer.measure(label, axisLabelStyle)
-                    drawText(
-                        measured,
-                        topLeft = Offset((leftPad - measured.size.width - 8.dp.toPx()).coerceAtLeast(0f), y - measured.size.height / 2f),
-                    )
-                }
-
-                val slotW = plotW / categories.size
-                categories.forEachIndexed { catIdx, cat ->
-                    val group = groupedByCat[cat].orEmpty()
-                    val catLeft = leftPad + catIdx * slotW
-                    val measuredCat = textMeasurer.measure(
-                        cat,
-                        axisLabelStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        constraints = Constraints(maxWidth = (slotW - 4.dp.toPx()).toInt().coerceAtLeast(1)),
-                    )
-                    drawText(
-                        measuredCat,
-                        topLeft = Offset(catLeft + (slotW - measuredCat.size.width) / 2f, topPad + plotH + 6.dp.toPx()),
-                    )
-
-                    val groupW = slotW * (if (multi) 0.74f else 0.62f)
-                    val barCount = if (stacked || !multi) 1 else group.size.coerceAtLeast(1)
-                    val maxBarW = if (stacked || !multi) 40.dp.toPx() else 18.dp.toPx()
-                    val barW = ((groupW - (barCount - 1) * 3.dp.toPx()) / barCount).coerceIn(4.dp.toPx(), maxBarW)
-                    val totalBarsW = barW * barCount + (barCount - 1) * 3.dp.toPx()
-                    val startGroupX = catLeft + (slotW - totalBarsW) / 2f
-
-                    var posCursor = zeroY
-                    var negCursor = zeroY
-                    group.forEachIndexed { sIdx, item ->
-                        val deltaPx = ((item.y / axisSpan).toFloat() * plotH)
-                        val base = if (!stacked) zeroY else if (item.y >= 0) posCursor else negCursor
-                        if (stacked) {
-                            if (item.y >= 0) posCursor -= deltaPx else negCursor -= deltaPx
+                Modifier.fillMaxWidth()
+            }
+            Canvas(
+                modifier = plotModifier
+                    .height(chartHeight)
+                    .semantics { contentDescription = a11yDesc }
+                    .pointerInput(categories, horizontal) {
+                        detectTapGestures { offset ->
+                            if (categories.isEmpty()) return@detectTapGestures
+                            val idx = if (horizontal) {
+                                val plotTop = 4.dp.toPx()
+                                val plotBottom = size.height - 24.dp.toPx()
+                                if (plotBottom <= plotTop) 0
+                                else (((offset.y - plotTop) / (plotBottom - plotTop)) * categories.size).toInt()
+                            } else {
+                                val plotLeft = 48.dp.toPx()
+                                val plotRight = size.width - 4.dp.toPx()
+                                if (plotRight <= plotLeft) 0
+                                else (((offset.x - plotLeft) / (plotRight - plotLeft)) * categories.size).toInt()
+                            }.coerceIn(0, categories.lastIndex)
+                            selectedIndex = if (selectedIndex == idx) null else idx
                         }
-                        val top = min(base, base - deltaPx)
-                        val height = abs(deltaPx).coerceAtLeast(2.dp.toPx())
-                        val x = if (stacked || !multi) startGroupX else startGroupX + sIdx * (barW + 3.dp.toPx())
-                        val dimmed = (selectedIndex != null && selectedIndex != catIdx) || (highlight.isNotBlank() && highlight != item.series)
-                        val barColor = palette.getValue(item.series).copy(alpha = if (dimmed) 0.32f else 1f)
-                        drawRoundRect(
-                            color = barColor,
-                            topLeft = Offset(x, top),
-                            size = Size(barW, height),
-                            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                    },
+            ) {
+                if (size.width <= 0f || size.height <= 0f || categories.isEmpty()) return@Canvas
+                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()), 0f)
+
+                if (horizontal) {
+                    val leftPad = 68.dp.toPx()
+                    val bottomPad = 24.dp.toPx()
+                    val topPad = 4.dp.toPx()
+                    val plotW = (size.width - leftPad - 6.dp.toPx()).coerceAtLeast(1f)
+                    val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+                    val zeroX = leftPad + (((0.0 - axisMin) / axisSpan).toFloat().coerceIn(0f, 1f) * plotW)
+
+                    ticks.forEach { tick ->
+                        val frac = ((tick - axisMin) / axisSpan).toFloat().coerceIn(0f, 1f)
+                        val x = leftPad + frac * plotW
+                        drawLine(gridColor, Offset(x, topPad), Offset(x, topPad + plotH), strokeWidth = 1.dp.toPx(), pathEffect = dashEffect)
+                        val label = formatAxisTick(tick, format, unit)
+                        val measured = textMeasurer.measure(label, axisLabelStyle)
+                        drawText(
+                            measured,
+                            topLeft = Offset((x - measured.size.width / 2f).coerceIn(0f, (size.width - measured.size.width).coerceAtLeast(0f)), topPad + plotH + 6.dp.toPx()),
                         )
+                    }
+
+                    val slotH = plotH / categories.size
+                    categories.forEachIndexed { catIdx, cat ->
+                        val group = groupedByCat[cat].orEmpty()
+                        val catTop = topPad + catIdx * slotH
+                        val measuredCat = textMeasurer.measure(cat, axisLabelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = (leftPad - 8.dp.toPx()).toInt().coerceAtLeast(1)))
+                        drawText(measuredCat, topLeft = Offset((leftPad - measuredCat.size.width - 8.dp.toPx()).coerceAtLeast(0f), catTop + (slotH - measuredCat.size.height) / 2f))
+
+                        val innerH = slotH * 0.70f
+                        val barStartY = catTop + (slotH - innerH) / 2f
+                        val barCount = if (stacked || !multi) 1 else group.size.coerceAtLeast(1)
+                        val barH = (innerH / barCount).coerceAtMost(22.dp.toPx())
+                        val totalBarsH = barH * barCount
+                        val offsetCenterY = barStartY + (innerH - totalBarsH) / 2f
+
+                        var posCursor = zeroX
+                        var negCursor = zeroX
+                        group.forEachIndexed { sIdx, item ->
+                            val deltaPx = ((item.y / axisSpan).toFloat() * plotW)
+                            val startX = if (!stacked) zeroX else if (item.y >= 0) posCursor else negCursor
+                            if (stacked) {
+                                if (item.y >= 0) posCursor += deltaPx else negCursor += deltaPx
+                            }
+                            val left = min(startX, startX + deltaPx)
+                            val width = abs(deltaPx).coerceAtLeast(2.dp.toPx())
+                            val y = if (stacked || !multi) offsetCenterY else offsetCenterY + sIdx * barH
+                            val dimmed = (selectedIndex != null && selectedIndex != catIdx) || (highlight.isNotBlank() && highlight != item.series)
+                            val barColor = palette.getValue(item.series).copy(alpha = if (dimmed) 0.32f else 1f)
+                            drawRoundRect(
+                                color = barColor,
+                                topLeft = Offset(left, y + 1.dp.toPx()),
+                                size = Size(width, (barH - 2.dp.toPx()).coerceAtLeast(2.dp.toPx())),
+                                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                            )
+                        }
+                    }
+                } else {
+                    val leftPad = 48.dp.toPx()
+                    val bottomPad = 26.dp.toPx()
+                    val topPad = 8.dp.toPx()
+                    val plotW = (size.width - leftPad - 4.dp.toPx()).coerceAtLeast(1f)
+                    val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+                    val zeroY = topPad + plotH - (((0.0 - axisMin) / axisSpan).toFloat().coerceIn(0f, 1f) * plotH)
+
+                    ticks.forEach { tick ->
+                        val frac = ((tick - axisMin) / axisSpan).toFloat().coerceIn(0f, 1f)
+                        val y = topPad + plotH - frac * plotH
+                        drawLine(gridColor, Offset(leftPad, y), Offset(leftPad + plotW, y), strokeWidth = 1.dp.toPx(), pathEffect = if (tick == 0.0) null else dashEffect)
+                        val label = formatAxisTick(tick, format, unit)
+                        val measured = textMeasurer.measure(label, axisLabelStyle)
+                        drawText(
+                            measured,
+                            topLeft = Offset((leftPad - measured.size.width - 8.dp.toPx()).coerceAtLeast(0f), y - measured.size.height / 2f),
+                        )
+                    }
+
+                    val slotW = plotW / categories.size
+                    categories.forEachIndexed { catIdx, cat ->
+                        val group = groupedByCat[cat].orEmpty()
+                        val catLeft = leftPad + catIdx * slotW
+                        val measuredCat = textMeasurer.measure(
+                            cat,
+                            axisLabelStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            constraints = Constraints(maxWidth = (slotW - 4.dp.toPx()).toInt().coerceAtLeast(1)),
+                        )
+                        drawText(
+                            measuredCat,
+                            topLeft = Offset(catLeft + (slotW - measuredCat.size.width) / 2f, topPad + plotH + 6.dp.toPx()),
+                        )
+
+                        val groupW = slotW * (if (multi) 0.74f else 0.62f)
+                        val barCount = if (stacked || !multi) 1 else group.size.coerceAtLeast(1)
+                        val maxBarW = if (stacked || !multi) 40.dp.toPx() else 18.dp.toPx()
+                        val barW = ((groupW - (barCount - 1) * 3.dp.toPx()) / barCount).coerceIn(4.dp.toPx(), maxBarW)
+                        val totalBarsW = barW * barCount + (barCount - 1) * 3.dp.toPx()
+                        val startGroupX = catLeft + (slotW - totalBarsW) / 2f
+
+                        var posCursor = zeroY
+                        var negCursor = zeroY
+                        group.forEachIndexed { sIdx, item ->
+                            val deltaPx = ((item.y / axisSpan).toFloat() * plotH)
+                            val base = if (!stacked) zeroY else if (item.y >= 0) posCursor else negCursor
+                            if (stacked) {
+                                if (item.y >= 0) posCursor -= deltaPx else negCursor -= deltaPx
+                            }
+                            val top = min(base, base - deltaPx)
+                            val height = abs(deltaPx).coerceAtLeast(2.dp.toPx())
+                            val x = if (stacked || !multi) startGroupX else startGroupX + sIdx * (barW + 3.dp.toPx())
+                            val dimmed = (selectedIndex != null && selectedIndex != catIdx) || (highlight.isNotBlank() && highlight != item.series)
+                            val barColor = palette.getValue(item.series).copy(alpha = if (dimmed) 0.32f else 1f)
+                            drawRoundRect(
+                                color = barColor,
+                                topLeft = Offset(x, top),
+                                size = Size(barW, height),
+                                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                            )
+                        }
                     }
                 }
             }
@@ -472,166 +480,183 @@ internal fun PieChart(values: CardValues, modifier: Modifier) {
         modifier = modifier,
         empty = segments.isEmpty() || total <= 0.0,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier.size(chartSize),
-                contentAlignment = Alignment.Center,
-            ) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(segments) {
-                            detectTapGestures { offset ->
-                                if (segments.isEmpty() || total <= 0.0) return@detectTapGestures
-                                val dx = offset.x - size.width / 2f
-                                val dy = offset.y - size.height / 2f
-                                val deg = ((Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())) + 90.0 + 360.0) % 360.0)
-                                var acc = 0.0
-                                val hit = segments.indexOfFirst { (_, v) ->
-                                    val sweep = 360.0 * (v / total)
-                                    val inside = deg >= acc && deg < acc + sweep
-                                    acc += sweep
-                                    inside
-                                }
-                                if (hit >= 0) {
-                                    selected = if (selected == hit) null else hit
-                                }
-                            }
-                        },
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val plotSize = minOf(chartSize, maxWidth)
+            val gap = 16.dp
+            val minLegendWidth = 166.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val sideBySide = maxWidth >= plotSize + gap + minLegendWidth
+            val plot: @Composable () -> Unit = {
+                Box(
+                    modifier = Modifier.size(plotSize),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    if (size.minDimension <= 0f || total <= 0.0) return@Canvas
-                    val gapDeg = if (segments.size > 1) 2.2f else 0f
-                    var start = -90f
-                    val diameter = size.minDimension
-                    val ringWidth = diameter * 0.24f
-                    val inset = if (donut) ringWidth / 2f else 0f
-                    val bounds = Size(diameter - inset * 2f, diameter - inset * 2f)
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(segments) {
+                                detectTapGestures { offset ->
+                                    if (segments.isEmpty() || total <= 0.0) return@detectTapGestures
+                                    val dx = offset.x - size.width / 2f
+                                    val dy = offset.y - size.height / 2f
+                                    val deg = ((Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())) + 90.0 + 360.0) % 360.0)
+                                    var acc = 0.0
+                                    val hit = segments.indexOfFirst { (_, v) ->
+                                        val sweep = 360.0 * (v / total)
+                                        val inside = deg >= acc && deg < acc + sweep
+                                        acc += sweep
+                                        inside
+                                    }
+                                    if (hit >= 0) {
+                                        selected = if (selected == hit) null else hit
+                                    }
+                                }
+                            },
+                    ) {
+                        if (size.minDimension <= 0f || total <= 0.0) return@Canvas
+                        val gapDeg = if (segments.size > 1) 2.2f else 0f
+                        var start = -90f
+                        val diameter = size.minDimension
+                        val ringWidth = diameter * 0.24f
+                        val inset = if (donut) ringWidth / 2f else 0f
+                        val bounds = Size(diameter - inset * 2f, diameter - inset * 2f)
 
-                    segments.forEachIndexed { index, (_, value) ->
-                        val rawSweep = (360.0 * (value / total)).toFloat()
-                        val sweep = (rawSweep - gapDeg).coerceAtLeast(1f)
-                        val color = chartPalette[index % chartPalette.size]
-                            .copy(alpha = if (selected == null || selected == index) 1f else 0.35f)
-                        if (donut) {
-                            drawArc(
-                                color = color,
-                                startAngle = start + gapDeg / 2f,
-                                sweepAngle = sweep,
-                                useCenter = false,
-                                topLeft = Offset(inset, inset),
-                                size = bounds,
-                                style = Stroke(width = ringWidth, cap = StrokeCap.Butt),
+                        segments.forEachIndexed { index, (_, value) ->
+                            val rawSweep = (360.0 * (value / total)).toFloat()
+                            val sweep = (rawSweep - gapDeg).coerceAtLeast(1f)
+                            val color = chartPalette[index % chartPalette.size]
+                                .copy(alpha = if (selected == null || selected == index) 1f else 0.35f)
+                            if (donut) {
+                                drawArc(
+                                    color = color,
+                                    startAngle = start + gapDeg / 2f,
+                                    sweepAngle = sweep,
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = bounds,
+                                    style = Stroke(width = ringWidth, cap = StrokeCap.Butt),
+                                )
+                            } else {
+                                drawArc(
+                                    color = color,
+                                    startAngle = start + gapDeg / 2f,
+                                    sweepAngle = sweep,
+                                    useCenter = true,
+                                )
+                            }
+                            start += rawSweep
+                        }
+                    }
+
+                    if (donut) {
+                        val activeValue = selected?.let { segments[it].second } ?: total
+                        val activeLabel = selected?.let { segments[it].first }
+                            ?: values.text("centerLabel").ifBlank { stringResource(R.string.chat_a2ui_total) }
+                        val centerFmt = when (format) {
+                            "currency" -> "currency"
+                            "percent" -> "percent"
+                            else -> "compact"
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 24.dp),
+                        ) {
+                            Text(
+                                text = formatChartValue(activeValue, centerFmt, unit),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = colors.onSurface,
+                                maxLines = 1,
                             )
-                        } else {
-                            drawArc(
-                                color = color,
-                                startAngle = start + gapDeg / 2f,
-                                sweepAngle = sweep,
-                                useCenter = true,
+                            Text(
+                                text = activeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
                             )
                         }
-                        start += rawSweep
-                    }
-                }
-
-                if (donut) {
-                    val activeValue = selected?.let { segments[it].second } ?: total
-                    val activeLabel = selected?.let { segments[it].first }
-                        ?: values.text("centerLabel").ifBlank { stringResource(R.string.chat_a2ui_total) }
-                    val centerFmt = when (format) {
-                        "currency" -> "currency"
-                        "percent" -> "percent"
-                        else -> "compact"
-                    }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 24.dp),
-                    ) {
-                        Text(
-                            text = formatChartValue(activeValue, centerFmt, unit),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = colors.onSurface,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = activeLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                        )
                     }
                 }
             }
+            val legend: @Composable (Modifier) -> Unit = { legendModifier ->
+                Column(
+                    modifier = legendModifier
+                        .background(wellBg, MaterialTheme.shapes.medium)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    segments.forEachIndexed { index, (label, value) ->
+                        val share = value / total
+                        val sharePct = if (share < 0.1) {
+                            String.format(Locale.US, "%.1f%%", share * 100.0)
+                        } else {
+                            String.format(Locale.US, "%.0f%%", share * 100.0)
+                        }
+                        val rowFmt = if (format == "currency") "currency" else "compact"
+                        val isDimmed = selected != null && selected != index
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .background(wellBg, MaterialTheme.shapes.medium)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                segments.forEachIndexed { index, (label, value) ->
-                    val share = value / total
-                    val sharePct = if (share < 0.1) {
-                        String.format(Locale.US, "%.1f%%", share * 100.0)
-                    } else {
-                        String.format(Locale.US, "%.0f%%", share * 100.0)
-                    }
-                    val rowFmt = if (format == "currency") "currency" else "compact"
-                    val isDimmed = selected != null && selected != index
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.extraSmall)
-                            .selectable(selected == index) {
-                                selected = if (selected == index) null else index
-                            }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(8.dp)
-                                .background(
-                                    chartPalette[index % chartPalette.size].copy(alpha = if (isDimmed) 0.35f else 1f),
-                                    CircleShape,
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.extraSmall)
+                                .selectable(selected == index) {
+                                    selected = if (selected == index) null else index
+                                }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .background(
+                                        chartPalette[index % chartPalette.size].copy(alpha = if (isDimmed) 0.35f else 1f),
+                                        CircleShape,
+                                    ),
+                            )
+                            Text(
+                                text = label,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant.copy(alpha = if (isDimmed) 0.5f else 1f),
+                            )
+                            Text(
+                                text = formatChartValue(value, rowFmt, if (rowFmt == "currency") "" else unit),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum",
                                 ),
-                        )
-                        Text(
-                            text = label,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant.copy(alpha = if (isDimmed) 0.5f else 1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = formatChartValue(value, rowFmt, if (rowFmt == "currency") "" else unit),
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = colors.onSurface.copy(alpha = if (isDimmed) 0.5f else 1f),
-                        )
-                        Text(
-                            text = "($sharePct)",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = colors.onSurfaceVariant,
-                            textAlign = TextAlign.End,
-                        )
+                                color = colors.onSurface.copy(alpha = if (isDimmed) 0.5f else 1f),
+                            )
+                            Text(
+                                text = "($sharePct)",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = colors.onSurfaceVariant,
+                                textAlign = TextAlign.End,
+                            )
+                        }
                     }
+                }
+            }
+            if (sideBySide) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    plot()
+                    legend(Modifier.weight(1f))
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    plot()
+                    legend(Modifier.fillMaxWidth())
                 }
             }
         }

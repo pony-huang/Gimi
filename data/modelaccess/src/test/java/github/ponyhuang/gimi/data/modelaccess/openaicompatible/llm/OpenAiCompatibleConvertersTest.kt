@@ -21,6 +21,48 @@ class OpenAiCompatibleConvertersTest {
 
     private fun request(vararg contents: Content) = LlmRequest(contents = contents.toList())
 
+    @Test
+    fun qwenDocumentReferencesBecomeSeparateSystemMessagesBeforeEachUserTurn() {
+        fun turn(text: String, vararg ids: String) = Content(
+            role = Role.USER,
+            parts = listOf(Part(text = text)) + ids.map {
+                Part(fileData = FileData(fileUri = "gimi-file://qwen/$it", mimeType = "application/pdf"))
+            },
+        )
+        val converted = request(
+            turn("Summarize", "file-fe-a", "file-fe-b"),
+            Content(role = Role.MODEL, parts = listOf(Part(text = "Summary"))),
+            turn("Compare", "file-fe-c"),
+        ).toChatCompletionRequest("qwen-long", qwenDocumentModel = true)
+        assertEquals(
+            listOf("system", "system", "user", "assistant", "system", "user"),
+            converted.messages.map { it.role },
+        )
+        assertEquals(
+            listOf("You are a helpful assistant.", "fileid://file-fe-a,fileid://file-fe-b",
+                "Summarize", "Summary", "fileid://file-fe-c", "Compare")
+                .map(::JsonPrimitive),
+            converted.messages.map { it.content },
+        )
+    }
+
+    @Test
+    fun qwenDocTurboReferencesOnlyTheMostRecentDocumentAcrossHistory() {
+        val contents = listOf("old", "new").map { id ->
+            Content(role = Role.USER, parts = listOf(
+                Part(text = "Analyze $id"),
+                Part(fileData = FileData(fileUri = "gimi-file://qwen/file-fe-$id", mimeType = "application/pdf")),
+            ))
+        }
+        val messages = request(*contents.toTypedArray())
+            .toChatCompletionRequest("qwen-doc-turbo", qwenDocumentModel = true).messages
+        assertEquals(
+            listOf("You are a helpful assistant.", "fileid://file-fe-new").map(::JsonPrimitive),
+            messages.filter { it.role == "system" }.map { it.content },
+        )
+        assertEquals(JsonPrimitive("Analyze new"), messages.last().content)
+    }
+
     private fun blocksOf(
         request: LlmRequest,
         messageIndex: Int,

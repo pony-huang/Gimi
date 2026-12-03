@@ -8,17 +8,14 @@ import com.google.adk.kt.types.Schema
 import com.google.adk.kt.types.Type
 import github.ponyhuang.gimi.domain.environment.EnvironmentFileBridge
 import github.ponyhuang.gimi.domain.environment.EnvironmentRepository
-import github.ponyhuang.gimi.domain.skills.repository.SkillSnapshotFailure
-import github.ponyhuang.gimi.domain.skills.repository.SkillSnapshotRepository
+import github.ponyhuang.gimi.domain.skills.repository.SkillLibraryFailure
+import github.ponyhuang.gimi.domain.skills.repository.LOCAL_SKILL_DIRECTORY
 import java.io.IOException
 import javax.inject.Inject
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 
 /** 技能准备与文件交换的 Agent 入口，复用环境工具集的发现与授权链路。 */
 class EnvironmentBridgeTools @Inject constructor(
     private val bridge: EnvironmentFileBridge,
-    private val snapshots: SkillSnapshotRepository,
     private val environment: EnvironmentRepository,
 ) {
     fun tools(): List<BaseTool> = listOf(
@@ -38,7 +35,7 @@ class EnvironmentBridgeTools @Inject constructor(
         )
 
         override suspend fun execute(context: ToolContext, args: Map<String, Any?>): Any {
-            if (!environment.status().let { it.enabled && it.runtimeUsable }) return mapOf("error_code" to "EnvironmentUnavailable", "error" to "Use get_environment_status to diagnose local runtime availability.")
+            if (!environment.status().let { it.installed && it.enabled && it.runtimeUsable }) return mapOf("error_code" to "EnvironmentUnavailable", "error" to "Use get_environment_status to diagnose local runtime availability.")
             val key = context.session.key
             val session = "${key.userId.length}:${key.userId}${requireNotNull(key.id)}"
             fun argument(name: String) = (args[name] as? String)?.takeIf { it.isNotBlank() }
@@ -46,19 +43,20 @@ class EnvironmentBridgeTools @Inject constructor(
             return try {
                 when (toolName) {
                     "prepare_skill" -> {
-                        val archive = snapshots.export(argument("name"))
-                        val path = try { bridge.prepareSkill(session, archive) }
-                            finally { withContext(NonCancellable) { snapshots.release(archive) } }
+                        val path = bridge.prepareSkill(session, argument("name"))
                         mapOf("skill_path" to path, "dependencies" to "Inspect requirements.txt/package.json and check installed interpreters before executing.")
                     }
                     "import_file_to_environment" -> mapOf("path" to bridge.importFile(session, argument("source"), argument("name")))
                     else -> mapOf("app_path" to bridge.publishFile(session, argument("path")))
                 }
-            } catch (error: SkillSnapshotFailure) {
-                val hint = if (error.reason == SkillSnapshotFailure.Reason.NotInstalled)
-                    "Install the downloaded skill into the App library with install_skill before prepare_skill."
-                else "Enable this skill in App skill settings."
-                mapOf("error_code" to "Skill${error.reason.name}", "error" to hint)
+            } catch (error: SkillLibraryFailure) {
+                val (code, hint) = when (error.reason) {
+                    SkillLibraryFailure.Reason.NotInstalled -> "SkillNotInstalled" to "Use list_skills to check the skill library. Install the skill in $LOCAL_SKILL_DIRECTORY before prepare_skill."
+                    SkillLibraryFailure.Reason.Disabled -> "SkillDisabled" to "Enable this skill in Skills settings."
+                    SkillLibraryFailure.Reason.EnvironmentUnavailable -> "EnvironmentUnavailable" to "Use get_environment_status to diagnose local runtime availability."
+                    else -> "SkillStorageFailure" to "Could not prepare the installed skill."
+                }
+                mapOf("error_code" to code, "error" to hint)
             } catch (error: IOException) {
                 mapOf("error" to "File exchange failed. Check destination before retrying publication.")
             } catch (error: IllegalArgumentException) {

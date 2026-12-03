@@ -13,10 +13,10 @@ sealed interface SkillsDestination : NavKey {
 
 /** Resolves skills-owned destinations. */
 @Composable
-fun SkillsEntryProvider(destination: NavKey, onBack: () -> Unit): Boolean =
+fun SkillsEntryProvider(destination: NavKey, onBack: () -> Unit, onOpenLocalEnvironment: () -> Unit): Boolean =
     when (destination) {
         SkillsDestination.Settings -> {
-            SkillsSettingsRoute(onBack = onBack)
+            SkillsSettingsRoute(onBack = onBack, onOpenLocalEnvironment = onOpenLocalEnvironment)
             true
         }
 

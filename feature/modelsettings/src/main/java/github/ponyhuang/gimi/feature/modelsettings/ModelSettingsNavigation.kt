@@ -4,7 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.navigation3.runtime.NavKey
 import github.ponyhuang.gimi.domain.modelcatalog.model.DefaultModelRole
 import github.ponyhuang.gimi.feature.modelsettings.add.AddServiceRoute
+import github.ponyhuang.gimi.feature.modelsettings.defaults.DefaultModelPickerRoute
 import github.ponyhuang.gimi.feature.modelsettings.defaults.DefaultModelSettingsRoute
+import github.ponyhuang.gimi.feature.modelsettings.defaults.DefaultVoicePickerRoute
+import github.ponyhuang.gimi.feature.modelsettings.defaults.DefaultVoiceTarget
 import github.ponyhuang.gimi.feature.modelsettings.detail.ServiceDetailRoute
 import github.ponyhuang.gimi.feature.modelsettings.list.ModelServiceListRoute
 import kotlinx.serialization.Serializable
@@ -44,6 +47,22 @@ sealed interface ModelSettingsDestination : NavKey {
      */
     @Serializable
     data class Defaults(val openRole: DefaultModelRole? = null) : ModelSettingsDestination
+
+    /**
+     * 默认模型设置中的音色管理与选择全屏子页面。
+     *
+     * @property target 目标音色能力（TTS 或 Realtime）。
+     */
+    @Serializable
+    data class VoicePicker(val target: DefaultVoiceTarget) : ModelSettingsDestination
+
+    /**
+     * 默认模型设置中的模型选择全屏子页面（不支持新增模型）。
+     *
+     * @property role 目标默认模型用途。
+     */
+    @Serializable
+    data class ModelPicker(val role: DefaultModelRole) : ModelSettingsDestination
 }
 
 /** Resolves model-settings destinations and owns their internal transitions. */
@@ -96,13 +115,34 @@ fun ModelSettingsEntryProvider(
         DefaultModelSettingsRoute(
             onBack = onBack,
             openRole = destination.openRole,
-            onAddService = { role ->
-                navigate(ModelSettingsDestination.AddService(origin = role))
+            onOpenModelPicker = { role ->
+                navigate(ModelSettingsDestination.ModelPicker(role))
+            },
+            onOpenVoicePicker = { target ->
+                navigate(ModelSettingsDestination.VoicePicker(target))
             },
         )
         true
     }
 
+    is ModelSettingsDestination.ModelPicker -> {
+        DefaultModelPickerRoute(
+            role = destination.role,
+            onBack = onBack,
+            onAddService = {
+                navigate(ModelSettingsDestination.AddService(origin = destination.role))
+            },
+        )
+        true
+    }
+
+    is ModelSettingsDestination.VoicePicker -> {
+        DefaultVoicePickerRoute(
+            target = destination.target,
+            onBack = onBack,
+        )
+        true
+    }
 
     else -> false
 }

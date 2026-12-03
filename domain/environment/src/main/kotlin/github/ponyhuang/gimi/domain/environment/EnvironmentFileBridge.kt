@@ -4,5 +4,5 @@ package github.ponyhuang.gimi.domain.environment
 interface EnvironmentFileBridge {
     suspend fun importFile(session: String, source: String, name: String): String
     suspend fun publishFile(session: String, path: String): String
-    suspend fun prepareSkill(session: String, archivePath: String): String
+    suspend fun prepareSkill(session: String, name: String): String
 }

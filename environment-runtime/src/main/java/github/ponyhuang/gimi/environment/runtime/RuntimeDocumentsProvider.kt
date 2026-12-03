@@ -105,7 +105,7 @@ class RuntimeDocumentsProvider : DocumentsProvider() {
     }
 
     companion object {
-        const val AUTHORITY = "github.ponyhuang.gimi.environment.runtime.documents"
+        const val AUTHORITY = "${BuildConfig.APPLICATION_ID}.documents"
         const val ROOT_ID = "local"
         const val ROOT_DOCUMENT_ID = "root:"
         private val TEXT_EXTENSIONS = setOf("txt", "md", "py", "sh", "kt", "java", "js", "ts", "log", "csv", "yaml", "yml", "toml", "ini", "conf")

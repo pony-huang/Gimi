@@ -61,7 +61,7 @@ fun EnvironmentScreen(page: EnvironmentDestination, state: EnvironmentUiState, a
             EnvironmentDestination.Overview -> {
                 PreferenceSectionTitle(stringResource(R.string.environment_title))
                 PreferenceGroupCard {
-                    PreferenceListItem(icon = Icons.Default.PhoneAndroid, title = stringResource(R.string.environment_local),
+                    PreferenceListItem(icon = Icons.Default.PhoneAndroid, title = stringResource(R.string.environment_agent_local_execution),
                         onClick = if (state.local.updateRequired || !state.local.connectionAvailable) ({ navigate(EnvironmentDestination.Local) }) else null,
                         subtitle = stringResource(when {
                             state.local.updateRequired -> R.string.environment_update_required
@@ -159,7 +159,7 @@ fun EnvironmentScreen(page: EnvironmentDestination, state: EnvironmentUiState, a
         dismissButton = { TextButton(onClick = actions.dismiss) { Text(stringResource(R.string.environment_cancel)) } })
     if (state.confirmUpdate) AlertDialog(onDismissRequest = actions.dismissUpdate,
         title = { Text(stringResource(R.string.environment_update_title)) },
-        text = { Text(stringResource(R.string.environment_update_body)) },
+        text = { Text(stringResource(if (state.local.terminalActive) R.string.environment_update_terminal_body else R.string.environment_update_body)) },
         confirmButton = { TextButton(onClick = actions.update, enabled = !state.busy) { Text(stringResource(R.string.environment_stop_update)) } },
         dismissButton = { TextButton(onClick = actions.dismissUpdate, enabled = !state.busy) { Text(stringResource(R.string.environment_cancel)) } })
 }
@@ -258,6 +258,13 @@ private fun RuntimeComponentCard(status: EnvironmentStatus, busy: Boolean, onUpd
             }
             if (status.available) TextButton(onClick = onSettings, modifier = Modifier.padding(horizontal = 20.dp)) {
                 Text(stringResource(R.string.environment_background_settings))
+            }
+            if (status.terminalActive) {
+                Text(
+                    stringResource(R.string.environment_terminal_active),
+                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (status.updateRequired || status.updateAvailable) {
                 Text(stringResource(if (status.updateRequired) R.string.environment_update_required else R.string.environment_update_available),

@@ -25,8 +25,10 @@ fun DefaultModelSettingsRoute(
     onBack: () -> Unit,
     /** 进入即打开某用途的选择器；用于通话页「去配置」与用途选择器补配返回。 */
     openRole: DefaultModelRole? = null,
-    /** 从选择器的空态进入添加服务；保存后宿主回到本页并再次打开该用途选择器。 */
-    onAddService: (DefaultModelRole) -> Unit = {},
+    /** 打开全屏模型选择子页面。 */
+    onOpenModelPicker: (DefaultModelRole) -> Unit = {},
+    /** 打开全屏音色管理与选择子页面（TTS 或 Realtime）。 */
+    onOpenVoicePicker: (DefaultVoiceTarget) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: DefaultModelSettingsViewModel = hiltViewModel(),
 ) {
@@ -37,13 +39,7 @@ fun DefaultModelSettingsRoute(
     LaunchedEffect(openRole) {
         if (openRole != null && consumedRole != openRole) {
             consumedRole = openRole
-            when (openRole) {
-                DefaultModelRole.Realtime -> viewModel.showDialog(DefaultModelDialog.RealtimeModel)
-                DefaultModelRole.Assistant -> viewModel.showDialog(DefaultModelDialog.Assistant)
-                DefaultModelRole.Fast -> viewModel.showDialog(DefaultModelDialog.Fast)
-                DefaultModelRole.SpeechRecognition -> viewModel.showDialog(DefaultModelDialog.Speech)
-                DefaultModelRole.SpeechSynthesis -> viewModel.showDialog(DefaultModelDialog.Tts)
-            }
+            onOpenModelPicker(openRole)
         }
     }
 
@@ -62,26 +58,13 @@ fun DefaultModelSettingsRoute(
         style = PreferenceStyle.Compact,
         title = stringResource(R.string.modelsettings_defaults_screen_title),
         onBack = onBack,
+        modifier = modifier,
     ) { scaffoldModifier ->
         DefaultModelSettingsScreen(
             state = state,
-            onAction = viewModel::onAction,
-            onAddService = { dialog ->
-                viewModel.onAction(DefaultModelSettingsAction.DismissDialog)
-                dialog.toRole()?.let(onAddService)
-            },
+            onOpenModelPicker = onOpenModelPicker,
+            onOpenVoicePicker = onOpenVoicePicker,
             modifier = scaffoldModifier,
         )
     }
-}
-
-/** 用途选择器到默认角色的映射；对话方式、链路与音色选择器没有补配流程。 */
-private fun DefaultModelDialog.toRole(): DefaultModelRole? = when (this) {
-    DefaultModelDialog.Assistant -> DefaultModelRole.Assistant
-    DefaultModelDialog.Fast -> DefaultModelRole.Fast
-    DefaultModelDialog.Speech -> DefaultModelRole.SpeechRecognition
-    DefaultModelDialog.Tts -> DefaultModelRole.SpeechSynthesis
-    DefaultModelDialog.RealtimeModel -> DefaultModelRole.Realtime
-    DefaultModelDialog.TtsVoice,
-    DefaultModelDialog.RealtimeVoice -> null
 }

@@ -8,7 +8,7 @@ android {
 }
 
 dependencies {
-    // VoicePickerPage / VoicePickerDialog 是经 AGENTS.md 豁免的共享业务组件：公开签名使用 domain:voice 的
+    // VoicePickerPage 及音色展示辅助函数是经 AGENTS.md 豁免的共享业务组件：公开签名使用 domain:voice 的
     // TtsVoice/VoiceCategory/VoiceGender，需要把领域类型传递给消费方编译类路径。
     api(project(":domain:voice"))
     implementation(platform(libs.androidx.compose.bom))

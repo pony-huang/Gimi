@@ -225,6 +225,34 @@ abstract class ModelAccessModule {
             )
 
         @Provides
+        @IntoSet
+        fun provideDeepSeekOpenAiFileClient(
+            client: github.ponyhuang.gimi.data.modelaccess.file.DeepSeekOpenAiFileClient,
+        ): github.ponyhuang.gimi.data.modelaccess.file.FileProtocolClient = client
+
+        @Provides
+        @IntoSet
+        fun provideDeepSeekAnthropicFileClient(
+            client: github.ponyhuang.gimi.data.modelaccess.file.DeepSeekAnthropicFileClient,
+        ): github.ponyhuang.gimi.data.modelaccess.file.FileProtocolClient = client
+
+        @Provides
+        @IntoSet
+        fun provideQwenFileClient(
+            client: github.ponyhuang.gimi.data.modelaccess.file.QwenFileClient,
+        ): github.ponyhuang.gimi.data.modelaccess.file.FileProtocolClient = client
+
+        @Provides
+        @Singleton
+        @IntoSet
+        fun provideKimiFileClient(
+            directoryResolver: AppDirectoryResolver,
+        ): github.ponyhuang.gimi.data.modelaccess.file.FileProtocolClient =
+            github.ponyhuang.gimi.data.modelaccess.file.KimiFileClient(
+                directoryResolver.resolve(ModelAccessStorage.VendorFiles, create = true),
+            )
+
+        @Provides
         @Singleton
         fun provideOpenAiCompatibleChatProtocol(
             okHttpClient: OkHttpClient,
@@ -246,9 +274,19 @@ abstract class ModelAccessModule {
 
         @Provides
         @Singleton
+        fun provideMinimaxPendingVoiceStore(
+            directoryResolver: AppDirectoryResolver,
+        ): github.ponyhuang.gimi.data.modelaccess.minimax.speech.MinimaxPendingVoiceStore =
+            github.ponyhuang.gimi.data.modelaccess.minimax.speech.MinimaxPendingVoiceStore(
+                directoryResolver.resolve(ModelAccessStorage.MinimaxPendingVoices, create = true),
+            )
+
+        @Provides
+        @Singleton
         @IntoSet
         fun provideMinimaxVoiceProvider(
             okHttpClient: OkHttpClient,
-        ): TtsVoiceProvider = MinimaxVoiceProvider(okHttpClient)
+            pendingVoiceStore: github.ponyhuang.gimi.data.modelaccess.minimax.speech.MinimaxPendingVoiceStore,
+        ): TtsVoiceProvider = MinimaxVoiceProvider(okHttpClient, pendingVoiceStore = pendingVoiceStore)
     }
 }

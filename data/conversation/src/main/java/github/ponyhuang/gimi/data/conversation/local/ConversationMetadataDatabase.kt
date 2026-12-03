@@ -100,19 +100,25 @@ interface ConversationMetadataDao {
 /** 一条已上传到厂商文件服务的注册记录；fileId 是厂商侧真源，本地另存归档绑定供打开兜底。 */
 @Entity(
     tableName = "uploaded_files",
-    indices = [
-        Index(value = ["vendor"], name = "index_uploaded_files_vendor"),
-    ],
+    primaryKeys = ["vendor", "connectionScope", "fileId"],
 )
 data class UploadedFileEntity(
-    @PrimaryKey
     val fileId: String,
     val vendor: String,
     val displayName: String,
     val mimeType: String,
     val bytes: Long,
     val createdAtEpochSeconds: Long,
-    /** 绑定的本地归档副本路径；发送归档或下载兜底成功时回写，null 表示尚无绑定。 */
+    val localPath: String? = null,
+    val connectionScope: String = "",
+)
+
+/** 会话引用的本地文档正文及归档绑定，独立于厂商的远端文件列表。 */
+@Entity(tableName = "extracted_documents", primaryKeys = ["vendor", "fileId"])
+data class ExtractedDocumentEntity(
+    val vendor: String,
+    val fileId: String,
+    val text: String,
     val localPath: String? = null,
 )
 
@@ -121,25 +127,50 @@ interface UploadedFileDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: UploadedFileEntity)
 
-    @Query("SELECT * FROM uploaded_files WHERE vendor = :vendor ORDER BY createdAtEpochSeconds DESC")
-    fun observeForVendor(vendor: String): Flow<List<UploadedFileEntity>>
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertNew(entities: List<UploadedFileEntity>)
 
-    /** 查询 fileId 绑定的本地归档副本路径；无记录或无绑定时返回 null。 */
-    @Query("SELECT localPath FROM uploaded_files WHERE fileId = :fileId AND vendor = :vendor")
+    @Query("SELECT * FROM uploaded_files WHERE vendor = :vendor AND connectionScope = :scope ORDER BY createdAtEpochSeconds DESC")
+    fun observeForScope(vendor: String, scope: String): Flow<List<UploadedFileEntity>>
+
+    // 旧会话引用只有 vendor 和 fileId。出现多个连接记录时，不猜测本地归档归属。
+    @Query("SELECT CASE WHEN COUNT(localPath) = 1 THEN MAX(localPath) END FROM uploaded_files WHERE fileId = :fileId AND vendor = :vendor")
     suspend fun localPath(fileId: String, vendor: String): String?
 
-    /** 回写本地归档绑定；记录不存在时无行可改，静默幂等。 */
-    @Query("UPDATE uploaded_files SET localPath = :localPath WHERE fileId = :fileId AND vendor = :vendor")
+    @Query("""
+        UPDATE uploaded_files SET localPath = :localPath WHERE fileId = :fileId AND vendor = :vendor
+        AND (SELECT COUNT(*) FROM uploaded_files WHERE fileId = :fileId AND vendor = :vendor) = 1
+    """)
     suspend fun bindLocalPath(fileId: String, vendor: String, localPath: String)
 
-    /** 厂商侧文件被删除后移除本地记录；不存在时静默幂等。 */
-    @Query("DELETE FROM uploaded_files WHERE fileId = :fileId AND vendor = :vendor")
-    suspend fun delete(fileId: String, vendor: String)
+    @Query("SELECT * FROM extracted_documents WHERE fileId = :fileId AND vendor = :vendor")
+    suspend fun extractedDocument(fileId: String, vendor: String): ExtractedDocumentEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun storeExtractedDocument(document: ExtractedDocumentEntity)
+
+    @Query("UPDATE extracted_documents SET localPath = :localPath WHERE fileId = :fileId AND vendor = :vendor")
+    suspend fun bindExtractedDocumentPath(fileId: String, vendor: String, localPath: String): Int
+
+    @Query("DELETE FROM uploaded_files WHERE fileId = :fileId AND vendor = :vendor AND connectionScope = :scope")
+    suspend fun delete(fileId: String, vendor: String, scope: String)
+
+    @Query("""
+        DELETE FROM uploaded_files WHERE fileId = :fileId AND vendor = :vendor
+        AND connectionScope = :scope AND createdAtEpochSeconds = :createdAt
+    """)
+    suspend fun deleteSnapshotEntry(fileId: String, vendor: String, scope: String, createdAt: Long)
+
+    @Transaction
+    suspend fun reconcile(additions: List<UploadedFileEntity>, stale: List<UploadedFileEntity>) {
+        stale.forEach { deleteSnapshotEntry(it.fileId, it.vendor, it.connectionScope, it.createdAtEpochSeconds) }
+        insertNew(additions)
+    }
 }
 
 @Database(
-    entities = [ConversationMetadataEntity::class, UploadedFileEntity::class],
-    version = 8,
+    entities = [ConversationMetadataEntity::class, UploadedFileEntity::class, ExtractedDocumentEntity::class],
+    version = 10,
     exportSchema = false,
 )
 abstract class ConversationMetadataDatabase : RoomDatabase() {
@@ -159,6 +190,46 @@ abstract class ConversationMetadataDatabase : RoomDatabase() {
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE uploaded_files ADD COLUMN localPath TEXT")
+            }
+        }
+
+        /**
+         * 8 → 9：为 uploaded_files 增加可空的抽取文本列（EXTRACTED_TEXT 模式的内容真源）。
+         * 与 7 → 8 同理：新增一列非破坏性，默认 NULL 与 Kotlin 默认值对齐。
+         */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE uploaded_files ADD COLUMN extractedText TEXT")
+            }
+        }
+
+        /** 旧记录没有连接标识，保留历史归档绑定，等待各连接下次刷新重建列表。 */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE extracted_documents (
+                        vendor TEXT NOT NULL, fileId TEXT NOT NULL, text TEXT NOT NULL, localPath TEXT,
+                        PRIMARY KEY (vendor, fileId)
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    INSERT INTO extracted_documents (vendor, fileId, text, localPath)
+                    SELECT vendor, fileId, extractedText, localPath FROM uploaded_files WHERE extractedText IS NOT NULL
+                """.trimIndent())
+                db.execSQL("""
+                    CREATE TABLE uploaded_files_scoped (
+                        fileId TEXT NOT NULL, vendor TEXT NOT NULL, displayName TEXT NOT NULL,
+                        mimeType TEXT NOT NULL, bytes INTEGER NOT NULL, createdAtEpochSeconds INTEGER NOT NULL,
+                        localPath TEXT, connectionScope TEXT NOT NULL, PRIMARY KEY (vendor, connectionScope, fileId)
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    INSERT INTO uploaded_files_scoped
+                    SELECT fileId, vendor, displayName, mimeType, bytes, createdAtEpochSeconds, localPath, ''
+                    FROM uploaded_files WHERE localPath IS NOT NULL AND extractedText IS NULL
+                """.trimIndent())
+                db.execSQL("DROP TABLE uploaded_files")
+                db.execSQL("ALTER TABLE uploaded_files_scoped RENAME TO uploaded_files")
             }
         }
     }

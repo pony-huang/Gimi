@@ -60,6 +60,7 @@ class AttachmentSelectionPolicyTest {
         mimeType = when (category) {
             AttachmentCategory.IMAGE -> "image/jpeg"
             AttachmentCategory.AUDIO -> "audio/mpeg"
+            AttachmentCategory.VIDEO -> "video/mp4"
             AttachmentCategory.DOCUMENT -> "application/pdf"
         },
         sizeBytes = 1L,

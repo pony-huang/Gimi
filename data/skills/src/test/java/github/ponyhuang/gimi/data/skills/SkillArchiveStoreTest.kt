@@ -5,6 +5,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlin.io.path.createTempDirectory
 import kotlinx.coroutines.test.runTest
@@ -17,16 +18,14 @@ import org.junit.Test
 
 class SkillArchiveStoreTest {
     private lateinit var testRoot: File
-    private lateinit var skillsRoot: File
     private lateinit var stagingRoot: File
     private lateinit var store: SkillArchiveStore
 
     @Before
     fun setUp() {
         testRoot = createTempDirectory("skill-store-").toFile()
-        skillsRoot = File(testRoot, "skills")
         stagingRoot = File(testRoot, "staging")
-        store = SkillArchiveStore(skillsRoot, stagingRoot)
+        store = SkillArchiveStore(stagingRoot)
     }
 
     @After
@@ -42,27 +41,14 @@ class SkillArchiveStoreTest {
         assertEquals("搜索知乎", prepared.description)
         assertFalse(prepared.replacesExisting)
 
-        store.commit(prepared.id, allowReplace = false)
-
-        assertTrue(File(skillsRoot, "zhihu-search/SKILL.md").isFile)
-        assertEquals(listOf("zhihu-search"), store.listInstalled().map { it.name })
-    }
-
-    @Test
-    fun duplicateRequiresExplicitReplacementAndReplacesAtomically() = runTest {
-        val first = store.prepare(validArchive("demo", "旧描述"))
-        store.commit(first.id, allowReplace = false)
-        val replacement = store.prepare(validArchive("demo", "新描述"))
-
-        assertTrue(replacement.replacesExisting)
-        val failure = runCatching {
-            store.commit(replacement.id, allowReplace = false)
-        }.exceptionOrNull() as SkillImportFailure
-        assertEquals(SkillImportFailure.Reason.ReplacementNotAllowed, failure.reason)
-        assertEquals("旧描述", store.listInstalled().single().description)
-
-        store.commit(replacement.id, allowReplace = true)
-        assertEquals("新描述", store.listInstalled().single().description)
+        store.commit(prepared.id) { name, archive ->
+            assertEquals("zhihu-search", name)
+            ZipFile(archive).use { zip ->
+                assertEquals(setOf("SKILL.md", "scripts/example.py"), zip.entries().asSequence().map { it.name }.toSet())
+                assertEquals(0L, zip.getEntry("SKILL.md").time)
+            }
+        }
+        assertTrue(stagingRoot.listFiles().orEmpty().isEmpty())
     }
 
     @Test
@@ -77,7 +63,7 @@ class SkillArchiveStoreTest {
         }.exceptionOrNull() as SkillImportFailure
 
         assertEquals(SkillImportFailure.Reason.InvalidStructure, failure.reason)
-        assertTrue(store.listInstalled().isEmpty())
+        assertTrue(stagingRoot.listFiles().orEmpty().isEmpty())
     }
 
     @Test
@@ -107,7 +93,6 @@ class SkillArchiveStoreTest {
     @Test
     fun rejectsArchiveThatExceedsCompressedLimit() = runTest {
         store = SkillArchiveStore(
-            skillsRoot,
             stagingRoot,
             SkillArchiveLimits(
                 archiveBytes = 16,
@@ -126,7 +111,6 @@ class SkillArchiveStoreTest {
     @Test
     fun rejectsArchiveThatExceedsExtractedLimit() = runTest {
         store = SkillArchiveStore(
-            skillsRoot,
             stagingRoot,
             SkillArchiveLimits(
                 archiveBytes = 10_000,
@@ -145,7 +129,6 @@ class SkillArchiveStoreTest {
     @Test
     fun rejectsArchiveThatExceedsEntryLimit() = runTest {
         store = SkillArchiveStore(
-            skillsRoot,
             stagingRoot,
             SkillArchiveLimits(
                 archiveBytes = 10_000,
@@ -162,16 +145,47 @@ class SkillArchiveStoreTest {
     }
 
     @Test
-    fun removesOnlyInstalledSkill() = runTest {
+    fun readsCatalogArchive() = runTest {
+        val bytes = archive(
+            "demo/SKILL.md" to skillMd("demo", "Demo"),
+            "demo/.disabled" to "",
+        ).readBytes()
+
+        val names = store.read(
+            copyArchive = { path -> File(path).writeBytes(bytes) },
+            useFiles = { root -> root.walkTopDown().filter { it.isFile }.map { it.relativeTo(root).invariantSeparatorsPath }.sorted().toList() },
+        )
+
+        assertEquals(listOf("demo/.disabled", "demo/SKILL.md"), names)
+        assertTrue(stagingRoot.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun rejectsCatalogArchiveThatExceedsExtractedLimit() = runTest {
+        store = SkillArchiveStore(
+            stagingRoot,
+            catalogLimits = SkillArchiveLimits(archiveBytes = 10_000, extractedBytes = 10, entries = 10),
+        )
+        val bytes = archive("demo/SKILL.md" to skillMd("demo", "Demo")).readBytes()
+
+        val failure = runCatching {
+            store.read(copyArchive = { path -> File(path).writeBytes(bytes) }, useFiles = {})
+        }.exceptionOrNull() as SkillImportFailure
+
+        assertEquals(SkillImportFailure.Reason.ArchiveTooLarge, failure.reason)
+        assertTrue(stagingRoot.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun discardsOnlyTheSelectedTicket() = runTest {
         val prepared = store.prepare(validArchive("demo", "Demo"))
-        store.commit(prepared.id, allowReplace = false)
+        val other = store.prepare(validArchive("other", "Other"))
+        store.discard(prepared.id)
 
-        store.remove("demo")
-
-        assertTrue(store.listInstalled().isEmpty())
-        val failure = runCatching { store.remove("../outside") }
+        assertEquals(listOf(other.id), stagingRoot.listFiles().orEmpty().map { it.name })
+        val failure = runCatching { store.commit(prepared.id) { _, _ -> error("Discarded ticket") } }
             .exceptionOrNull() as SkillImportFailure
-        assertEquals(SkillImportFailure.Reason.InvalidSkillName, failure.reason)
+        assertEquals(SkillImportFailure.Reason.PreparedImportNotFound, failure.reason)
     }
 
     @Test
@@ -182,10 +196,12 @@ class SkillArchiveStoreTest {
             "repo-main/skills/demo/scripts/main.py" to "print('ok')",
             "repo-main/skills/other/SKILL.md" to skillMd("other", "Other"),
         ), directory = "repo-main/skills/demo")
-        store.commit(prepared.id, allowReplace = false)
-        assertEquals(listOf("demo"), store.listInstalled().map { it.name })
-        assertTrue(File(skillsRoot, "demo/scripts/main.py").isFile)
-        assertFalse(File(skillsRoot, "README.md").exists())
+        store.commit(prepared.id) { name, archive ->
+            assertEquals("demo", name)
+            ZipFile(archive).use { zip ->
+                assertEquals(setOf("SKILL.md", "scripts/main.py"), zip.entries().asSequence().map { it.name }.toSet())
+            }
+        }
     }
 
     @Test

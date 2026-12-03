@@ -12,8 +12,8 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.Model
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelCapability
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelServiceInstance
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelSelection
+import github.ponyhuang.gimi.domain.modelcatalog.model.FileIngestMode
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelServiceDraft
-import github.ponyhuang.gimi.domain.modelcatalog.model.RealtimeVoiceOverride
 import github.ponyhuang.gimi.domain.modelcatalog.model.ServiceCapability
 import github.ponyhuang.gimi.domain.modelcatalog.model.ServiceConnection
 import github.ponyhuang.gimi.domain.modelcatalog.usecase.toConnection
@@ -491,29 +491,22 @@ class ModelServiceConfigurationPersistenceTest {
         val repository = readyRepository()
         val instance = repository.saveNewInstance(openAiDraft(sharedApiKey = "fake-key"))!!
         val connectionId = instance.conversationConnection!!.id
-        val realtimeId = instance.connection(ServiceCapability.Realtime)!!.id
         repository.selectAssistantModel(ModelSelection(instance.id, connectionId, "gpt-4.1"))
         repository.selectSpeechModel(
             ModelSelection(instance.id, instance.connection(ServiceCapability.Recognition)!!.id, "whisper-1"),
         )
-        val realtimeSelection = ModelSelection(instance.id, realtimeId, "gpt-realtime-2.1")
-        repository.selectRealtimeModel(realtimeSelection)
-        repository.selectRealtimeVoice(RealtimeVoiceOverride(realtimeSelection, "cloned_voice_id"))
 
         val impact = repository.deletionImpact(instance.id)
         assertEquals(
-            setOf(DefaultModelRole.Assistant, DefaultModelRole.SpeechRecognition, DefaultModelRole.Realtime),
+            setOf(DefaultModelRole.Assistant, DefaultModelRole.SpeechRecognition),
             impact.roles.toSet(),
         )
-        assertTrue(impact.hasRealtimeVoiceBinding)
 
         assertTrue(repository.deleteInstance(instance.id))
         val restored = readyRepository()
         assertNull(restored.currentInstance(instance.id))
         assertNull(restored.currentAssistantSelection())
         assertNull(restored.currentSpeechSelection())
-        assertNull(restored.currentRealtimeSelection())
-        assertNull(restored.currentRealtimeVoice())
     }
 
     @Test
@@ -583,33 +576,6 @@ class ModelServiceConfigurationPersistenceTest {
     }
 
     @Test
-    fun realtimeDefaultSelectionAndVoiceSurviveRestart() = runBlocking {
-        val repository = readyRepository()
-        val instance = repository.saveNewInstance(
-            openAiDraft(sharedApiKey = "fake-key").let { draft ->
-                draft.copy(
-                    connections = draft.connections.map { connection ->
-                        if (connection.capability == ServiceCapability.Realtime) {
-                            connection.copy(models = listOf(Model("gpt-realtime-2.1", "gpt-realtime-2.1")))
-                        } else {
-                            connection
-                        }
-                    },
-                )
-            },
-        )!!
-        val selection = ModelSelection(
-            instance.id, instance.connection(ServiceCapability.Realtime)!!.id, "gpt-realtime-2.1",
-        )
-        val override = RealtimeVoiceOverride(selection, "cloned_voice_id")
-        repository.selectRealtimeModel(selection)
-        repository.selectRealtimeVoice(override)
-        val restored = readyRepository()
-        assertEquals(selection, restored.currentRealtimeSelection())
-        assertEquals(override, restored.currentRealtimeVoice())
-    }
-
-    @Test
     fun corruptConfigurationFallsBackToEmptyInstances() = runBlocking {
         readyRepository() // 先写入一份合法配置，再污染密文
         preferences.edit().putString("encrypted_configuration", "cipher:not-json").commit()
@@ -637,6 +603,29 @@ class ModelServiceConfigurationPersistenceTest {
         // 非 FILE_UPLOAD 模板拒绝写入，开关状态保持关闭。
         assertFalse(restored.setFileUploadEnabled(minimax.id, true))
         assertFalse(restored.currentInstance(minimax.id)?.isFileUploadEnabled == true)
+    }
+
+    @Test
+    fun qwenUploadPreferenceSurvivesReloadAndOnlyResolvesForDocumentModels() = runBlocking {
+        val repository = readyRepository()
+        val draft = lockedMessagesLegacyDraft(
+            "qwen", "https://maas.qianwenaiapi.com/compatible-mode/v1", "qwen-long",
+        )
+        val saved = repository.saveNewInstance(draft.copy(connections = draft.connections.map { connection ->
+            if (connection.capability != ServiceCapability.Conversation) connection
+            else connection.copy(models = connection.models + Model("qwen-plus", "qwen-plus"))
+        }))!!
+        assertTrue(repository.setFileUploadEnabled(saved.id, true))
+        val restored = readyRepository()
+        val connection = saved.connection(ServiceCapability.Conversation)!!
+        val document = ModelSelection(saved.id, connection.id, "qwen-long")
+        assertEquals(FileIngestMode.FILE_REFERENCE, restored.resolveChatModel(document)?.documentIngestMode)
+        assertEquals(
+            FileIngestMode.INLINE,
+            restored.resolveChatModel(document.copy(modelId = "qwen-plus"))?.documentIngestMode,
+        )
+        assertTrue(restored.setFileUploadEnabled(saved.id, false))
+        assertEquals(FileIngestMode.INLINE, restored.resolveChatModel(document)?.documentIngestMode)
     }
 
     @Test

@@ -78,6 +78,28 @@ class OfficialToolSupport @Inject constructor() {
             binding = OfficialToolBinding.LocalFunctions,
         ),
         OfficialToolSpec(
+            toolId = OfficialToolIds.MINIMAX_VOICE_CLONING,
+            templateId = "minimax",
+            protocols = setOf(ApiProtocol.OpenaiChatcompletions, ApiProtocol.Anthropic),
+            displayName = "MiniMax voice cloning",
+            staticFunctionIds = listOf(
+                OfficialToolIds.MINIMAX_CLONE_VOICE,
+                OfficialToolIds.MINIMAX_LIST_VOICES,
+            ),
+            // 音色克隆与查询通过独立 REST API 调用，函数名厂商唯一，可安全供其它模型使用。
+            canBeUsedAcrossModels = true,
+            binding = OfficialToolBinding.LocalFunctions,
+        ),
+        OfficialToolSpec(
+            toolId = OfficialToolIds.QWEN_VOICE_CLONING,
+            templateId = "qwen",
+            protocols = setOf(ApiProtocol.OpenaiChatcompletions, ApiProtocol.Anthropic),
+            displayName = "Qwen voice cloning",
+            staticFunctionIds = listOf(OfficialToolIds.QWEN_CLONE_VOICE, OfficialToolIds.QWEN_LIST_VOICES),
+            canBeUsedAcrossModels = true,
+            binding = OfficialToolBinding.LocalFunctions,
+        ),
+        OfficialToolSpec(
             toolId = OfficialToolIds.GEMINI_WEB_SEARCH,
             templateId = "gemini",
             protocols = setOf(ApiProtocol.Gemini),
@@ -147,14 +169,13 @@ class OfficialToolSupport @Inject constructor() {
     ): List<OfficialToolSpec> {
         val templateByInstance = sourceInstances.associateBy(ModelServiceInstance::id)
         val active = specsFor(templateId, protocol, modelId)
-            .filter { spec -> templateByInstance.values.any { it.canProvideOfficialTools() && it.templateId == spec.templateId } }
+            .filter { spec -> templateByInstance.values.any(spec::canBeProvidedBy) }
         val crossModel = all.filter { spec ->
             spec.templateId != templateId &&
                 spec.binding is OfficialToolBinding.LocalFunctions &&
                 spec.canBeUsedAcrossModels &&
                 templateByInstance.values.any { instance ->
-                    instance.templateId == spec.templateId &&
-                        instance.canProvideOfficialTools() &&
+                    spec.canBeProvidedBy(instance) &&
                         instance.conversationConnection?.let { spec.protocols.contains(it.protocol) } == true
                 }
         }

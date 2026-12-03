@@ -406,8 +406,7 @@ class InMemoryRealtimeVoiceCallControllerTest {
     }
 
     @Test
-    fun cascadedCallUsesConversationSpeechModelsAndVoice() = runTest {
-        val deepSeek = ModelSelection("deepseek", "speech", "deepseek-tts")
+    fun cascadedCallUsesGlobalSpeechModelsAndRememberedVoice() = runTest {
         val qwenTts = ModelSelection("qwen", "speech", "qwen-audio-3.1-tts-flash")
         val qwenAsr = ModelSelection("qwen", "speech", "qwen-audio-3.1-asr-flash-message")
         val configurations = mutableListOf<RealtimeVoiceConfiguration>()
@@ -416,14 +415,12 @@ class InMemoryRealtimeVoiceCallControllerTest {
             realtimeCatalog(null),
             NoRealtimeSupport,
             RecordingForeground(),
-            defaultsRepository(VoiceGlobalDefaults(cascadedSynthesisModel = deepSeek)),
-            overridesRepository(ConversationVoiceOverrides(
-                conversationId = "chat",
-                cascadedSynthesisModel = VoiceFieldOverride.Value(qwenTts),
-                cascadedRecognitionModel = VoiceFieldOverride.Value(qwenAsr),
-                cascadedVoice = VoiceFieldOverride.Value("baianran_v3.1"),
+            defaultsRepository(VoiceGlobalDefaults(
+                cascadedSynthesisModel = qwenTts,
+                cascadedRecognitionModel = qwenAsr,
             )),
-            lookup(),
+            overridesRepository(),
+            lookup(memory = mapOf((VoicePipeline.CASCADED to qwenTts) to "baianran_v3.1")),
         )
 
         controller.start("chat", null, "", VoiceConversationStyle.CHATBOT, VoicePipeline.CASCADED)

@@ -5,8 +5,10 @@ class PrepareRuntimeUpdateUseCase(private val repository: EnvironmentRepository)
     suspend operator fun invoke(stopRunning: Boolean = false): String? {
         val status = repository.status()
         check(!status.available || status.updateAvailable) { "Runtime update unavailable" }
-        if ((status.enabled || status.installing) && !stopRunning) return null
-        if (status.enabled || status.installing) repository.setEnabled(false)
+        if (status.enabled || status.installing || status.terminalActive) {
+            if (!stopRunning) return null
+            repository.stopForUpdate()
+        }
         return repository.companionApk()
     }
 }

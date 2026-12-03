@@ -31,8 +31,8 @@ enum class ReasoningEffort {
  * Persistent, per-conversation tool selection state.
  *
  * Official tool selection is stored at function granularity. Tool ids are
- * vendor-unique, so a single-level map suffices: a tool id only appears in
- * [enabledOfficialFunctionIds] when at least one of its functions is selected.
+ * vendor-unique. An empty set in [enabledOfficialFunctionIds] records a tool
+ * whose functions are all disabled. A missing entry represents a new tool.
  * When the available function list has not been loaded yet (e.g. before the
  * user opens the sub-page for the first time), we use [ALL_FUNCTIONS_MARKER]
  * as a sentinel meaning "every function of this tool is enabled" — it is
@@ -59,15 +59,17 @@ data class ConversationToolConfiguration(
         enabledOfficialFunctionIds(toolId).size
 
     /**
-     * First-encounter default: enable every supported tool by seeding each
-     * entry with the [ALL_FUNCTIONS_MARKER] sentinel. The actual function ids
+     * Enable newly available tools by seeding each missing entry with the
+     * [ALL_FUNCTIONS_MARKER] sentinel. Keep existing selections, including
+     * empty selections for disabled tools. The actual function ids
      * are loaded lazily by the UI; when the catalog answers, the caller must
      * invoke [expandOfficialFunctionsMarker] to resolve the sentinel into
      * concrete ids.
      */
     fun initializeOfficialFunctions(supportedToolIds: Set<String>): ConversationToolConfiguration {
-        if (enabledOfficialFunctionIds.keys.containsAll(supportedToolIds)) return this
-        val seeded = supportedToolIds.associateWith { setOf(ALL_FUNCTIONS_MARKER) }
+        val newToolIds = supportedToolIds - enabledOfficialFunctionIds.keys
+        if (newToolIds.isEmpty()) return this
+        val seeded = newToolIds.associateWith { setOf(ALL_FUNCTIONS_MARKER) }
         return copy(enabledOfficialFunctionIds = enabledOfficialFunctionIds + seeded)
     }
 

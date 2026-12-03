@@ -5,16 +5,27 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,38 +38,40 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import github.ponyhuang.gimi.core.designsystem.R
+import github.ponyhuang.gimi.domain.voice.model.CustomVoice
 import github.ponyhuang.gimi.domain.voice.model.TtsVoice
 import github.ponyhuang.gimi.domain.voice.model.VoiceCategory
 import github.ponyhuang.gimi.domain.voice.model.VoiceGender
 import github.ponyhuang.gimi.domain.voice.model.traits
 import github.ponyhuang.gimi.domain.voice.model.voiceGender
+import github.ponyhuang.gimi.ui.preference.PreferenceTextField
 import github.ponyhuang.gimi.ui.preference.preferenceCanvasColor
 import github.ponyhuang.gimi.ui.theme.GimiTheme
 
 /**
- * 音色选择页：抽屉内的纯选择界面，只挑选系统音色。
+ * 音色选择页：抽屉内的纯选择界面，展示当前模型绑定的自定义音色与内置音色。
  *
  * 这是**抽屉内的一页**，不自带 [GimiSheetBase] 外壳：宿主把本页放进同一个抽屉的
  * `AnimatedContent` 里，点返回箭头翻回来源设置页。标题行、搜索胶囊与列表由
  * [GimiSearchableSheetPage] 骨架统一给出——搜索不再常驻，点标题行尾的搜索图标
- * 原位展开成胶囊输入框，抽屉升高、列表收起、结果平铺；抽屉内**不提供新增音色**
- * 入口，自定义音色只能从设置页添加。
+ * 原位展开成胶囊输入框，抽屉升高、列表收起、结果平铺；抽屉内**不提供新增或删除音色**
+ * 入口，自定义音色的增删统一在默认模型设置子页面管理。
  *
  * 列表态按分类分组展示；搜索态平铺展示命中项，不区分分组。
  *
  * 模块归属说明（AGENTS.md 共享豁免，与 `LLMModelServiceIcon` 同类）：
- * 本组件与 `VoicePickerDialog` 共用同一套音色文案与领域类型，
- * 落在 `:core:designsystem` 避免两套实现分叉；页面版由 `:feature:chat` 消费，
- * 对话框版由 `:feature:modelsettings` 消费。
+ * 本组件及公开音色展示辅助函数与 `:feature:modelsettings` 的音色管理页共用同一套音色文案与领域类型，
+ * 落在 `:core:designsystem` 避免两套实现分叉。
  *
  * @param title 标题行标题（如「播放音色」）。
  * @param currentVoiceId 当前生效的音色 ID；为空表示使用厂商缺省音色。
- * @param options 当前模型可用的系统音色；列表已按模型过滤，组件不再做跨模型判断。
+ * @param options 当前模型可用的音色列表（含按模型绑定的自定义音色与系统音色）。
  * @param isLoading 音色表是否仍在加载；加载中不把空列表当成「没有内置音色」。
  * @param isSearching 是否处于搜索态；由宿主提升持有，宿主的返回键先收搜索。
  * @param onSearchingChange 进入/退出搜索态；退出后本页自动清空搜索词。
@@ -80,8 +93,14 @@ fun VoicePickerPage(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     initialQuery: String = "",
+    customVoices: List<CustomVoice> = emptyList(),
+    canManageCustomVoices: Boolean = false,
+    onAddCustomVoice: ((voiceId: String, displayName: String) -> Unit)? = null,
+    onDeleteCustomVoice: ((uid: String) -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf(initialQuery) }
+    var isAddDialogOpen by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf<CustomVoice?>(null) }
     // 退出搜索时统一清词：无论从胶囊 ✕ 还是宿主返回键退出，下次展开都不残留旧词。
     var wasSearching by remember { mutableStateOf(isSearching) }
     LaunchedEffect(isSearching) {
@@ -114,6 +133,14 @@ fun VoicePickerPage(
                 options = options,
                 isLoading = isLoading,
                 onPick = commit,
+                customVoices = customVoices,
+                canAddCustomVoice = canManageCustomVoices && onAddCustomVoice != null,
+                onOpenAddDialog = { isAddDialogOpen = true },
+                onRequestDelete = if (canManageCustomVoices && onDeleteCustomVoice != null) {
+                    { customVoice -> confirmDelete = customVoice }
+                } else {
+                    null
+                },
             )
         },
         searchContent = {
@@ -126,6 +153,30 @@ fun VoicePickerPage(
             )
         },
     )
+
+    if (isAddDialogOpen && onAddCustomVoice != null) {
+        AddCustomVoiceSheetDialog(
+            onDismiss = { isAddDialogOpen = false },
+            onConfirm = { voiceId, displayName ->
+                onAddCustomVoice(voiceId, displayName)
+                isAddDialogOpen = false
+            },
+        )
+    }
+
+    confirmDelete?.let { deleting ->
+        if (onDeleteCustomVoice != null) {
+            DeleteCustomVoiceSheetDialog(
+                voice = deleting,
+                isActive = deleting.voiceId == currentVoiceId,
+                onDismiss = { confirmDelete = null },
+                onConfirm = {
+                    onDeleteCustomVoice(deleting.uid)
+                    confirmDelete = null
+                },
+            )
+        }
+    }
 }
 
 @Composable
@@ -134,9 +185,15 @@ private fun VoiceListPanel(
     options: List<TtsVoice>,
     isLoading: Boolean,
     onPick: (String) -> Unit,
+    customVoices: List<CustomVoice> = emptyList(),
+    canAddCustomVoice: Boolean = false,
+    onOpenAddDialog: () -> Unit = {},
+    onRequestDelete: ((CustomVoice) -> Unit)? = null,
 ) {
     // 列表在抽屉主体内滚动：Column 里的 LazyColumn 需要显式上限，否则会拿到无限高度。
     val listMaxHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.6f).coerceAtMost(520.dp)
+
+    val hasUnlistedCustomCurrent = currentVoiceId.isNotBlank() && options.none { it.id == currentVoiceId }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         when {
@@ -145,7 +202,7 @@ private fun VoiceListPanel(
                 contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator() }
 
-            options.isEmpty() -> PickerEmptyText(
+            options.isEmpty() && !hasUnlistedCustomCurrent && !canAddCustomVoice -> PickerEmptyText(
                 text = stringResource(R.string.voice_picker_no_voices),
                 modifier = Modifier.heightIn(min = 120.dp, max = listMaxHeight),
             )
@@ -154,18 +211,78 @@ private fun VoiceListPanel(
                 modifier = Modifier.fillMaxWidth().heightIn(max = listMaxHeight),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
-                VoiceCategory.values().forEach { category ->
-                    val voices = options.filter { it.category == category }
-                    if (voices.isEmpty()) return@forEach
-                    item(key = "header/${category.name}") {
-                        VoiceGroupHeader(category)
-                    }
-                    items(voices, key = { it.id }) { voice ->
-                        VoicePickerRow(
-                            voice = voice,
-                            currentVoiceId = currentVoiceId,
-                            onPick = onPick,
+                if (canAddCustomVoice) {
+                    item(key = "add-custom-voice") {
+                        GimiPickerItemRow(
+                            title = stringResource(R.string.voice_picker_add_action),
+                            subtitle = "",
+                            selected = false,
+                            onClick = onOpenAddDialog,
+                            leading = {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                            trailing = {},
+                            role = Role.Button,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         )
+                    }
+                }
+                if (hasUnlistedCustomCurrent) {
+                    item(key = "header/unlisted-custom") {
+                        Text(
+                            text = stringResource(R.string.voice_picker_custom_group),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 12.dp, bottom = 4.dp),
+                        )
+                    }
+                    item(key = "unlisted-custom/$currentVoiceId") {
+                        GimiPickerItemRow(
+                            title = currentVoiceId,
+                            subtitle = stringResource(R.string.voice_picker_custom_subtitle),
+                            selected = true,
+                            onClick = { onPick(currentVoiceId) },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                VoiceCategory.entries.forEach { category ->
+                    if (category == VoiceCategory.Custom && customVoices.isNotEmpty() && onRequestDelete != null) {
+                        item(key = "header/${category.name}") {
+                            VoiceGroupHeader(category)
+                        }
+                        itemsIndexed(
+                            items = customVoices,
+                            key = { _, custom -> "custom/${custom.uid}" },
+                        ) { _, custom ->
+                            CustomVoicePickerRow(
+                                voice = custom,
+                                currentVoiceId = currentVoiceId,
+                                onPick = onPick,
+                                onDelete = { onRequestDelete(custom) },
+                            )
+                        }
+                    } else {
+                        val voices = options.filter { it.category == category }
+                        if (voices.isEmpty()) return@forEach
+                        item(key = "header/${category.name}") {
+                            VoiceGroupHeader(category)
+                        }
+                        // 自定义音色允许重复保存相同 voiceId，带上下标避免 LazyColumn 键冲突。
+                        itemsIndexed(
+                            items = voices,
+                            key = { index, voice -> "${category.name}/$index/${voice.id}" },
+                        ) { _, voice ->
+                            VoicePickerRow(
+                                voice = voice,
+                                currentVoiceId = currentVoiceId,
+                                onPick = onPick,
+                            )
+                        }
                     }
                 }
             }
@@ -183,7 +300,7 @@ private fun VoiceSearchPanel(
 ) {
     val normalizedQuery = query.trim()
     val visible = options.filter { voice ->
-        voice.searchText().contains(normalizedQuery, ignoreCase = true)
+        voice.voiceSearchText().contains(normalizedQuery, ignoreCase = true)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -209,7 +326,10 @@ private fun VoiceSearchPanel(
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
                 // 搜索结果平铺展示：搜索态是独立模式，分组标题只在列表态保留。
-                items(visible, key = { it.id }) { voice ->
+                itemsIndexed(
+                    items = visible,
+                    key = { index, voice -> "search/$index/${voice.id}" },
+                ) { _, voice ->
                     VoicePickerRow(
                         voice = voice,
                         currentVoiceId = currentVoiceId,
@@ -227,19 +347,137 @@ private fun VoicePickerRow(
     currentVoiceId: String,
     onPick: (String) -> Unit,
 ) {
-    // 副标题只保留能帮用户区分声音的两项信息：性别与声线特质（小语种则以语种代替）。
-    val traitText = voice.traits.joinToString("、").ifBlank { voice.language.orEmpty() }
-    val subtitle = listOfNotNull(
-        genderLabel(voice.voiceGender).ifBlank { null },
-        traitText.ifBlank { null },
-    ).joinToString(" · ")
     GimiPickerItemRow(
         title = voice.name,
-        subtitle = subtitle,
+        subtitle = voice.voiceTraitSubtitle(),
         secondaryTitle = voice.localName,
         selected = voice.id == currentVoiceId,
         onClick = { onPick(voice.id) },
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun CustomVoicePickerRow(
+    voice: CustomVoice,
+    currentVoiceId: String,
+    onPick: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val selected = voice.voiceId == currentVoiceId
+    GimiPickerItemRow(
+        title = voice.displayName.ifBlank { voice.voiceId },
+        subtitle = voice.voiceId,
+        selected = selected,
+        onClick = { onPick(voice.voiceId) },
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (selected) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = stringResource(R.string.voice_picker_delete_action),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun AddCustomVoiceSheetDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (voiceId: String, displayName: String) -> Unit,
+) {
+    var voiceId by rememberSaveable { mutableStateOf("") }
+    var displayName by rememberSaveable { mutableStateOf("") }
+    val canSave = voiceId.isNotBlank()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.voice_picker_add_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PreferenceTextField(
+                    value = voiceId,
+                    onValueChange = { voiceId = it },
+                    label = { Text(stringResource(R.string.voice_picker_voice_id_label)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.None,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Next,
+                    ),
+                )
+                PreferenceTextField(
+                    value = displayName,
+                    onValueChange = { displayName = it },
+                    label = { Text(stringResource(R.string.voice_picker_display_name_label)) },
+                    placeholder = { Text(stringResource(R.string.voice_picker_display_name_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        imeAction = ImeAction.Done,
+                    ),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(voiceId.trim(), displayName.trim()) },
+                enabled = canSave,
+            ) {
+                Text(stringResource(R.string.voice_picker_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.picker_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun DeleteCustomVoiceSheetDialog(
+    voice: CustomVoice,
+    isActive: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val label = voice.displayName.ifBlank { voice.voiceId }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.voice_picker_delete_title)) },
+        text = {
+            Text(
+                if (isActive) {
+                    stringResource(R.string.voice_picker_delete_active_message, label)
+                } else {
+                    stringResource(R.string.voice_picker_delete_message, label)
+                },
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    stringResource(R.string.voice_picker_delete_confirm),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.picker_cancel))
+            }
+        },
     )
 }
 
@@ -265,7 +503,7 @@ private fun PickerEmptyText(
 
 @Composable
 private fun VoiceGroupHeader(category: VoiceCategory) {
-    val label = categoryLabel(category) ?: return
+    val label = voiceCategoryLabel(category) ?: return
     Text(
         text = label,
         style = MaterialTheme.typography.bodySmall,
@@ -275,20 +513,33 @@ private fun VoiceGroupHeader(category: VoiceCategory) {
     )
 }
 
-/** 选择器只展示名称、性别与特质，其余字段全部并入搜索文本。 */
-private fun TtsVoice.searchText(): String =
+/** 音色检索全字段拼接文本，供语音抽屉与设置页音色管理共用。 */
+fun TtsVoice.voiceSearchText(): String =
     listOfNotNull(name, id, localName, language, gender, description).joinToString(" ")
 
+/** 音色副标题：保留性别与声线特质（小语种以语种代替），供语音抽屉与设置页音色管理共用。 */
 @Composable
-private fun genderLabel(gender: VoiceGender): String = when (gender) {
+fun TtsVoice.voiceTraitSubtitle(): String {
+    val traitText = traits.joinToString("、").ifBlank { language.orEmpty() }
+    return listOfNotNull(
+        voiceGenderLabel(voiceGender).ifBlank { null },
+        traitText.ifBlank { null },
+    ).joinToString(" · ")
+}
+
+/** 音色性别本地化标签。 */
+@Composable
+fun voiceGenderLabel(gender: VoiceGender): String = when (gender) {
     VoiceGender.Female -> stringResource(R.string.voice_gender_female)
     VoiceGender.Male -> stringResource(R.string.voice_gender_male)
     VoiceGender.Child -> stringResource(R.string.voice_gender_child)
     VoiceGender.Unspecified -> ""
 }
 
+/** 音色分类本地化标题；无分类时返回 null。 */
 @Composable
-private fun categoryLabel(category: VoiceCategory): String? = when (category) {
+fun voiceCategoryLabel(category: VoiceCategory): String? = when (category) {
+    VoiceCategory.Custom -> stringResource(R.string.voice_picker_custom_group)
     VoiceCategory.Flagship -> stringResource(R.string.voice_group_flagship)
     VoiceCategory.Multilingual -> stringResource(R.string.voice_group_multilingual)
     VoiceCategory.QualityChinese -> stringResource(R.string.voice_group_quality_chinese)
@@ -301,6 +552,7 @@ private fun categoryLabel(category: VoiceCategory): String? = when (category) {
 // ── 预览 ────────────────────────────────────────────────────
 
 private fun voicePickerPreviewVoices(): List<TtsVoice> = listOf(
+    TtsVoice("cosyvoice-clone-01", "我的克隆音色", null, null, "cosyvoice-clone-01", VoiceCategory.Custom),
     TtsVoice("longanlingxin_v3.1", "龙安灵心", "中文、英文", "女", "知心温暖 · 社交陪伴", VoiceCategory.Flagship),
     TtsVoice("qingshe_v3.1", "青涩青年音色", "中文（普通话）", "男", "青涩 · 社交陪伴", VoiceCategory.Flagship),
     TtsVoice("jingying_v3.1", "精英青年音色", "中文（普通话）", "男", "沉稳 · 社交陪伴", VoiceCategory.Flagship),

@@ -10,8 +10,7 @@ import github.ponyhuang.gimi.domain.conversation.repository.VendorFileUploadResu
 /**
  * 厂商 Files API 的协议族。
  *
- * 同一协议族内的厂商（官方或三方兼容实现）共享同一个 [FileProtocolClient]，
- * 网关根据连接声明的协议选择客户端，厂商只参与协议内的请求参数差异。
+ * 专用客户端在所属协议族内实现各厂商的请求和响应规则。
  */
 enum class FileProtocol {
     /** OpenAI Files 协议：multipart + purpose 必填，`after` 游标分页，Bearer 认证。 */
@@ -30,6 +29,14 @@ enum class FileProtocol {
 interface FileProtocolClient {
     /** 本客户端实现的协议族；网关据此分发。 */
     val protocol: FileProtocol
+
+    /**
+     * 本客户端独占的厂商模板 ID；null 表示协议族通用实现。
+     *
+     * 已注册专用客户端的厂商按 (vendor, protocol) 精确匹配。通用路由服务其余厂商。
+     */
+    val vendor: String?
+        get() = null
 
     suspend fun upload(
         vendor: String,

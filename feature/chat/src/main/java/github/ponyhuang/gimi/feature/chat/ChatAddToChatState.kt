@@ -24,6 +24,7 @@ internal fun consumeAtLowerScrollBoundary(
     canScrollForward: Boolean,
 ): Float = if (canScrollForward) 0f else availableY.coerceAtMost(0f)
 
+/** 附件抽屉的工具目录、会话开关和写入反馈。 */
 data class ChatAddToChatState(
     val configuration: ConversationToolConfiguration? = null,
     val mcpServers: List<McpServer> = emptyList(),
@@ -36,6 +37,8 @@ data class ChatAddToChatState(
     val vendorTemplateId: String? = null,
     /** Chatbot 仅开放本模型的联网工具，附件抽屉按此参数控制 MCP 入口。 */
     val allowMcp: Boolean = true,
+    /** 空白助手会话中的官方工具调整会在下次打开会话时沿用。 */
+    val rememberOfficialTools: Boolean = false,
 ) {
     val enabledMcpServerCount: Int
         get() = configuration?.enabledMcpServerIds.orEmpty().count { enabledId ->

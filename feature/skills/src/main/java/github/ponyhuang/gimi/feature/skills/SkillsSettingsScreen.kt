@@ -36,6 +36,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import github.ponyhuang.gimi.domain.skills.model.InstalledSkill
+import github.ponyhuang.gimi.domain.skills.model.SkillLibraryState
 import github.ponyhuang.gimi.feature.skills.R
 import github.ponyhuang.gimi.ui.components.GimiSwitch
 import github.ponyhuang.gimi.ui.preference.PreferenceGroupCard
@@ -51,7 +52,24 @@ fun SkillsSettingsScreen(
     state: SkillsSettingsUiState,
     onAction: (SkillsSettingsAction) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenLocalEnvironment: () -> Unit = {},
 ) {
+    if (!state.libraryReady) {
+        PreferencePageContainer(modifier = modifier, style = PreferenceStyle.Compact) {
+            Column(modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp)) {
+                when (state.library) {
+                    SkillLibraryState.Loading -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    SkillLibraryState.Unavailable -> {
+                        Text(stringResource(R.string.skills_environment_required), style = MaterialTheme.typography.bodyLarge)
+                        TextButton(onClick = onOpenLocalEnvironment) { Text(stringResource(R.string.skills_open_environment)) }
+                    }
+                    SkillLibraryState.ReadFailed -> Text(stringResource(R.string.skills_error_storage), style = MaterialTheme.typography.bodyLarge)
+                    is SkillLibraryState.Available -> Unit
+                }
+            }
+        }
+        return
+    }
     PreferencePageContainer(modifier = modifier, style = PreferenceStyle.Compact) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -244,9 +262,17 @@ private fun SkillRowMenu(
 private fun SkillsSettingsScreenEmptyPreview() {
     GimiTheme {
         SkillsSettingsScreen(
-            state = SkillsSettingsUiState(),
+            state = SkillsSettingsUiState(library = SkillLibraryState.Available(emptyList())),
             onAction = {},
         )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SkillsSettingsScreenUnavailablePreview() {
+    GimiTheme {
+        SkillsSettingsScreen(state = SkillsSettingsUiState(library = SkillLibraryState.Unavailable), onAction = {})
     }
 }
 
@@ -257,15 +283,17 @@ private fun SkillsSettingsScreenWithSkillsPreview() {
     GimiTheme {
         SkillsSettingsScreen(
             state = SkillsSettingsUiState(
-                skills = listOf(
-                    InstalledSkill(
-                        name = "网页摘要",
-                        description = "抓取指定网页内容并生成中文要点摘要，支持长文分段。",
-                    ),
-                    InstalledSkill(
-                        name = "代码评审",
-                        description = "按团队规范评审 diff，输出问题清单与修改建议。检查架构边界、状态流转、异常处理与测试覆盖，并给出可以直接执行的修改意见。",
-                        enabled = false,
+                library = SkillLibraryState.Available(
+                    listOf(
+                        InstalledSkill(
+                            name = "网页摘要",
+                            description = "抓取指定网页内容并生成中文要点摘要，支持长文分段。",
+                        ),
+                        InstalledSkill(
+                            name = "代码评审",
+                            description = "按团队规范评审 diff，输出问题清单与修改建议。检查架构边界、状态流转、异常处理与测试覆盖，并给出可以直接执行的修改意见。",
+                            enabled = false,
+                        ),
                     ),
                 ),
             ),

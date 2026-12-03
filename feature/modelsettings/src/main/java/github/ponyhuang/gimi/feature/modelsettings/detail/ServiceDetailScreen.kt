@@ -80,7 +80,9 @@ import github.ponyhuang.gimi.ui.preference.PreferenceSaveBar
 import github.ponyhuang.gimi.ui.preference.PreferenceScaffold
 import github.ponyhuang.gimi.ui.preference.PreferenceSectionNote
 import github.ponyhuang.gimi.ui.preference.PreferenceSectionTitle
+import github.ponyhuang.gimi.domain.modelcatalog.model.EXTRACTED_TEXT_TEMPLATE_IDS
 import github.ponyhuang.gimi.domain.modelcatalog.model.FILE_UPLOAD_TEMPLATE_IDS
+import github.ponyhuang.gimi.domain.modelcatalog.model.supportsQwenDocumentFiles
 import github.ponyhuang.gimi.ui.preference.PreferenceSwitchRow
 import github.ponyhuang.gimi.ui.preference.PreferenceTextField
 import github.ponyhuang.gimi.ui.preference.PreferenceStyle
@@ -415,12 +417,26 @@ private fun DetailPage(
         }
     }
     PreferenceGroupCard(modifier = Modifier.padding(top = 12.dp)) {
+        // 抽取内联厂商（Kimi）的开关仅在 OpenAI 兼容对话连接下有意义：Anthropic 连接
+        // 没有 Files API 对接，全部连接均为 Anthropic 时不展示开关。
+        val templateId = state.template?.id
+        val showsFileUploadSwitch = when (templateId) {
+            "qwen" -> draft.connections.any { connection ->
+                connection.capability == ServiceCapability.Conversation && connection.models.any { model ->
+                    supportsQwenDocumentFiles(templateId, connection.protocol, model.id)
+                }
+            }
+            in EXTRACTED_TEXT_TEMPLATE_IDS -> draft.connections.any {
+                it.capability == ServiceCapability.Conversation && it.protocol == ApiProtocol.OpenaiChatcompletions
+            }
+            else -> templateId in FILE_UPLOAD_TEMPLATE_IDS
+        }
         PreferenceListItem(
             icon = Icons.Outlined.SettingsEthernet,
             title = stringResource(R.string.modelsettings_connection_settings),
             subtitle = stringResource(R.string.modelsettings_connection_settings_subtitle),
             onClick = { onAction(ModelServiceDetailAction.OpenPage(ServiceEditorPage.Connections)) },
-            showDivider = state.supportsTools || state.template?.id in FILE_UPLOAD_TEMPLATE_IDS,
+            showDivider = state.supportsTools || showsFileUploadSwitch,
         )
         if (state.supportsTools) {
             PreferenceListItem(
@@ -436,12 +452,12 @@ private fun DetailPage(
                 title = stringResource(R.string.modelsettings_official_tools),
                 subtitle = stringResource(R.string.modelsettings_official_tools_subtitle),
                 onClick = { onAction(ModelServiceDetailAction.OpenPage(ServiceEditorPage.OfficialTools)) },
-                showDivider = state.template?.id in FILE_UPLOAD_TEMPLATE_IDS,
+                showDivider = showsFileUploadSwitch,
             )
         }
         // 文件上传是实例级开关（仅在支持文件上传的厂商模板展示）：
         // 新建草稿阶段随草稿落盘，落库后直接写仓库并由仓库观察回流同步。
-        if (state.template?.id in FILE_UPLOAD_TEMPLATE_IDS) {
+        if (showsFileUploadSwitch) {
             PreferenceSwitchRow(
                 leadingIcon = { modifier ->
                     Icon(
@@ -544,9 +560,6 @@ private fun DeleteServiceDialog(
                 }
                 if (impact.hasTtsVoiceBinding) {
                     Text("• " + stringResource(R.string.modelsettings_delete_voice_binding))
-                }
-                if (impact.hasRealtimeVoiceBinding) {
-                    Text("• " + stringResource(R.string.modelsettings_delete_realtime_voice_binding))
                 }
             }
         },

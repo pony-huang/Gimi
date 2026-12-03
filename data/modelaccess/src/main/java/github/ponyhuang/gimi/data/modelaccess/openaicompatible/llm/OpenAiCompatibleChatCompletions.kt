@@ -45,6 +45,7 @@ internal constructor(
   override val name: String,
   private val audioEncoding: InputAudioDataEncoding = InputAudioDataEncoding.OPENAI_BASE64,
   private val webSearch: Boolean = false,
+  private val qwenDocumentModel: Boolean = false,
 ) : Model {
 
   /**
@@ -70,7 +71,8 @@ internal constructor(
     httpOptions: HttpOptions? = null,
     audioEncoding: InputAudioDataEncoding = InputAudioDataEncoding.OPENAI_BASE64,
     webSearch: Boolean = false,
-  ) : this(apiKeyClient(apiKey, httpOptions), name, audioEncoding, webSearch)
+    qwenDocumentModel: Boolean = false,
+  ) : this(apiKeyClient(apiKey, httpOptions), name, audioEncoding, webSearch, qwenDocumentModel)
 
   /**
    * Creates a [OpenAiCompatibleChatCompletions] model that calls [apiKeyProvider] before each request, for a key
@@ -108,7 +110,7 @@ internal constructor(
 
   @OptIn(FrameworkInternalApi::class)
   private fun generate(request: LlmRequest, stream: Boolean): Flow<LlmResponse> = flow {
-    val requestPayload = request.toChatCompletionRequest(name, audioEncoding)
+    val requestPayload = request.toChatCompletionRequest(name, audioEncoding, qwenDocumentModel)
     if (webSearch) {
       // 只发一次完整请求，避免流式缺少引用后再次触发付费搜索。
       val searchRequest = requestPayload.copy(webSearchOptions = JsonObject(emptyMap()), stream = false)

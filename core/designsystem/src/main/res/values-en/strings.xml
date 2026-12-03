@@ -9,21 +9,23 @@
     <string name="gimi_sheet_action_close">Close</string>
     <string name="gimi_sheet_search_exit">Exit search</string>
     <string name="voice_picker_search_hint">Type keywords to search voices</string>
-    <!-- Voice picker sheet: migrated from :feature:modelsettings, shared by the chat voice page and default model settings (see AGENTS.md exception). -->
+    <!-- Shared voice picker copy used by the chat voice page and default model settings voice page (see AGENTS.md exception). -->
     <string name="voice_picker_search">Search voices</string>
-    <string name="voice_picker_current">Current: %1$s</string>
-    <string name="voice_picker_current_none">Current: default voice</string>
-    <string name="voice_picker_current_custom">Current: %1$s (custom value, not in the system voice list)</string>
-    <string name="voice_picker_no_match">No matching system voice</string>
+    <string name="voice_picker_no_match">No matching voices</string>
     <string name="voice_picker_no_voices">No voices available</string>
-    <string name="voice_picker_use_query">Use “%1$s”</string>
-    <string name="voice_picker_manual_entry">Enter voice ID manually</string>
-    <string name="voice_picker_input_title">Voice ID</string>
-    <string name="voice_picker_input_note">Enter a voice ID directly. Leave it empty to use this model\'s default voice.</string>
-    <string name="voice_picker_input_label">Voice ID</string>
-    <string name="voice_picker_default_hint">Default voice %1$s</string>
-    <string name="voice_picker_confirm">Confirm</string>
-    <string name="voice_picker_back">Back</string>
+    <string name="voice_picker_custom_group">Custom voices</string>
+    <string name="voice_picker_custom_subtitle">In use · Custom voice ID</string>
+    <string name="voice_picker_add_action">Add custom voice</string>
+    <string name="voice_picker_add_title">Add custom voice</string>
+    <string name="voice_picker_voice_id_label">Voice ID (required)</string>
+    <string name="voice_picker_display_name_label">Display name (optional)</string>
+    <string name="voice_picker_display_name_hint">Defaults to the voice ID when left empty</string>
+    <string name="voice_picker_save">Save</string>
+    <string name="voice_picker_delete_action">Delete custom voice</string>
+    <string name="voice_picker_delete_title">Delete custom voice</string>
+    <string name="voice_picker_delete_message">Delete custom voice “%1$s”?</string>
+    <string name="voice_picker_delete_active_message">Delete “%1$s”? This voice is currently in use and will fall back to the default voice.</string>
+    <string name="voice_picker_delete_confirm">Delete</string>
     <string name="voice_gender_female">Female</string>
     <string name="voice_gender_male">Male</string>
     <string name="voice_gender_child">Child</string>

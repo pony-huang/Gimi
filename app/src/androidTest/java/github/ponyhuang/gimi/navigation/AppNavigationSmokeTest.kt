@@ -16,8 +16,10 @@ import github.ponyhuang.gimi.feature.chat.ChatDestination
 import github.ponyhuang.gimi.feature.environment.EnvironmentDestination
 import github.ponyhuang.gimi.feature.mcp.McpDestination
 import github.ponyhuang.gimi.feature.memory.MemoryDestination
+import github.ponyhuang.gimi.domain.modelcatalog.model.DefaultModelRole
 import github.ponyhuang.gimi.feature.mobileuse.MobileUseDestination
 import github.ponyhuang.gimi.feature.modelsettings.ModelSettingsDestination
+import github.ponyhuang.gimi.feature.modelsettings.defaults.DefaultVoiceTarget
 import github.ponyhuang.gimi.feature.permissions.PermissionDestination
 import github.ponyhuang.gimi.feature.plugin.PluginDestination
 import github.ponyhuang.gimi.feature.recommendation.RecommendationDestination
@@ -51,6 +53,8 @@ class AppNavigationSmokeTest {
         ModelSettingsDestination.AddService(),
         ModelSettingsDestination.ServiceDetail(),
         ModelSettingsDestination.Defaults(),
+        ModelSettingsDestination.ModelPicker(DefaultModelRole.Assistant),
+        ModelSettingsDestination.VoicePicker(DefaultVoiceTarget.Tts),
         EnvironmentDestination.Overview,
         EnvironmentDestination.Local,
         EnvironmentDestination.Variables,

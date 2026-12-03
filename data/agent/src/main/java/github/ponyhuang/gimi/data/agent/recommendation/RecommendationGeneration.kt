@@ -17,6 +17,7 @@ import github.ponyhuang.gimi.data.agent.AgentToolCatalogContext
 import github.ponyhuang.gimi.domain.modelaccess.ModelConfig
 import github.ponyhuang.gimi.data.agent.recommendation.AgentRecommendationGenerator.Companion.READ_ONLY_STATUS_TOOLS
 import github.ponyhuang.gimi.domain.modelaccess.toRuntimeMetadata
+import github.ponyhuang.gimi.domain.modelcatalog.model.ApiProtocol
 import github.ponyhuang.gimi.domain.recommendation.model.AgentRecommendation
 import github.ponyhuang.gimi.domain.recommendation.model.RecommendationCategory
 import github.ponyhuang.gimi.domain.recommendation.model.RecommendationGenerationInput
@@ -47,8 +48,7 @@ object RecommendationPromptBuilder {
         }
         appendLine()
         appendLine("Generate exactly ${RecommendationSnapshot.RECOMMENDATION_COUNT} distinct tasks the user can send directly to this assistant.")
-        // 推荐只请求 json_object，不依赖服务端 Schema 支持；结构契约必须写进提示，
-        // 避免模型自行编造键名，并由本地解析器拒绝不合规结果。
+        // 各协议共用提示中的结构契约，由本地解析器拒绝不合规结果。
         appendLine("Respond with a single JSON object and nothing else, in exactly this shape:")
         appendLine(OUTPUT_SHAPE)
         appendLine("The \"recommendations\" array must contain exactly ${RecommendationSnapshot.RECOMMENDATION_COUNT} objects, each with a non-empty \"prompt\" and a \"category\" that is one of: ${CATEGORIES}.")
@@ -74,13 +74,6 @@ object RecommendationPromptBuilder {
 
     /** 提示中的类别名与本地枚举校验同源。 */
     private val CATEGORIES: String = RecommendationCategory.entries.joinToString(", ") { it.name.lowercase() }
-}
-
-/** 兼容的 JSON Object 模式。 */
-object RecommendationOutputFormat {
-    // 官方后端会把 responseSchema 升级成严格 json_schema；兼容服务未必支持该模式。
-    // 这里只指定 MIME，保持替换官方组件前的 json_object 请求契约。
-    val config = GenerateContentConfig(responseMimeType = "application/json")
 }
 
 /**
@@ -176,19 +169,10 @@ class AgentRecommendationGenerator @Inject constructor(
     override suspend fun generate(input: RecommendationGenerationInput): List<AgentRecommendation> {
         val resolvedInput =
             input.copy(systemInstruction = AgentPrompts.defaultAssistantInstruction())
-        val fastModel = modelFactory.selectFastModelConfig()
+        val config = modelFactory.selectFastModelConfig()
             ?: throw RecommendationNotConfiguredException(
-                "Configure an OpenAI-compatible fast model for recommendation generation.",
+                "Configure a fast model for recommendation generation.",
             )
-        val config = try {
-            modelFactory.forRecommendationJson(fastModel)
-        } catch (error: IllegalStateException) {
-            // 快速模型缺少 Completions 连接等协议限制属于配置问题，重试梯子不会自愈，
-            // 按未配置直接落最终失败，避免白等 30/60/120/180 秒。
-            throw RecommendationNotConfiguredException(
-                error.message ?: "The fast model service cannot generate JSON recommendations.",
-            )
-        }
         val model = modelFactory.createModel(config)
         val request = LlmRequest(
             model = model,
@@ -208,7 +192,8 @@ class AgentRecommendationGenerator @Inject constructor(
                 temperature = 0.9f,
                 maxOutputTokens = 1_024,
                 thinkingConfig = ThinkingConfig(false),
-                responseMimeType = RecommendationOutputFormat.config.responseMimeType,
+                // 仅 Chat Completions 发送 json_object，其他协议按提示词输出并由本地校验。
+                responseMimeType = "application/json".takeIf { config.baseType == ApiProtocol.OpenaiChatcompletions },
                 toolConfig = ToolConfig(
                     functionCallingConfig = FunctionCallingConfig(
                         allowedFunctionNames = READ_ONLY_STATUS_TOOLS,

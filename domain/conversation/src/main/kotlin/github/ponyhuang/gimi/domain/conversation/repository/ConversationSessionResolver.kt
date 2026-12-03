@@ -31,6 +31,14 @@ interface ConversationSessionResolver {
     /** 激活指定会话；会话不存在时返回 null。 */
     suspend fun activate(sessionId: String): ConversationSessionSnapshot?
 
+    /** 保存官方工具开关；空白会话的手动调整还会在下次打开会话时应用。 */
+    suspend fun saveOfficialFunctionSelection(
+        sessionId: String,
+        configuration: ConversationToolConfiguration,
+        toolId: String,
+        remember: Boolean,
+    ): Boolean
+
     /** 重新解析并持久化指定会话的有效工具配置，不改变当前激活会话。 */
     suspend fun resolveToolConfiguration(
         sessionId: String,

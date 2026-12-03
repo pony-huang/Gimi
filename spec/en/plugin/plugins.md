@@ -2,13 +2,13 @@
 
 English · [简体中文](../../zh/plugin/plugins.md)
 
-The app ships a set of installable plugins under the `plugins/` directory. Each plugin is a separate APK that exposes tools to the agent. This page only records what each plugin integrates with and where its official reference lives; see the source under `plugins/<name>/` for implementation details.
+The app ships a set of installable plugins under the `plugins/` directory. Each plugin is a separate APK that exposes tools to the agent. Use this page to find integration references before changing a plugin. Implementation details live under `plugins/<name>/`.
 
-## Official references
+## Integration references
 
-| Plugin | Integrates with | Official address |
+| Plugin | Integrates with | References |
 |---|---|---|
-| `maps` | Baidu Maps, Amap, Tencent Maps | [MCP integration](maps.md) |
+| `maps` | Baidu Maps, Amap, Tencent Maps | Read the [Maps plugin integration guide](maps.md) before changing map providers or the MCP contract. |
 | `netease` | NetEase Cloud Music | <https://music.163.com> (API usage detail: [netease.md](netease.md)) |
 | `spotify` | Spotify Web API | <https://developer.spotify.com/documentation/web-api> (detailed integration reference: [spotify.md](spotify.md)) |
 | `v2ex` | V2EX API v2 | <https://www.v2ex.com> (tokens: <https://www.v2ex.com/settings/tokens>) |

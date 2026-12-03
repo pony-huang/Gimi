@@ -45,9 +45,9 @@ class DefaultOfficialToolFunctionCatalog @Inject constructor(
             val source = if (spec.templateId == templateId) {
                 activeInstance
             } else {
-                instances.firstOrNull { it.templateId == spec.templateId && it.canProvideOfficialTools() }
+                instances.firstOrNull(spec::canBeProvidedBy)
             } ?: return@mapNotNull null
-            if (!source.canProvideOfficialTools()) return@mapNotNull null
+            if (!spec.canBeProvidedBy(source)) return@mapNotNull null
             OfficialToolAvailability(toolId = spec.toolId, serviceId = source.id)
         }
     }

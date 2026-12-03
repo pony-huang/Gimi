@@ -5,15 +5,23 @@ import androidx.a2ui.compose.ui.toJsonSchemaString
 import github.ponyhuang.gimi.data.a2ui.AndroidxA2uiProtocol
 import github.ponyhuang.gimi.domain.a2ui.A2uiCapabilities
 import github.ponyhuang.gimi.domain.a2ui.A2uiDocument
+import github.ponyhuang.gimi.feature.chat.a2ui.components.AudioValidationError
 import github.ponyhuang.gimi.feature.chat.a2ui.components.NeteaseRedAmbientPalette
 import github.ponyhuang.gimi.feature.chat.a2ui.components.fallbackPaletteFor
+import github.ponyhuang.gimi.feature.chat.a2ui.components.generateRandomMinimaxVoiceId
+import github.ponyhuang.gimi.feature.chat.a2ui.components.isValidMinimaxVoiceId
 import github.ponyhuang.gimi.feature.chat.a2ui.components.resolveMusicClientJumpUrl
 import github.ponyhuang.gimi.feature.chat.a2ui.components.resolveNeteaseJumpUrl
+import github.ponyhuang.gimi.feature.chat.a2ui.components.validateClonePromptPair
+import github.ponyhuang.gimi.feature.chat.a2ui.components.validateMainAudio
+import github.ponyhuang.gimi.feature.chat.a2ui.components.validatePromptAudio
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -49,7 +57,7 @@ class ChatA2uiCatalogValidationTest {
 
         assertEquals(
             setOf("BarChart", "PieChart", "CandlestickChart", "WeatherCard", "ReceiptCard", "StockTicker",
-                "DataTable", "KeyValueList", "Timeline", "Agenda", "MusicPlayerCard", "Switch", "ChipSelect", "EntityCard", "MediaVolumeSlider", "FlashlightSwitch"),
+                "DataTable", "KeyValueList", "Timeline", "Agenda", "MusicPlayerCard", "Switch", "ChipSelect", "EntityCard", "MediaVolumeSlider", "FlashlightSwitch", "VoiceCloneCard"),
             componentNames(extended) - componentNames(basic),
         )
         assertNotEquals(basic.id, extended.id)
@@ -167,5 +175,62 @@ class ChatA2uiCatalogValidationTest {
             ),
         )
         assertEquals(NeteaseRedAmbientPalette, fallbackPaletteFor("Goon Gumpas", 0))
+    }
+
+    @Test
+    fun qwenVoiceCloneCardValidatesWithoutMinimaxFields() = runTest {
+        val catalog = extendedChatA2uiCatalog(chatA2uiCatalog {})
+        val capabilities = A2uiCapabilities(catalog.id, catalog.toJsonSchemaString())
+        val document = A2uiDocument(
+            surfaceId = "qwen_voice_clone",
+            messages = listOf(
+                """{"version":"v0.9.1","createSurface":{"surfaceId":"qwen_voice_clone","catalogId":"${catalog.id}","sendDataModel":true}}""",
+                """{"version":"v0.9.1","updateDataModel":{"surfaceId":"qwen_voice_clone","path":"/","value":{"prefix":"host1","audioPath":"","audioName":"","audioDurationSeconds":0,"audioSizeBytes":0,"previewText":"","targetModel":"qwen-audio-3.1-tts-plus","submitted":false}}}""",
+                """{"version":"v0.9.1","updateComponents":{"surfaceId":"qwen_voice_clone","components":[
+                  {"id":"root","component":"VoiceCloneCard","provider":"qwen","voiceId":{"path":"/prefix"},"audioPath":{"path":"/audioPath"},"audioName":{"path":"/audioName"},"audioDurationSeconds":{"path":"/audioDurationSeconds"},"audioSizeBytes":{"path":"/audioSizeBytes"},"previewText":{"path":"/previewText"},"previewModel":{"path":"/targetModel"},"submitted":{"path":"/submitted"}}
+                ]}}""",
+            ),
+        )
+
+        AndroidxA2uiProtocol().validate(document, capabilities)
+    }
+
+    @Test
+    fun voiceCloneCardValidatesSchemaAndFormRules() = runTest {
+        val catalog = extendedChatA2uiCatalog(chatA2uiCatalog {})
+        val capabilities = A2uiCapabilities(catalog.id, catalog.toJsonSchemaString())
+        val document = A2uiDocument(
+            surfaceId = "voice_clone",
+            messages = listOf(
+                """{"version":"v0.9.1","createSurface":{"surfaceId":"voice_clone","catalogId":"${catalog.id}","sendDataModel":true}}""",
+                """{"version":"v0.9.1","updateDataModel":{"surfaceId":"voice_clone","path":"/","value":{"voiceId":"voice_host_01","audioPath":"","audioName":"","audioDurationSeconds":0,"audioSizeBytes":0,"previewText":"","previewModel":"speech-2.8-hd","promptAudioPath":"","promptAudioName":"","promptAudioDurationSeconds":0,"promptAudioSizeBytes":0,"promptText":"","noiseReduction":false,"volumeNormalization":false,"languageBoost":"","submitted":false}}}""",
+                """{"version":"v0.9.1","updateComponents":{"surfaceId":"voice_clone","components":[
+                  {"id":"root","component":"VoiceCloneCard","voiceId":{"path":"/voiceId"},"audioPath":{"path":"/audioPath"},"audioName":{"path":"/audioName"},"audioDurationSeconds":{"path":"/audioDurationSeconds"},"audioSizeBytes":{"path":"/audioSizeBytes"},"previewText":{"path":"/previewText"},"previewModel":{"path":"/previewModel"},"promptAudioPath":{"path":"/promptAudioPath"},"promptAudioName":{"path":"/promptAudioName"},"promptAudioDurationSeconds":{"path":"/promptAudioDurationSeconds"},"promptAudioSizeBytes":{"path":"/promptAudioSizeBytes"},"promptText":{"path":"/promptText"},"noiseReduction":{"path":"/noiseReduction"},"volumeNormalization":{"path":"/volumeNormalization"},"languageBoost":{"path":"/languageBoost"},"submitted":{"path":"/submitted"}}
+                ]}}""",
+            ),
+        )
+
+        AndroidxA2uiProtocol().validate(document, capabilities)
+
+        assertTrue(isValidMinimaxVoiceId(generateRandomMinimaxVoiceId()))
+        assertTrue(isValidMinimaxVoiceId("Voice_01"))
+        assertFalse(isValidMinimaxVoiceId("1voice_01"))
+        assertFalse(isValidMinimaxVoiceId("voice_1_"))
+        assertFalse(isValidMinimaxVoiceId("short1"))
+
+        assertTrue(validateMainAudio("mp3", 1024L, 10_000L).isValid)
+        assertTrue(validateMainAudio("m4a", 20L * 1024 * 1024, 300_000L).isValid)
+        assertEquals(AudioValidationError.FORMAT, validateMainAudio("ogg", 1024L, 15_000L).errorReason)
+        assertEquals(AudioValidationError.SIZE, validateMainAudio("wav", 20L * 1024 * 1024 + 1L, 15_000L).errorReason)
+        assertEquals(AudioValidationError.DURATION, validateMainAudio("mp3", 1024L, 9_999L).errorReason)
+        assertEquals(AudioValidationError.DURATION, validateMainAudio("mp3", 1024L, 300_001L).errorReason)
+
+        assertTrue(validatePromptAudio("wav", 1024L, 7_999L).isValid)
+        assertEquals(AudioValidationError.DURATION, validatePromptAudio("wav", 1024L, 8_000L).errorReason)
+
+        assertTrue(validateClonePromptPair("", ""))
+        assertTrue(validateClonePromptPair("/workspace/p.wav", "你好。"))
+        assertFalse(validateClonePromptPair("/workspace/p.wav", ""))
+        assertFalse(validateClonePromptPair("", "你好。"))
     }
 }

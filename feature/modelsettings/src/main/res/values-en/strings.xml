@@ -57,6 +57,9 @@
     <string name="modelsettings_defaults_tts_title">Speech synthesis model</string>
     <string name="modelsettings_defaults_tts_subtitle">Used to read assistant replies aloud</string>
     <string name="modelsettings_defaults_voice_title">Speaking voice</string>
+    <string name="modelsettings_defaults_section_llm_note">Used for new conversations and lightweight background tasks such as title generation</string>
+    <string name="modelsettings_defaults_section_stt_note">Used only for voice input dictation in chat; configure voice calls separately in the voice screen</string>
+    <string name="modelsettings_defaults_section_tts_note">Used only to read assistant replies aloud in chat; configure voice calls separately in the voice screen</string>
     <string name="modelsettings_defaults_section_realtime">Realtime</string>
     <string name="modelsettings_defaults_realtime_model_title">Realtime model</string>
     <string name="modelsettings_realtime_default_voice_format">%1$s (Default voice)</string>
@@ -258,6 +261,7 @@
     <string name="modelsettings_tool_name_web_search">Web search</string>
     <string name="modelsettings_tool_name_web_fetch">Web fetch</string>
     <string name="modelsettings_tool_name_image_generation">Image generation</string>
+    <string name="modelsettings_tool_name_voice_cloning">Voice cloning</string>
     <string name="modelsettings_tool_name_google_search">Google Search</string>
     <string name="modelsettings_tool_name_url_context">URL context</string>
     <string name="modelsettings_tool_name_google_maps">Google Maps</string>
@@ -267,6 +271,8 @@
     <string name="modelsettings_tool_desc_deepseek_fetch">Fetches page content for the chat</string>
     <string name="modelsettings_tool_desc_native_web_search">Runs natively on the current protocol</string>
     <string name="modelsettings_tool_desc_image_generation">Text and image generation</string>
+    <string name="modelsettings_tool_desc_voice_cloning">Fast voice cloning and voice listing</string>
+    <string name="modelsettings_tool_desc_qwen_voice_cloning">Clone and list custom Qwen-Audio voices</string>
     <string name="modelsettings_tool_desc_gemini_native">Runs natively in Gemini</string>
     <string name="modelsettings_tool_desc_glm_web">Web search and fetch, GLM models only</string>
     <string name="modelsettings_tool_capabilities">Tool capabilities</string>
@@ -298,4 +304,25 @@
     <string name="modelsettings_protocol_gemini">Gemini</string>
     <string name="modelsettings_file_upload">Files</string>
     <string name="modelsettings_file_upload_subtitle">Document attachments via Files API</string>
+
+    <!-- Voice management and picker sub-screen -->
+    <string name="modelsettings_voice_picker_realtime_title">Select Realtime voice</string>
+    <string name="modelsettings_voice_picker_bound_model">Bound model: %1$s</string>
+    <string name="modelsettings_voice_picker_system_default">System / provider default</string>
+    <string name="modelsettings_voice_picker_system_default_subtitle">Follow the default voice of the current model</string>
+    <string name="modelsettings_voice_picker_system_default_named_subtitle">Follow the default voice of the current model (%1$s)</string>
+    <string name="modelsettings_voice_picker_builtin_section">Built-in voices</string>
+    <string name="modelsettings_voice_picker_custom_badge">Custom</string>
+    <string name="modelsettings_voice_picker_add_action">Add custom voice</string>
+    <string name="modelsettings_voice_picker_add_title">Add custom voice</string>
+    <string name="modelsettings_voice_picker_voice_id_label">Voice ID (required)</string>
+    <string name="modelsettings_voice_picker_display_name_label">Display name (optional)</string>
+    <string name="modelsettings_voice_picker_display_name_hint">Defaults to the voice ID when left empty</string>
+    <string name="modelsettings_voice_picker_save">Save</string>
+    <string name="modelsettings_voice_picker_delete_action">Delete custom voice</string>
+    <string name="modelsettings_voice_picker_delete_title">Delete custom voice</string>
+    <string name="modelsettings_voice_picker_delete_message">Delete custom voice “%1$s”?</string>
+    <string name="modelsettings_voice_picker_delete_active_message">Delete “%1$s”? This voice is currently in use and will fall back to the default voice.</string>
+    <string name="modelsettings_voice_picker_delete_confirm">Delete</string>
+    <string name="modelsettings_voice_picker_unconfigured">Please go back and select a valid voice model first.</string>
 </resources>

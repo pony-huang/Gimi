@@ -486,6 +486,8 @@ fun ChatScaffold(
                                     },
                                     vendorTemplateId = currentVendorTemplateId,
                                     allowMcp = chatMode != github.ponyhuang.gimi.domain.conversation.model.ChatMode.CHATBOT,
+                                    rememberOfficialTools = state.messages.isEmpty() &&
+                                        chatMode == github.ponyhuang.gimi.domain.conversation.model.ChatMode.ASSISTANT,
                                 ),
                                 attachmentCapabilities = attachmentCapabilities,
                                 uploadedFiles = uploadedFiles,

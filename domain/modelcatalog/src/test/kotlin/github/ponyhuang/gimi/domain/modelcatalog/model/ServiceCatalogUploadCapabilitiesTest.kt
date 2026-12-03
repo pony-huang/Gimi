@@ -10,6 +10,20 @@ class ServiceCatalogUploadCapabilitiesTest {
     private val model = Model("model", "Model")
 
     @Test
+    fun qwenUploadAppliesOnlyToDocumentModelsOnChatCompletions() {
+        val instance = uploadInstance(templateId = "qwen", isFileUploadEnabled = true)
+        val models = listOf("qwen-long", "qwen-doc-turbo", "qwen-plus").map { Model(it, it) }
+        val connection = instance.connections.single().copy(models = models)
+        val derived = instance.copy(connections = listOf(connection)).withDerivedUploadCapabilities()
+        assertEquals(
+            listOf(FileIngestMode.FILE_REFERENCE, FileIngestMode.FILE_REFERENCE, null),
+            derived.connections.single().models.map { it.multimodal.documentInput?.ingestMode },
+        )
+        val messages = instance.copy(connections = listOf(connection.copy(protocol = ApiProtocol.Anthropic)))
+        assertSame(messages, messages.withDerivedUploadCapabilities())
+    }
+
+    @Test
     fun switchDisabledDerivesPathTextDocumentCapability() {
         val instance = uploadInstance(isFileUploadEnabled = false)
         val derived = instance.withDerivedUploadCapabilities()
@@ -40,7 +54,7 @@ class ServiceCatalogUploadCapabilitiesTest {
             multimodal = MultimodalCapabilities(documentInput = DocumentInputCapability()),
         )
         val instance = uploadInstance(
-            templateId = "kimi",
+            templateId = "glm",
             isFileUploadEnabled = false,
             baseModel = inlineDocumentModel,
         )
@@ -49,6 +63,30 @@ class ServiceCatalogUploadCapabilitiesTest {
             instance.connections.first().models.first().multimodal.documentInput!!.ingestMode ==
                 FileIngestMode.INLINE,
         )
+    }
+
+    @Test
+    fun extractedTextTemplateDerivesExtractedTextCapabilityWhenEnabled() {
+        val derived = uploadInstance(templateId = "kimi", isFileUploadEnabled = true)
+            .withDerivedUploadCapabilities()
+        for (connection in derived.connections) {
+            for (candidate in connection.models) {
+                val document = candidate.multimodal.documentInput
+                assertEquals(FileIngestMode.EXTRACTED_TEXT, document?.ingestMode)
+                assertEquals(100L * 1024 * 1024, document?.maxUploadBytes)
+            }
+        }
+    }
+
+    @Test
+    fun extractedTextTemplateDerivesPathTextWhenDisabled() {
+        val derived = uploadInstance(templateId = "kimi", isFileUploadEnabled = false)
+            .withDerivedUploadCapabilities()
+        for (connection in derived.connections) {
+            for (candidate in connection.models) {
+                assertEquals(FileIngestMode.PATH_TEXT, candidate.multimodal.documentInput?.ingestMode)
+            }
+        }
     }
 
     @Test

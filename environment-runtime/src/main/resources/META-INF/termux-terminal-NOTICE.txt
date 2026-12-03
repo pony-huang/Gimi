@@ -1,0 +1,5 @@
+This APK includes terminal-view and terminal-emulator from Termux.
+Source: https://github.com/termux/termux-app/tree/v0.118.0
+The terminal JNI is rebuilt from that version's terminal-emulator/src/main/jni/termux.c.
+These libraries include code from Android Terminal Emulator by Jack Palevich
+and contributors. The libraries are licensed under Apache License 2.0.

@@ -55,9 +55,9 @@ internal class GenerateA2uiTool(
         type = Type.OBJECT,
         properties = mapOf(
             "intent" to Schema(type = Type.STRING, description = "create, update or delete"),
-            "template_id" to Schema(type = Type.STRING, description = "Create only. device_controls displays live media volume and flashlight."),
+            "template_id" to Schema(type = Type.STRING, description = "Create only. Supported: device_controls, voice_clone (MiniMax), or qwen_voice_clone (Qwen-Audio)."),
             "components" to Schema(type = Type.STRING, description = "Create only. JSON array of flat Catalog components with a root id of root."),
-            "data" to Schema(type = Type.STRING, description = "Initial data JSON object for a direct components composition. Defaults to {}."),
+            "data" to Schema(type = Type.STRING, description = "Initial data JSON object for a direct components composition or a voice cloning form prefill. Defaults to {}."),
             "repair_id" to Schema(type = Type.STRING, description = "Single-use token returned when a direct composition must be corrected."),
             "target_surface_id" to Schema(type = Type.STRING, description = "Existing surface id for update/delete"),
             "changes" to Schema(
@@ -87,6 +87,12 @@ internal class GenerateA2uiTool(
                 "When displaying images or videos, prefer the catalog Image or Video component respectively; " +
                 "use Image instead of Markdown image syntax (![alt](url)). " +
                 "When the user wants both device controls and the Catalog supports them, use template_id=device_controls. " +
+                "When the user wants to clone or create a MiniMax voice and VoiceCloneCard is in the Catalog (unless both a workspace audio_path and valid voice_id are already provided), " +
+                "call generate_a2ui with intent=create and template_id=voice_clone (optionally passing prefill fields in data such as voiceId or previewText). " +
+                "When a submit_voice_clone a2ui_interaction arrives, invoke minimax_clone_voice with the submitted context fields; if demo_audio_url is returned, prefer rendering it with AudioPlayer. " +
+                "For Qwen voice cloning, if qwen_clone_voice is available and the Catalog includes VoiceCloneCard, use template_id=qwen_voice_clone unless a workspace audio_path, prefix, and native target_model were already provided. " +
+                "The Qwen form accepts optional prefix, targetModel and previewText prefill. For submit_qwen_voice_clone, call qwen_clone_voice with the submitted fields. " +
+                "Report the returned voice_id and bound target_model. Render demo_audio_url with AudioPlayer when present. If preview_error is returned with a voice_id, report that the voice was created and the preview failed, without repeating the clone call. " +
                 "For a complete custom layout, submit components and data directly as JSON strings with no template_id. " +
                 "Include changes and component_names as fallback context. If the tool returns repair_required, " +
                 "correct the composition once using the returned repair_id. The tool handles fallback if that correction fails. " +
@@ -141,11 +147,11 @@ internal class GenerateA2uiTool(
         A2uiTiming.start(context.session.key.id, surfaceId)
         if (direct) {
             try {
-                require(template == null || args["data"] == null) { "Fixed templates do not accept initial data" }
+                val initialData = A2uiDirectComposition.data(template, args["data"])
                 val components = A2uiDirectComposition.components(template, args["components"])
                 val types = A2uiDirectComposition.catalogTypes(capabilities.schemaJson)
                 val document = generation.surfaceDocument(
-                    surfaceId, capabilities, types, components, A2uiDirectComposition.data(args["data"]),
+                    surfaceId, capabilities, types, components, initialData,
                 ).copy(immediate = true)
                 protocol.validate(document, capabilities)
                 A2uiTiming.mark(surfaceId, "direct_validated")

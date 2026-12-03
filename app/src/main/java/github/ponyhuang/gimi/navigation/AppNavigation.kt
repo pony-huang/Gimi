@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import github.ponyhuang.gimi.core.storage.ShareableFileUriFactory
 import github.ponyhuang.gimi.data.environment.EnvironmentStorage
+import github.ponyhuang.gimi.data.environment.RUNTIME_PACKAGE
 import github.ponyhuang.gimi.feature.environment.EnvironmentDestination
 import github.ponyhuang.gimi.feature.environment.EnvironmentEntryProvider
 import android.content.pm.PackageManager
@@ -293,6 +294,7 @@ internal fun AppEntryContent(
         ),
     ) || ModelSettingsEntryProvider(destination, goBack, navigate) ||
         EnvironmentEntryProvider(destination, goBack, navigate,
+            runtimePackage = RUNTIME_PACKAGE,
             onOpenE2b = { navigate(SandboxDestination.Settings) },
             onInstallPackage = { path ->
                 if (!context.packageManager.canRequestPackageInstalls()) {
@@ -319,7 +321,7 @@ internal fun AppEntryContent(
         ) ||
         MemoryEntryProvider(destination, goBack, navigate) ||
         PermissionEntryProvider(destination, goBack) ||
-        SkillsEntryProvider(destination, goBack)
+        SkillsEntryProvider(destination, goBack, onOpenLocalEnvironment = { navigate(EnvironmentDestination.Overview) })
 
     check(handled) { "No feature entry provider for $destination" }
 }

@@ -3,7 +3,8 @@ package github.ponyhuang.gimi.domain.conversation.model
 enum class AttachmentCategory {
     IMAGE,
     AUDIO,
-    DOCUMENT;
+    DOCUMENT,
+    VIDEO;
 
     companion object {
         fun inferMimeType(displayName: String): String? = when (
@@ -26,6 +27,14 @@ enum class AttachmentCategory {
             "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             "ppt" -> "application/vnd.ms-powerpoint"
             "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            "mp4", "m4v" -> "video/mp4"
+            "mpeg", "mpg" -> "video/mpeg"
+            "mov" -> "video/quicktime"
+            "avi" -> "video/x-msvideo"
+            "flv" -> "video/x-flv"
+            "webm" -> "video/webm"
+            "wmv" -> "video/x-ms-wmv"
+            "3gpp", "3gp" -> "video/3gpp"
             else -> null
         }
 
@@ -35,6 +44,7 @@ enum class AttachmentCategory {
             return when {
                 normalizedMime in IMAGE_MIME_TYPES || extension in IMAGE_EXTENSIONS -> IMAGE
                 normalizedMime in AUDIO_MIME_TYPES || extension in AUDIO_EXTENSIONS -> AUDIO
+                normalizedMime in VIDEO_MIME_TYPES || extension in VIDEO_EXTENSIONS -> VIDEO
                 normalizedMime in DOCUMENT_MIME_TYPES || extension in DOCUMENT_EXTENSIONS -> DOCUMENT
                 else -> null
             }
@@ -47,6 +57,7 @@ val AttachmentCategory.supportedMimeTypes: Set<String>
         AttachmentCategory.IMAGE -> IMAGE_MIME_TYPES
         AttachmentCategory.AUDIO -> AUDIO_MIME_TYPES
         AttachmentCategory.DOCUMENT -> DOCUMENT_MIME_TYPES
+        AttachmentCategory.VIDEO -> VIDEO_MIME_TYPES
     }
 
 private val IMAGE_MIME_TYPES = setOf(
@@ -66,6 +77,23 @@ private val AUDIO_MIME_TYPES = setOf(
 )
 
 private val AUDIO_EXTENSIONS = setOf("wav", "mp3")
+
+/** 视频支持集按 Kimi 官方列表维护；其他厂商当前不开放视频附件入口。 */
+private val VIDEO_MIME_TYPES = setOf(
+    "video/mp4",
+    "video/mpeg",
+    "video/quicktime",
+    "video/x-msvideo",
+    "video/x-flv",
+    "video/mpg",
+    "video/webm",
+    "video/x-ms-wmv",
+    "video/3gpp",
+)
+
+private val VIDEO_EXTENSIONS = setOf(
+    "mp4", "mpeg", "mpg", "mov", "avi", "flv", "webm", "wmv", "3gpp", "3gp",
+)
 
 private val DOCUMENT_MIME_TYPES = setOf(
     "application/pdf",

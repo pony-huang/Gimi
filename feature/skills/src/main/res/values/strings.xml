@@ -1,4 +1,6 @@
 <resources>
+    <string name="skills_environment_required">开启本地环境后即可使用技能。</string>
+    <string name="skills_open_environment">前往本地环境</string>
     <string name="skills_screen_title">Skills</string>
     <string name="skills_add">添加技能</string>
     <string name="skills_import_url">从 URL 安装</string>

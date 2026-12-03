@@ -21,22 +21,14 @@ import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 
 /**
- * Anthropic Files API 客户端（`{base}/v1/files`），覆盖 Claude 与 DeepSeek 兼容接口。
- *
- * 与 OpenAI 协议的关键差异：
- * - Claude 上传仅包含 `file`；DeepSeek 文档上传在 `file` 前设置 `purpose`；
- * - 认证是 `x-api-key` 头 + `anthropic-version` 版本头（files 专用的 beta header
- *   `files-api-2025-04-14` 仅 DeepSeek 兼容接口要求）；
- * - Claude 分页使用 page/next_page；DeepSeek 使用 after_id 与 has_more/last_id；
- * - 元数据字段是 `mime_type`/`size_bytes`，时间为 RFC 3339 字符串（需转 Unix 秒）；
- * - 删除响应 `{id, type: "file_deleted"}`，HTTP 2xx 即删除成功；
- * - Files 路径固定在 `/v1` 下：endpoint 不含 `/v1` 时自动补齐。
+ * Claude Files 客户端及通用 Anthropic 协议路由，上传只发送 file，列表用 page/next_page。
  *
  * @property downloadDir 下载内容的落盘目录（DI 注入应用 cache 子目录）。
  */
@@ -62,24 +54,18 @@ class ClaudeProtocolFileClient @Inject constructor(
                 "draft file is gone: ${request.filePath}",
             )
         }
-        val upload = VendorFilesPolicyFactory.forConnection(vendor, protocol).prepare(file, request, protocol)
-            ?: return VendorFileUploadResult.Failure(
-                VendorFileFailureReason.UNSUPPORTED_FORMAT,
-                "Unsupported file format or upload purpose for $vendor",
-            )
+        val mime = request.mimeType.trim().toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()
         val url = filesUrl(endpoint)
             ?: return VendorFileUploadResult.Failure(VendorFileFailureReason.VENDOR_ERROR, "invalid endpoint: $endpoint")
-        // DeepSeek 文档解析需要 purpose，且必须排在 file 前；Claude 上传仅包含 file。
         val body = MultipartBody.Builder().apply {
             setType(MultipartBody.FORM)
-            upload.purpose?.let { addFormDataPart("purpose", it) }
             addFormDataPart(
                 "file",
                 FileClientSupport.asciiFileName(request.displayName.ifEmpty { file.name }),
-                file.asRequestBody(upload.mimeType.toMediaType()),
+                file.asRequestBody(mime),
             )
         }.build()
-        val httpRequest = requestBuilder(url, apiKey, vendor).post(body).build()
+        val httpRequest = requestBuilder(url, apiKey).post(body).build()
         return execute(httpRequest, { r, m -> VendorFileUploadResult.Failure(r, m) }) { payload ->
             val decoded = runCatching {
                 FileClientSupport.json.decodeFromString<ClaudeFileMetadataResponse>(payload)
@@ -89,8 +75,6 @@ class ClaudeProtocolFileClient @Inject constructor(
             ) }
             VendorFileUploadResult.Uploaded(
                 fileId = decoded.id,
-                resolvedMimeType = upload.resolvedMimeType,
-                requiresDocumentReference = upload.requiresDocumentReference,
                 bytes = decoded.sizeBytes ?: file.length(),
                 createdAtEpochSeconds = decoded.createdAt?.let { rfc3339ToEpochSeconds(it) } ?: 0L,
             )
@@ -104,21 +88,26 @@ class ClaudeProtocolFileClient @Inject constructor(
         limit: Int?,
         cursor: String?,
     ): VendorFileListResult {
-        val policy = VendorFilesPolicyFactory.forConnection(vendor, protocol)
         val query = filesUrl(endpoint)?.newBuilder()?.apply {
             limit?.let { addQueryParameter("limit", it.toString()) }
-            cursor?.let { addQueryParameter(policy.anthropicCursorParameter, it) }
+            cursor?.let { addQueryParameter("page", it) }
         }?.build() ?: return VendorFileListResult.Failure(VendorFileFailureReason.VENDOR_ERROR, "invalid endpoint: $endpoint")
-        return execute(requestBuilder(query, apiKey, vendor).build(), { r, m -> VendorFileListResult.Failure(r, m) }) { payload ->
+        return execute(requestBuilder(query, apiKey).build(), { r, m -> VendorFileListResult.Failure(r, m) }) { payload ->
             val decoded = runCatching {
                 FileClientSupport.json.decodeFromString<ClaudeFileListResponse>(payload)
             }.getOrNull() ?: return@execute VendorFileListResult.Failure(
                 VendorFileFailureReason.VENDOR_ERROR,
                 "malformed list response",
             )
+            val nextCursor = decoded.nextPage
+            if (decoded.hasMore && nextCursor.isNullOrBlank()) {
+                return@execute VendorFileListResult.Failure(
+                    VendorFileFailureReason.VENDOR_ERROR, "Files list response is missing its next cursor",
+                )
+            }
             VendorFileListResult.Success(
                 files = decoded.data.map { it.toDomain(FileClientSupport.rawObject(payload)) },
-                nextCursor = policy.nextAnthropicCursor(decoded.nextPage, decoded.hasMore, decoded.lastId),
+                nextCursor = nextCursor,
             )
         }
     }
@@ -131,7 +120,7 @@ class ClaudeProtocolFileClient @Inject constructor(
     ): VendorFileObjectResult {
         val url = filesUrl(endpoint, fileId)
             ?: return VendorFileObjectResult.Failure(VendorFileFailureReason.VENDOR_ERROR, "invalid endpoint: $endpoint")
-        return execute(requestBuilder(url, apiKey, vendor).build(), { r, m -> VendorFileObjectResult.Failure(r, m) }) { payload ->
+        return execute(requestBuilder(url, apiKey).build(), { r, m -> VendorFileObjectResult.Failure(r, m) }) { payload ->
             val decoded = runCatching {
                 FileClientSupport.json.decodeFromString<ClaudeFileMetadataResponse>(payload)
             }.getOrElse { e -> return@execute VendorFileObjectResult.Failure(
@@ -150,7 +139,7 @@ class ClaudeProtocolFileClient @Inject constructor(
     ): VendorFileDeleteResult {
         val url = filesUrl(endpoint, fileId)
             ?: return VendorFileDeleteResult.Failure(VendorFileFailureReason.VENDOR_ERROR, "invalid endpoint: $endpoint")
-        return execute(requestBuilder(url, apiKey, vendor).delete().build(), { r, m -> VendorFileDeleteResult.Failure(r, m) }) { payload ->
+        return execute(requestBuilder(url, apiKey).delete().build(), { r, m -> VendorFileDeleteResult.Failure(r, m) }) { payload ->
             val decoded = runCatching {
                 FileClientSupport.json.decodeFromString<ClaudeDeleteResponse>(payload)
             }.getOrNull()
@@ -175,7 +164,7 @@ class ClaudeProtocolFileClient @Inject constructor(
             ?: return VendorFileContentResult.Failure(VendorFileFailureReason.VENDOR_ERROR, "invalid endpoint: $endpoint")
         return withContext(Dispatchers.IO) {
             try {
-                client.newCall(requestBuilder(url, apiKey, vendor).build()).awaitCancellable { response ->
+                client.newCall(requestBuilder(url, apiKey).build()).awaitCancellable { response ->
                     when {
                         response.code == 404 -> VendorFileContentResult.Failure(VendorFileFailureReason.NOT_FOUND, "HTTP 404")
                         !response.isSuccessful -> VendorFileContentResult.Failure(
@@ -249,17 +238,14 @@ class ClaudeProtocolFileClient @Inject constructor(
         return builder.build()
     }
 
-    private fun requestBuilder(url: HttpUrl, apiKey: String, vendor: String): Request.Builder = Request.Builder()
+    private fun requestBuilder(url: HttpUrl, apiKey: String): Request.Builder = Request.Builder()
         .url(url)
         .header("x-api-key", apiKey)
         .header("anthropic-version", ANTHROPIC_VERSION)
-        .apply {
-            // DeepSeek 的兼容 Files API 仍要求 beta 头，Claude GA 使用当前响应形态。
-            VendorFilesPolicyFactory.forConnection(vendor, protocol).anthropicBetaHeader?.let { header("anthropic-beta", it) }
-        }
+
 
     private companion object {
-        /** Anthropic API 版本头；DeepSeek 的兼容 beta 要求在请求构造处单独处理。 */
+        /** Anthropic API 版本头。 */
         const val ANTHROPIC_VERSION = "2023-06-01"
     }
 }
@@ -292,13 +278,12 @@ private data class ClaudeFileMetadataResponse(
     )
 }
 
-/** Anthropic 文件列表；Claude 使用 next_page，DeepSeek 兼容接口使用 has_more 与 last_id。 */
+/** Claude 文件列表，使用 next_page 翻页。 */
 @Serializable
 private data class ClaudeFileListResponse(
     val data: List<ClaudeFileMetadataResponse> = emptyList(),
     @SerialName("next_page") val nextPage: String? = null,
     @SerialName("has_more") val hasMore: Boolean = false,
-    @SerialName("last_id") val lastId: String? = null,
 )
 
 /** Anthropic 删除响应。 */

@@ -32,6 +32,7 @@ import github.ponyhuang.gimi.ui.preference.PreferenceStyle
 @Composable
 fun SkillsSettingsRoute(
     onBack: () -> Unit,
+    onOpenLocalEnvironment: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SkillsSettingsViewModel = hiltViewModel(),
 ) {
@@ -68,20 +69,21 @@ fun SkillsSettingsRoute(
 
     // 对齐 MCP 列表页：标题栏"+"号收安装入口；两种来源用弹出菜单承载，不新增选择页。
     var installMenuExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(state.libraryReady) { if (!state.libraryReady) installMenuExpanded = false }
     PreferenceScaffold(
         style = PreferenceStyle.Compact,
         title = stringResource(R.string.skills_screen_title),
         onBack = onBack,
         actions = {
             Box {
-                IconButton(onClick = { installMenuExpanded = true }) {
+                IconButton(enabled = state.libraryReady, onClick = { installMenuExpanded = true }) {
                     Icon(
                         Icons.Default.Add,
                         contentDescription = stringResource(R.string.skills_add),
                     )
                 }
                 DropdownMenu(
-                    expanded = installMenuExpanded,
+                    expanded = state.libraryReady && installMenuExpanded,
                     onDismissRequest = { installMenuExpanded = false },
                 ) {
                     DropdownMenuItem(
@@ -106,6 +108,7 @@ fun SkillsSettingsRoute(
             SkillsSettingsScreen(
                 state = state,
                 onAction = viewModel::onAction,
+                onOpenLocalEnvironment = onOpenLocalEnvironment,
                 modifier = Modifier.fillMaxSize(),
             )
             SnackbarHost(
@@ -129,4 +132,5 @@ private fun SkillImportFailure.Reason.messageResource(): Int = when (this) {
     SkillImportFailure.Reason.UnsafeArchive -> R.string.skills_error_unsafe_archive
     SkillImportFailure.Reason.InvalidManifest -> R.string.skills_error_invalid_manifest
     SkillImportFailure.Reason.StorageFailure -> R.string.skills_error_storage
+    SkillImportFailure.Reason.EnvironmentUnavailable -> R.string.skills_environment_required
 }

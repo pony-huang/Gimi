@@ -109,7 +109,7 @@ data class ModelServiceDetailUiState(
 ) {
     val isDirty: Boolean get() = draft != baseline
     val canEdit: Boolean get() = !isMutationBlocked && !isSaving && !isClosing
-    val supportsTools: Boolean get() = draft?.supportsOfficialTools == true
+    val supportsTools: Boolean get() = supportedTools.isNotEmpty()
     val pendingSelectionCount: Int get() = pendingModelKeys.size
 
     /** 当前搜索和分类范围内可显示及批量勾选的模型。 */

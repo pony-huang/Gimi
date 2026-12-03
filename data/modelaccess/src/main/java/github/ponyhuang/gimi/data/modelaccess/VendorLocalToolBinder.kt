@@ -1,6 +1,8 @@
 package github.ponyhuang.gimi.data.modelaccess
 
 import com.google.adk.kt.tools.BaseTool
+import github.ponyhuang.gimi.core.storage.StorageRegistry
+import github.ponyhuang.gimi.core.storage.WorkspaceStorageIds
 import github.ponyhuang.gimi.data.modelaccess.deepseek.tool.DeepSeekWebTool
 import github.ponyhuang.gimi.data.modelaccess.deepseek.tool.DeepSeekWebToolApi
 import github.ponyhuang.gimi.data.modelaccess.glm.tool.GlmReaderTool
@@ -8,10 +10,18 @@ import github.ponyhuang.gimi.data.modelaccess.glm.tool.GlmWebSearchTool
 import github.ponyhuang.gimi.data.modelaccess.glm.tool.GlmWebToolApi
 import github.ponyhuang.gimi.data.modelaccess.kimi.tool.KimiWebTool
 import github.ponyhuang.gimi.data.modelaccess.kimi.tool.KimiWebToolApi
+import github.ponyhuang.gimi.data.modelaccess.minimax.speech.MiniMaxEndpoints
+import github.ponyhuang.gimi.data.modelaccess.minimax.speech.MinimaxPendingVoiceStore
 import github.ponyhuang.gimi.data.modelaccess.minimax.tool.MinimaxImageGenerationApi
 import github.ponyhuang.gimi.data.modelaccess.minimax.tool.MinimaxImageGenerationTool
+import github.ponyhuang.gimi.data.modelaccess.minimax.tool.MinimaxVoiceCloningApi
+import github.ponyhuang.gimi.data.modelaccess.minimax.tool.MinimaxVoiceCloningTool
+import github.ponyhuang.gimi.data.modelaccess.qwen.tool.QwenVoiceCloningApi
+import github.ponyhuang.gimi.data.modelaccess.qwen.tool.QwenVoiceCloningTool
 import github.ponyhuang.gimi.domain.modelcatalog.model.OfficialToolIds
 import github.ponyhuang.gimi.domain.modelcatalog.model.OfficialToolSpec
+import github.ponyhuang.gimi.domain.modelcatalog.model.QwenVoiceCloning
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import okhttp3.OkHttpClient
@@ -22,9 +32,29 @@ import okhttp3.OkHttpClient
  * 不再 import 任何具体厂商工具类。
  */
 @Singleton
-class VendorLocalToolBinder @Inject constructor(
+class VendorLocalToolBinder internal constructor(
     private val httpClient: OkHttpClient,
+    private val workspaceRootProvider: () -> File?,
+    private val minimaxPendingVoiceStore: MinimaxPendingVoiceStore?,
 ) {
+    @Inject
+    constructor(
+        httpClient: OkHttpClient,
+        storageRegistry: StorageRegistry,
+        minimaxPendingVoiceStore: MinimaxPendingVoiceStore,
+    ) : this(
+        httpClient = httpClient,
+        workspaceRootProvider = { storageRegistry.resolve(WorkspaceStorageIds.WORKSPACE, create = true) },
+        minimaxPendingVoiceStore = minimaxPendingVoiceStore,
+    )
+
+    /** 测试便捷构造：无需注入存储或待激活音色仓库的旧单测沿用本入口。 */
+    constructor(httpClient: OkHttpClient) : this(
+        httpClient = httpClient,
+        workspaceRootProvider = { null },
+        minimaxPendingVoiceStore = null,
+    )
+
     /**
      * 装配 [spec.toolId] 的厂商工具集。
      *
@@ -42,6 +72,26 @@ class VendorLocalToolBinder @Inject constructor(
                     MinimaxImageGenerationTool.textToImage(api),
                     MinimaxImageGenerationTool.imageToImage(api),
                 )
+            }
+            OfficialToolIds.MINIMAX_VOICE_CLONING -> {
+                val api = MinimaxVoiceCloningApi(
+                    apiKey = apiKey,
+                    httpClient = httpClient,
+                    v1BaseUrl = MiniMaxEndpoints.v1BaseFromConversationEndpoint(conversationEndpoint),
+                    workspaceRoot = workspaceRootProvider(),
+                    pendingVoiceStore = minimaxPendingVoiceStore,
+                )
+                listOf(
+                    MinimaxVoiceCloningTool.cloneVoice(api),
+                    MinimaxVoiceCloningTool.listVoices(api),
+                )
+            }
+            OfficialToolIds.QWEN_VOICE_CLONING -> {
+                if (QwenVoiceCloning.isPlatformEndpoint(conversationEndpoint)) {
+                    QwenVoiceCloningTool.create(QwenVoiceCloningApi(httpClient, apiKey, workspaceRootProvider()))
+                } else {
+                    emptyList()
+                }
             }
             OfficialToolIds.GLM_WEB_SEARCH -> {
                 val api = GlmWebToolApi(apiKey, conversationEndpoint, httpClient)

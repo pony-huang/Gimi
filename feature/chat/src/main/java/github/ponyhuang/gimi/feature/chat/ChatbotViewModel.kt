@@ -16,6 +16,7 @@ import github.ponyhuang.gimi.domain.conversation.repository.UploadedFileRegistry
 import github.ponyhuang.gimi.domain.conversation.repository.VendorAttachmentResolution
 import github.ponyhuang.gimi.domain.conversation.repository.VendorAttachmentResolver
 import github.ponyhuang.gimi.domain.conversation.repository.VendorFileGateway
+import github.ponyhuang.gimi.domain.conversation.repository.uploadedFileScope
 import github.ponyhuang.gimi.domain.conversation.runtime.AgentProfile
 import github.ponyhuang.gimi.domain.conversation.runtime.AgentRunLease
 import github.ponyhuang.gimi.domain.conversation.runtime.AgentRuntimeGate
@@ -163,6 +164,14 @@ class ChatbotViewModel @Inject constructor(
         resolveConnection = { selection -> catalog.resolveConnection(selection) },
         // Chatbot 的文档入口随厂商矩阵开启；不支持上传的厂商没有文档草稿流入。
         isFileUploadEnabled = { selection -> templateIdOf(selection) in FILE_UPLOAD_TEMPLATE_IDS },
+        documentIngestMode = { selection ->
+            val templateId = templateIdOf(selection)
+            when {
+                templateId in EXTRACTED_TEXT_TEMPLATE_IDS -> FileIngestMode.EXTRACTED_TEXT
+                templateId in FILE_UPLOAD_TEMPLATE_IDS -> FileIngestMode.FILE_REFERENCE
+                else -> FileIngestMode.INLINE
+            }
+        },
     )
 
     /** 「上传的文件」强制刷新进行中；防重复请求并驱动抽屉刷新按钮转圈。 */
@@ -188,7 +197,7 @@ class ChatbotViewModel @Inject constructor(
     /** 已加载历史对应的内容版本；语音等外部写入据此触发重载。 */
     private var loadedRevision = 0L
     /** 当前会话厂商的已上传文件查询键；厂商随模型选择变化，驱动注册表查询切换。 */
-    private val fileVendor = MutableStateFlow<String?>(null)
+    private val fileListTarget = MutableStateFlow<Pair<String, String>?>(null)
     private val voice = VoiceDictationCoordinator(viewModelScope, { recognition.transcribe(it) }) { mode ->
         _uiState.update { it.copy(chat = it.chat.copy(voiceTranscriptionMode = mode)) }
     }
@@ -237,6 +246,11 @@ class ChatbotViewModel @Inject constructor(
                             // 厂商级门，抽屉"上传的文件"入口也随此显示（实例级上传开关不参与）。
                             documentInput = when {
                                 !uploadSupported -> null
+                                // 抽取内联厂商（Kimi）强制 EXTRACTED_TEXT：文档以厂商抽取的
+                                // Markdown 内联进消息；其余上传厂商强制 FILE_REFERENCE。
+                                instance.templateId in EXTRACTED_TEXT_TEMPLATE_IDS ->
+                                    (model.multimodal.documentInput ?: DocumentInputCapability())
+                                        .copy(ingestMode = FileIngestMode.EXTRACTED_TEXT)
                                 else -> (model.multimodal.documentInput ?: DocumentInputCapability())
                                     .copy(ingestMode = FileIngestMode.FILE_REFERENCE)
                             },
@@ -248,8 +262,8 @@ class ChatbotViewModel @Inject constructor(
             publish()
         } }
         viewModelScope.launch {
-            fileVendor.flatMapLatest { vendor ->
-                if (vendor.isNullOrBlank()) flowOf(emptyList()) else fileRegistry.entriesFor(vendor)
+            fileListTarget.flatMapLatest { target ->
+                if (target == null) flowOf(emptyList()) else fileRegistry.entriesFor(target.first, target.second)
             }.collect { registeredFiles = it; publish() }
         }
         // 上传状态变化即重投影：chip 的 fileId 回填与发送门控都读 draftUploadStates。
@@ -678,8 +692,8 @@ class ChatbotViewModel @Inject constructor(
     /** 删除已上传厂商文件：厂商侧删除成功后网关同步移除本地注册表记录；失败弹一次性提示。 */
     fun deleteUploadedFile(entry: UploadedFileEntry) {
         val resolved = selection?.let { catalog.resolveConnection(it) }
-        // 列表按当前厂商过滤；厂商不一致或无法解析连接时直接视为失败，不发请求。
-        if (resolved == null || resolved.templateId != entry.vendor) {
+        // 防止界面切换连接后，仍对上一连接的条目发出删除请求。
+        if (resolved == null || resolved.templateId != entry.vendor || resolved.uploadedFileScope() != entry.connectionScope) {
             notify(ChatbotNotice.UPLOADED_FILE_DELETE_FAILED)
             return
         }
@@ -707,7 +721,7 @@ class ChatbotViewModel @Inject constructor(
         _uiState.update { it.copy(chat = it.chat.reduceRecentConversations(action)) }
     }
     fun attachFile(entry: UploadedFileEntry) {
-        if (uiState.value.uploadedFiles.any { it.fileId == entry.fileId }) _attachFileRequests.tryEmit(entry)
+        if (entry in uiState.value.uploadedFiles) _attachFileRequests.tryEmit(entry)
     }
     fun toggleTimeline(id: String) { _uiState.update { state -> state.copy(chat = state.chat.copy(
         expandedActivityGroupIds = state.chat.expandedActivityGroupIds.let { if (id in it) it - id else it + id },
@@ -769,9 +783,11 @@ class ChatbotViewModel @Inject constructor(
             },
             failedTurn = failedTurn,
         )
-        val vendor = instance?.templateId
-        fileVendor.value = vendor
-        val fileEntries = registeredFiles.filter { it.vendor == vendor }
+        val target = selection?.let { catalog.resolveConnection(it) }?.let { connection ->
+            connection.templateId?.let { it to connection.uploadedFileScope() }
+        }
+        fileListTarget.value = target
+        val fileEntries = registeredFiles.filter { target == (it.vendor to it.connectionScope) }
         _uiState.value = ChatbotUiState(
             sessionId = id,
             selection = selection,

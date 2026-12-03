@@ -42,6 +42,9 @@ import com.google.adk.kt.types.ToolConfig
 import com.google.adk.kt.types.Type
 import com.google.adk.kt.types.UsageMetadata
 import github.ponyhuang.gimi.domain.conversation.model.VendorFileReference
+import github.ponyhuang.gimi.domain.conversation.model.VendorFileUploadCapabilities
+import github.ponyhuang.gimi.domain.modelcatalog.model.QWEN_DOC_TURBO_MODEL_ID
+import github.ponyhuang.gimi.domain.modelcatalog.model.QWEN_LONG_MODEL_ID
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.serialization.json.JsonArray
@@ -87,16 +90,58 @@ private val EMPTY_OBJECT_SCHEMA =
 internal fun LlmRequest.toChatCompletionRequest(
   modelName: String,
   audioEncoding: InputAudioDataEncoding = InputAudioDataEncoding.OPENAI_BASE64,
+  qwenDocumentModel: Boolean = false,
 ): ChatCompletionRequest {
   val toolCallIds = ToolCallIds()
   val systemRole = systemRoleFor(modelName)
+  val qwenFileLimit = when {
+    !qwenDocumentModel -> 0
+    modelName == QWEN_LONG_MODEL_ID -> 100
+    modelName == QWEN_DOC_TURBO_MODEL_ID -> 1
+    else -> 0
+  }
   val messages = buildList {
     config.systemInstruction?.textContent()?.let {
       add(ChatMessage(role = systemRole, content = it))
     }
-    for (content in contents) addAll(content.toChatCompletionsMessages(toolCallIds, systemRole, audioEncoding))
+    if (qwenFileLimit == 0) {
+      contents.forEach { addAll(it.toChatCompletionsMessages(toolCallIds, systemRole, audioEncoding)) }
+      return@buildList
+    }
+    val fileIdsByTurn = contents.map { content ->
+      if (content.role == Role.USER) content.parts.mapNotNull { it.qwenDocumentId() }
+      else emptyList()
+    }
+    val selectedIds = fileIdsByTurn.asReversed().asSequence()
+      .flatMap { it.asReversed().asSequence() }.distinct().take(qwenFileLimit).toMutableSet()
+    if (selectedIds.isNotEmpty() && isEmpty() && contents.firstOrNull()?.role != Role.SYSTEM) {
+      add(ChatMessage(role = "system", content = JsonPrimitive("You are a helpful assistant.")))
+    }
+    // Doc Turbo 的限额覆盖整个请求，只保留最近一轮的文档；Long 支持在后续历史轮追加文档。
+    val latestDocumentTurn = fileIdsByTurn.indexOfLast { it.isNotEmpty() }
+    for ((index, content) in contents.withIndex()) {
+      val fileIds = fileIdsByTurn[index]
+      if (fileIds.isEmpty()) {
+        addAll(content.toChatCompletionsMessages(toolCallIds, systemRole, audioEncoding))
+        continue
+      }
+      val ids = if (qwenFileLimit == 1 && index != latestDocumentTurn) emptyList()
+      else fileIds.filter { selectedIds.remove(it) }
+      if (ids.isNotEmpty()) {
+        add(ChatMessage(role = "system", content = JsonPrimitive(ids.joinToString(",") { "fileid://$it" })))
+      }
+      val userContent = content.copy(parts = content.parts.filterNot { it.qwenDocumentId() in ids })
+      val converted = userContent.toChatCompletionsMessages(toolCallIds, systemRole, audioEncoding)
+      addAll(converted)
+      if (converted.none { it.role == "user" }) {
+        val names = content.parts.filter { it.qwenDocumentId() in ids }
+          .joinToString(", ") { it.fileData?.displayName ?: "文档" }
+        add(ChatMessage(role = "user", content = JsonPrimitive("[附件 $names]")))
+      }
+    }
   }
-  val tools =
+  // 两个千问文档模型只支持文本输出，发送函数定义会被厂商拒绝。
+  val tools = if (qwenDocumentModel) null else
     config.tools
       .orEmpty()
       .flatMap { it.functionDeclarations.orEmpty() }
@@ -295,7 +340,7 @@ private fun Content.userContent(audioEncoding: InputAudioDataEncoding): JsonElem
   return JsonArray(
     visible.mapNotNull { part ->
       part.chatText()?.let(::textBlock)
-        ?: part.vendorFileId()?.let(::fileBlock)
+        ?: part.vendorMediaBlock()
         ?: part.audioBlock(audioEncoding)
         ?: part.imageUrl()?.let(::imageUrlBlock)
         ?: unsupportedMediaPlaceholder(part)?.let(::textBlock)
@@ -312,6 +357,42 @@ private fun fileBlock(fileId: String): JsonObject =
     mapOf(
       "type" to JsonPrimitive("file"),
       "file_id" to JsonPrimitive(fileId),
+    )
+  )
+
+/**
+ * 厂商文件引用的内容块：视频引用改发厂商原生 `video_url` 块，其余保持 `file` 块。
+ *
+ * `ms://` 是 Moonshot storage 的私有引用协议，仅对声明 uploadsVideos 能力的厂商、
+ * 且引用带 `#video` 后缀时发出——上层与 domain 不感知该 scheme。
+ */
+private fun Part.vendorMediaBlock(): JsonObject? {
+  val uri = fileData?.fileUri ?: return null
+  val parsed = VendorFileReference.parse(uri) ?: return null
+  val (vendor, fileId) = parsed
+  if (vendor == "qwen") return null
+  return if (VendorFileReference.usesVideoReference(uri) &&
+    VendorFileUploadCapabilities.forVendor(vendor).uploadsVideos
+  ) {
+    videoUrlBlock(fileId)
+  } else {
+    fileBlock(fileId)
+  }
+}
+
+private val qwenDocumentIdFormat = Regex("file-fe-[A-Za-z0-9_-]+")
+
+private fun Part.qwenDocumentId(): String? {
+  if (thought == true) return null
+  val (vendor, id) = fileData?.fileUri?.let(VendorFileReference::parse) ?: return null
+  return id.takeIf { vendor == "qwen" && qwenDocumentIdFormat.matches(it) }
+}
+
+private fun videoUrlBlock(fileId: String): JsonObject =
+  JsonObject(
+    mapOf(
+      "type" to JsonPrimitive("video_url"),
+      "video_url" to JsonObject(mapOf("url" to JsonPrimitive("ms://$fileId"))),
     )
   )
 

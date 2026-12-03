@@ -33,8 +33,12 @@ class AttachmentCategoryTest {
     }
 
     @Test
-    fun `rejects videos and unsupported files`() {
-        assertNull(AttachmentCategory.from("video/mp4", "movie.mp4"))
+    fun `classifies video mime types and rejects unsupported files`() {
+        assertEquals(AttachmentCategory.VIDEO, AttachmentCategory.from("video/mp4", "movie.mp4"))
+        assertEquals(
+            AttachmentCategory.VIDEO,
+            AttachmentCategory.from("application/octet-stream", "movie.mov"),
+        )
         assertNull(AttachmentCategory.from("application/zip", "archive.zip"))
     }
 

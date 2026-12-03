@@ -22,7 +22,8 @@ class SubtaskReadOnlyToolsetTest {
         val authorization = mockk<ToolAuthorizationRepository>()
         coEvery { authorization.enabledToolIds() } returns setOf("search_documents")
         coEvery { access.hasAccess() } returns false
-        val toolset = SubtaskReadOnlyToolset(local, mockk<SkillSource>(relaxed = true), access, authorization)
+        val toolset = SubtaskReadOnlyToolset(local, mockk<SkillSource>(relaxed = true), access, authorization,
+            mockk { coEvery { isAvailable() } returns false })
         val tools = toolset.getTools(null)
         assertFalse(tools.any { it.name == "search_media_files" || it.name == "delegate_tasks" })
         val search = tools.single { it.name == "search_documents" }

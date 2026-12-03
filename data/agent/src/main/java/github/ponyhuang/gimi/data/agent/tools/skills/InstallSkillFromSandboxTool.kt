@@ -13,7 +13,8 @@ class InstallSkillFromSandboxTool @Inject constructor(
     private val installer: SandboxSkillInstaller,
 ) : BaseTool(
     name = NAME,
-    description = "Installs one ZIP from the current conversation's remote sandbox into the app's persistent local skill library. " +
+    description = "Installs one ZIP from the current conversation's remote sandbox into the local Linux skill library. " +
+        "The local environment must be enabled. " +
         "Use when the user requests skill installation. First analyze the repository or documents, preserve required scripts, templates and relative resources, " +
         "and prepare a ZIP with exactly one top-level skill directory containing a valid SKILL.md whose frontmatter name matches the directory. " +
         "Install multiple skills with separate calls. Maximum ZIP size is 20 MiB, expanded size 100 MiB, and 2,000 entries. " +

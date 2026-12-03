@@ -67,4 +67,36 @@ class MiniMaxEndpointsTest {
         assertEquals(MiniMaxEndpoints.DEFAULT_WS_BIDI, MiniMaxEndpoints.wsBidi(""))
         assertEquals(MiniMaxEndpoints.DEFAULT_WS_BIDI, MiniMaxEndpoints.wsBidi("not-a-url"))
     }
+
+    @Test
+    fun conversationEndpointDerivesMatchingRegionAndRelayV1Base() {
+        assertEquals(
+            "https://api.minimaxi.com/v1",
+            MiniMaxEndpoints.v1BaseFromConversationEndpoint("https://api.minimaxi.com/anthropic"),
+        )
+        assertEquals(
+            "https://api.minimax.cn/v1",
+            MiniMaxEndpoints.v1BaseFromConversationEndpoint("https://api.minimax.cn/anthropic/"),
+        )
+        assertEquals(
+            "https://api.minimax.io/v1",
+            MiniMaxEndpoints.v1BaseFromConversationEndpoint("https://api.minimax.io/anthropic/v1"),
+        )
+        assertEquals(
+            "https://proxy.example.com/relay/v1",
+            MiniMaxEndpoints.v1BaseFromConversationEndpoint("https://proxy.example.com/relay/anthropic"),
+        )
+        assertEquals(
+            "https://api.minimaxi.com/v1",
+            MiniMaxEndpoints.v1BaseFromConversationEndpoint("not-a-url"),
+        )
+        assertEquals(
+            "https://api.minimax.cn/v1/files/upload",
+            MiniMaxEndpoints.filesUpload("https://api.minimax.cn/v1"),
+        )
+        assertEquals(
+            "https://api.minimax.cn/v1/voice_clone",
+            MiniMaxEndpoints.voiceClone("https://api.minimax.cn/v1"),
+        )
+    }
 }

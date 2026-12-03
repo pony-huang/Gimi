@@ -26,6 +26,12 @@ internal object MiniMaxEndpoints {
     /** 音色列表端点路径。 */
     const val VOICE_PATH = "/get_voice"
 
+    /** 文件上传端点路径。 */
+    const val FILES_UPLOAD_PATH = "/files/upload"
+
+    /** 音色快速复刻端点路径。 */
+    const val VOICE_CLONE_PATH = "/voice_clone"
+
     /** 双向流式语音合成端点路径。 */
     const val WS_BIDI_PATH = "/ws/v1/t2a_v2_bidi"
 
@@ -40,6 +46,36 @@ internal object MiniMaxEndpoints {
 
     /** 音色列表端点。 */
     fun voice(baseUrl: String): String = resolve(baseUrl, VOICE_PATH)
+
+    /** 文件上传端点。 */
+    fun filesUpload(v1BaseUrl: String): String = resolve(v1BaseUrl, FILES_UPLOAD_PATH)
+
+    /** 音色快速复刻端点。 */
+    fun voiceClone(v1BaseUrl: String): String = resolve(v1BaseUrl, VOICE_CLONE_PATH)
+
+    /**
+     * 从对话连接端点（如 `.../anthropic` 或 `.../anthropic/v1`）派生语音/文件 `/v1` 基址。
+     *
+     * 保留原始协议、主机、端口、凭据与自定义代理前缀；基址非法时回退国际站默认地址。
+     */
+    fun v1BaseFromConversationEndpoint(endpoint: String): String {
+        val trimmed = endpoint.trim().trimEnd('/')
+        val parsed = trimmed.toHttpUrlOrNull() ?: return DEFAULT_BASE_URL
+        if (parsed.scheme != "http" && parsed.scheme != "https") return DEFAULT_BASE_URL
+        val path = parsed.encodedPath.trimEnd('/')
+        val prefix = when {
+            path.endsWith("/anthropic/v1") -> path.removeSuffix("/anthropic/v1")
+            path.endsWith("/anthropic") -> path.removeSuffix("/anthropic")
+            path.endsWith("/v1") -> path.removeSuffix("/v1")
+            else -> path
+        }.trimEnd('/')
+        return parsed.newBuilder()
+            .encodedPath("$prefix/v1")
+            .query(null)
+            .fragment(null)
+            .build()
+            .toString()
+    }
 
     /**
      * 双向流式语音合成端点。

@@ -5,6 +5,7 @@ import com.google.adk.kt.types.Blob
 import com.google.adk.kt.types.Content
 import com.google.adk.kt.types.Part
 import com.google.adk.kt.types.Role
+import github.ponyhuang.gimi.domain.conversation.repository.UploadedFileRegistry
 import github.ponyhuang.gimi.domain.modelaccess.ModelConfig
 import github.ponyhuang.gimi.domain.modelcatalog.model.ApiProtocol
 import io.mockk.mockk
@@ -41,7 +42,7 @@ class SemiCascadedMiMoRoutingTest {
                     """{"id":"msg-1","type":"message","role":"assistant","model":"mimo-v2.6-pro","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}""",
                 ),
             )
-            val model = DefaultAgentLLMModelFactory(mockk()).createModel(ModelConfig(
+            val model = DefaultAgentLLMModelFactory(mockk(), mockk<UploadedFileRegistry>()).createModel(ModelConfig(
                 serviceId = "my-mimo",
                 templateId = "mimo",
                 baseType = ApiProtocol.Anthropic,
@@ -85,7 +86,7 @@ class SemiCascadedMiMoRoutingTest {
                     Content.fromText(Role.USER, "Text follow-up"),
                 ),
             )
-            val factory = DefaultAgentLLMModelFactory(mockk())
+            val factory = DefaultAgentLLMModelFactory(mockk(), mockk<UploadedFileRegistry>())
             val model = if (voice) factory.createSemiCascadedModel(config) else factory.createModel(config)
             model.generateContent(request.copy(model = model), stream = false)
                 .toList()

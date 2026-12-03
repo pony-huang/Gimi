@@ -1,6 +1,7 @@
 <resources>
     <string name="environment_title">运行环境</string>
     <string name="environment_local">本地环境</string>
+    <string name="environment_agent_local_execution">Agent 本地执行</string>
     <string name="environment_variables">环境变量</string>
     <string name="environment_directory">本地环境目录</string>
     <string name="environment_manage">管理环境</string>
@@ -40,8 +41,8 @@
     <string name="environment_save_unavailable">保存失败：无法连接本地运行组件，请返回上一页确认运行环境状态后重试。</string>
     <string name="environment_files_unavailable">无法打开系统文件界面，请更新运行组件并确认系统文件应用可用。</string>
     <string name="environment_error">操作失败，请检查环境状态、变量名称及权限后重试。</string>
-    <string name="environment_close_title">关闭本地环境？</string>
-    <string name="environment_close_body">正在执行的操作将停止，环境文件和已安装的依赖会保留。</string>
+    <string name="environment_close_title">关闭 Agent 本地执行？</string>
+    <string name="environment_close_body">Agent 的本地任务将停止。你仍可从桌面打开 LinuxRuntime 终端。</string>
     <string name="environment_close">停止并关闭</string>
     <string name="environment_update_required">运行组件需要更新后才能使用</string>
     <string name="environment_update_available">运行组件有可用更新</string>
@@ -49,6 +50,8 @@
     <string name="environment_update_to">更新至 %1$s</string>
     <string name="environment_update_title">更新运行组件？</string>
     <string name="environment_update_body">更新前会停止本地执行及环境安装。Debian、已安装的软件和工作文件会保留，随后打开系统安装确认页。</string>
+    <string name="environment_terminal_active">桌面终端会话正在运行</string>
+    <string name="environment_update_terminal_body">更新会结束当前终端会话，并停止 Agent 的本地任务。已保存的文件和已安装的软件包会保留。</string>
     <string name="environment_stop_update">停止并更新</string>
     <string name="environment_update_main_app">组件接口与当前主 App 不兼容，请更新主 App 后重试。</string>
     <string name="environment_connection_unavailable">连接不可用，环境安装状态待确认</string>

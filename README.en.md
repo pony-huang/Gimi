@@ -141,7 +141,7 @@ Services such as OpenAI, Anthropic, DeepSeek, Kimi, Qwen, and MiniMax support fi
 
 ### Official provider tools
 
-Some providers also offer tools to search the web, read pages, generate images, or clone voices. Enable the tools you need under **Settings → Models**, then open **Add to chat → Official tools** in a conversation to choose which ones to use (your choices are remembered across conversations).
+Some providers also offer tools to search the web, read pages, generate images, or clone voices. Enable the tools you need under **Settings → Models**, then open **Add to chat → Official tools** in a conversation to choose which ones to use (your choices are saved automatically for new conversations).
 
 | Provider | Official tools |
 |---|---|

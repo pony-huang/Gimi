@@ -89,7 +89,7 @@ class DefaultAgentLLMModelFactory @Inject constructor(
             MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
         }
-        val qwenDocumentModel = supportsQwenDocumentFiles(cfg.templateId, cfg.baseType, cfg.modelId)
+        val qwenDocumentModel = supportsQwenDocumentFiles(cfg.templateId, cfg.modelId)
         return AttachmentResolvingModel(
             documentIngestMode = cfg.documentIngestMode,
             qwenDocumentModel = qwenDocumentModel,

@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import github.ponyhuang.gimi.domain.modelcatalog.model.ApiProtocol
 import github.ponyhuang.gimi.domain.modelcatalog.model.Model
@@ -37,6 +38,7 @@ import github.ponyhuang.gimi.domain.voice.repository.VoiceCapabilityResolver
 import github.ponyhuang.gimi.feature.chat.R
 import github.ponyhuang.gimi.ui.components.GimiPickerItemRow
 import github.ponyhuang.gimi.ui.components.GimiSearchableSheetPage
+import github.ponyhuang.gimi.ui.components.LocalGimiSheetBodyMaxHeight
 import github.ponyhuang.gimi.ui.preference.PreferenceStyle
 import github.ponyhuang.gimi.ui.preference.PreferenceStyleScope
 import github.ponyhuang.gimi.ui.preference.preferenceCanvasColor
@@ -122,8 +124,13 @@ internal fun VoiceModelPickerPage(
     onBack: () -> Unit,
     onClose: () -> Unit,
 ) {
-    // 列表在抽屉主体内滚动：Column 里的 LazyColumn 需要显式上限，否则会拿到无限高度。
-    val listMaxHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.6f).coerceAtMost(520.dp)
+    // 列表在抽屉主体内滚动：优先使用抽屉扣掉标题后剩下的高度上限，抽屉外（预览）才回落屏高比例。
+    val sheetBodyMax = LocalGimiSheetBodyMaxHeight.current
+    val listMaxHeight = if (sheetBodyMax != Dp.Unspecified) {
+        sheetBodyMax
+    } else {
+        (LocalConfiguration.current.screenHeightDp.dp * 0.6f).coerceAtMost(520.dp)
+    }
     var query by rememberSaveable { mutableStateOf("") }
     // 退出搜索时统一清词：无论从胶囊 ✕ 还是宿主返回键退出，下次展开都不残留旧词。
     var wasSearching by remember { mutableStateOf(isSearching) }
@@ -165,7 +172,7 @@ internal fun VoiceModelPickerPage(
             when {
                 rows.isEmpty() -> VoiceModelEmptyText(
                     text = stringResource(R.string.voice_settings_no_models),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = listMaxHeight),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp.coerceAtMost(listMaxHeight), max = listMaxHeight),
                 )
 
                 else -> LazyColumn(

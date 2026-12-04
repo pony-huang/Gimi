@@ -81,7 +81,7 @@ GimiSheet(
 | 抽屉 | 位置 | 初始／最大行为 |
 |---|---|---|
 | 聊天模型选择 | `feature/chat` `ChatModelPickerSheet` | 60%／90% |
-| 添加到对话 | `feature/chat` `ChatAddToChatSheet` | 90%／90%；工具列表额外限制为 380dp 或屏高 55% |
+| 添加到对话 | `feature/chat` `ChatAddToChatSheet` | 90%／90%；工具列表随 `LocalGimiSheetBodyMaxHeight` 自适应剩余高度 |
 | 权限模式 | `feature/chat` `ChatPermissionModeSheet` | 28%／60% |
 | Realtime 语音抽屉 | `feature/chat` `RealtimeVoiceScreen` | 设置与选择页 90% |
 | 网页引用来源 | `feature/chat` `ChatWebCitations` | `GimiSheet` 默认值：50%／90% |

@@ -6,25 +6,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,9 +43,13 @@ import github.ponyhuang.gimi.domain.voice.model.TtsVoice
 import github.ponyhuang.gimi.domain.voice.model.VoiceCategory
 import github.ponyhuang.gimi.feature.modelsettings.R
 import github.ponyhuang.gimi.ui.components.GimiSearchField
+import github.ponyhuang.gimi.ui.components.VoicePickerBuiltInRow
+import github.ponyhuang.gimi.ui.components.VoicePickerCustomRow
+import github.ponyhuang.gimi.ui.components.VoiceSelectionRadio
+import github.ponyhuang.gimi.ui.components.VoiceVendorLeadingIcon
+import github.ponyhuang.gimi.ui.components.lazyVoiceCardShape
 import github.ponyhuang.gimi.ui.components.voiceCategoryLabel
 import github.ponyhuang.gimi.ui.components.voiceSearchText
-import github.ponyhuang.gimi.ui.components.voiceTraitSubtitle
 import github.ponyhuang.gimi.ui.preference.PreferenceBanner
 import github.ponyhuang.gimi.ui.preference.PreferenceGroupCard
 import github.ponyhuang.gimi.ui.preference.PreferenceListItem
@@ -60,7 +59,6 @@ import github.ponyhuang.gimi.ui.preference.PreferenceSectionTitle
 import github.ponyhuang.gimi.ui.preference.PreferenceStyle
 import github.ponyhuang.gimi.ui.preference.PreferenceTextField
 import github.ponyhuang.gimi.ui.preference.preferenceGroupCardColor
-import github.ponyhuang.gimi.ui.settings.llmmodel.LLMModelServiceIcon
 import github.ponyhuang.gimi.ui.theme.GimiTheme
 
 /**
@@ -191,7 +189,7 @@ fun DefaultVoicePickerScreen(
                     ) { index, custom ->
                         val isFirst = index == 0
                         val isLast = index == filteredCustom.lastIndex
-                        CustomVoiceRow(
+                        VoicePickerCustomRow(
                             voice = custom,
                             serviceTemplateId = state.serviceTemplateId,
                             selected = !state.isSystemDefaultSelected && state.selectedVoiceId == custom.voiceId,
@@ -232,7 +230,7 @@ fun DefaultVoicePickerScreen(
                         ) { index, voice ->
                             val isFirst = index == 0
                             val isLast = index == voices.lastIndex
-                            BuiltInVoiceRow(
+                            VoicePickerBuiltInRow(
                                 voice = voice,
                                 serviceTemplateId = state.serviceTemplateId,
                                 selected = !state.isSystemDefaultSelected && state.selectedVoiceId == voice.id,
@@ -287,122 +285,6 @@ fun DefaultVoicePickerScreen(
             onConfirm = { onAction(DefaultVoicePickerAction.ConfirmDelete) },
             onDismiss = { onAction(DefaultVoicePickerAction.DismissDelete) },
         )
-    }
-}
-
-@Composable
-private fun CustomVoiceRow(
-    voice: CustomVoice,
-    serviceTemplateId: String,
-    selected: Boolean,
-    enabled: Boolean,
-    showDivider: Boolean,
-    onSelect: () -> Unit,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    PreferenceListItem(
-        title = voice.effectiveName,
-        subtitle = voice.voiceId.takeIf { voice.displayName.isNotBlank() && voice.displayName != voice.voiceId },
-        modifier = modifier,
-        rowEnabled = enabled,
-        showDivider = showDivider,
-        onClick = onSelect,
-        leadingIcon = { iconModifier ->
-            VoiceVendorLeadingIcon(serviceId = serviceTemplateId, modifier = iconModifier)
-        },
-        trailingContent = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.modelsettings_voice_picker_custom_badge),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier
-                        .background(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(999.dp),
-                        )
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-                IconButton(
-                    onClick = onDelete,
-                    enabled = enabled,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Delete,
-                        contentDescription = stringResource(R.string.modelsettings_voice_picker_delete_action),
-                        tint = if (enabled) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.error.copy(alpha = 0.38f)
-                        },
-                    )
-                }
-                VoiceSelectionRadio(selected = selected)
-            }
-        },
-    )
-}
-
-@Composable
-private fun BuiltInVoiceRow(
-    voice: TtsVoice,
-    serviceTemplateId: String,
-    selected: Boolean,
-    enabled: Boolean,
-    showDivider: Boolean,
-    onSelect: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val traitSubtitle = voice.voiceTraitSubtitle()
-    val subtitle = listOfNotNull(
-        voice.localName?.takeIf { it.isNotBlank() },
-        traitSubtitle.takeIf { it.isNotBlank() },
-        voice.id.takeIf { it != voice.name },
-    ).joinToString(" · ")
-    PreferenceListItem(
-        title = voice.name,
-        subtitle = subtitle.ifBlank { null },
-        modifier = modifier,
-        rowEnabled = enabled,
-        showDivider = showDivider,
-        onClick = onSelect,
-        leadingIcon = { iconModifier ->
-            VoiceVendorLeadingIcon(serviceId = serviceTemplateId, modifier = iconModifier)
-        },
-        trailingContent = {
-            VoiceSelectionRadio(selected = selected)
-        },
-    )
-}
-
-private fun lazyVoiceCardShape(isFirst: Boolean, isLast: Boolean): RoundedCornerShape = RoundedCornerShape(
-    topStart = if (isFirst) 16.dp else 0.dp,
-    topEnd = if (isFirst) 16.dp else 0.dp,
-    bottomStart = if (isLast) 16.dp else 0.dp,
-    bottomEnd = if (isLast) 16.dp else 0.dp,
-)
-
-@Composable
-private fun VoiceVendorLeadingIcon(
-    serviceId: String,
-    modifier: Modifier = Modifier,
-) {
-    LLMModelServiceIcon(
-        serviceId = serviceId,
-        modifier = modifier,
-        contentPadding = 2.dp,
-    )
-}
-
-/** 单选圆钮本身不拦截点击，统一由整行承载点击涟漪；固定 40dp 槽位对齐所有行。 */
-@Composable
-private fun VoiceSelectionRadio(selected: Boolean) {
-    Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-        RadioButton(selected = selected, onClick = null)
     }
 }
 

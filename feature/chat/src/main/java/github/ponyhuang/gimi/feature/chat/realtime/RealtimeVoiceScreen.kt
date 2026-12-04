@@ -613,6 +613,7 @@ fun RealtimeVoiceScreen(
                                         },
                                         onBack = { sheetPage = page.parent },
                                         onClose = closeVoiceSettings,
+                                        serviceTemplateId = settings.realtimeServiceTemplateId,
                                         customVoices = settings.realtimeCustomVoices,
                                         canManageCustomVoices = settings.canManageRealtimeCustomVoices,
                                         onAddCustomVoice = { voiceId, displayName ->
@@ -640,6 +641,7 @@ fun RealtimeVoiceScreen(
                                         },
                                         onBack = { sheetPage = page.parent },
                                         onClose = closeVoiceSettings,
+                                        serviceTemplateId = settings.synthesisServiceTemplateId,
                                         customVoices = settings.synthesisCustomVoices,
                                         canManageCustomVoices = settings.canManageSynthesisCustomVoices,
                                         onAddCustomVoice = { voiceId, displayName ->

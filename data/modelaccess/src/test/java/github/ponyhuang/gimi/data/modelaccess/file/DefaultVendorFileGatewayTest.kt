@@ -188,14 +188,17 @@ class DefaultVendorFileGatewayTest {
     }
 
     @Test
-    fun dedicatedVendorDoesNotUseAnotherProtocolClient() = runBlocking {
+    fun dedicatedVendorFallsBackToGenericClientForOtherProtocol() = runBlocking {
         val qwen = RecordingClient(FileProtocol.OPENAI_COMPATIBLE).apply { boundVendor = "qwen" }
         val gateway = DefaultVendorFileGateway(setOf(qwen, claudeClient), registry)
 
-        val result = gateway.listFiles("qwen", ApiProtocol.Anthropic, "https://example.com", "key")
+        val openAiResult = gateway.listFiles("qwen", ApiProtocol.OpenaiChatcompletions, "https://example.com", "key")
+        val anthropicResult = gateway.listFiles("qwen", ApiProtocol.Anthropic, "https://example.com", "key")
 
-        assertEquals(VendorFileFailureReason.UNSUPPORTED_VENDOR, (result as VendorFileListResult.Failure).reason)
-        assertTrue(claudeClient.endpoints.isEmpty())
+        assertTrue(openAiResult is VendorFileListResult.Success)
+        assertTrue(anthropicResult is VendorFileListResult.Success)
+        assertEquals(listOf("https://example.com"), qwen.endpoints)
+        assertEquals(listOf("https://example.com"), claudeClient.endpoints)
     }
 
     @Test

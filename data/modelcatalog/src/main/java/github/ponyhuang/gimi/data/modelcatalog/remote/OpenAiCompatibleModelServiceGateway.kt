@@ -1,6 +1,7 @@
 package github.ponyhuang.gimi.data.modelcatalog.remote
 
 import github.ponyhuang.gimi.core.common.coroutine.IoDispatcher
+import github.ponyhuang.gimi.data.modelcatalog.ModelServiceTemplates
 import github.ponyhuang.gimi.domain.modelcatalog.model.ApiProtocol
 import github.ponyhuang.gimi.domain.modelcatalog.model.Model
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelCapability
@@ -19,6 +20,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -76,8 +78,12 @@ class OpenAiCompatibleModelServiceGateway @Inject constructor(
         val requests = buildList {
             if (connection.protocol == ApiProtocol.Anthropic) {
                 add(anthropicCatalog(connection, if (base.endsWith("/v1")) "$base/models" else "$base/v1/models"))
-                // 厂商 Anthropic 兼容入口（DeepSeek/Kimi/MiMo 等）常不带目录接口；
-                // 剥掉 /anthropic 后缀回落 OpenAI 根地址，聊天仍走原始入口。
+                // 厂商 Anthropic 兼容入口（DeepSeek/Kimi/MiMo/Qwen/GLM 等）常不带目录接口；
+                // 优先尝试同主机模板对应的 OpenAI 兼容目录地址，再尝试常见路径变换与剥离 /anthropic 后缀，聊天仍走原始入口。
+                templateOpenAiCatalogUrl(connection, base)?.let { add(bearerCatalog(connection, it)) }
+                if (base.endsWith("/apps/anthropic")) {
+                    add(bearerCatalog(connection, "${base.removeSuffix("/apps/anthropic")}/compatible-mode/v1/models"))
+                }
                 val openAiBase = base.removeSuffix("/anthropic").trimEnd('/')
                 if (openAiBase != base) {
                     add(bearerCatalog(connection, "$openAiBase/v1/models"))
@@ -88,7 +94,18 @@ class OpenAiCompatibleModelServiceGateway @Inject constructor(
                 add(bearerCatalog(connection, "$base/models"))
             }
         }
-        return requests
+        return requests.distinctBy { it.url.toString() }
+    }
+
+    private fun templateOpenAiCatalogUrl(connection: ResolvedServiceConnection, base: String): String? {
+        val template = connection.templateId?.let(ModelServiceTemplates::fromId) ?: return null
+        val chat = template.connections.firstOrNull { it.capability == ServiceCapability.Conversation } ?: return null
+        val anthropicEndpoint = chat.defaultEndpoint(ApiProtocol.Anthropic)?.trim()?.trimEnd('/') ?: return null
+        val openAiEndpoint = chat.defaultEndpoint(ApiProtocol.OpenaiChatcompletions)?.trim()?.trimEnd('/') ?: return null
+        val baseHost = base.toHttpUrlOrNull()?.host ?: return null
+        val templateHost = anthropicEndpoint.toHttpUrlOrNull()?.host ?: return null
+        if (!baseHost.equals(templateHost, ignoreCase = true)) return null
+        return "$openAiEndpoint/models"
     }
 
     private fun anthropicCatalog(connection: ResolvedServiceConnection, url: String): Request =

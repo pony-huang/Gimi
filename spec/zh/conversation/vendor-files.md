@@ -42,7 +42,7 @@ Android 文件提供方给出的 MIME 能标识受支持的格式时，直接使
 
 ## 协议分发与 DI
 
-- `DefaultVendorFileGateway.resolve(vendor, protocol)` 对已注册专用客户端的厂商按厂商和协议精确匹配。不支持的协议直接返回失败。未注册专用客户端的厂商仍可使用现有协议族客户端。重复注册在构造时拒绝。
+- `DefaultVendorFileGateway.resolve(vendor, protocol)` 优先按厂商和协议精确匹配专用客户端；该协议未注册专用客户端时回落到协议族通用客户端。重复注册在构造时拒绝。
 - DI 形态：`@Binds` 单绑定网关 + `@Provides @IntoSet` 收集协议客户端（`ModelAccessModule.kt`）。不要退回每厂商一个绑定。
 - 共享支撑在 `FileClientSupport`：Json 配置、OkHttp（150s 超时，厂商要求 120s 内完成）、ASCII 文件名清洗、错误详情提取。
 - 专用客户端管理各自的请求字段、类型校验、分页和内容下载能力。OpenAI 和 Claude 提供各自的基础协议路由。DeepSeek 注册独立的 OpenAI 和 Anthropic 兼容客户端，两者共用 DeepSeek 的上传格式规则。影响选择器或请求转换的附件能力在模型目录中声明。
@@ -64,7 +64,7 @@ Anthropic 客户端**不发送已废弃的 beta header**；Claude Files 的状�
 
 - OpenAI 兼容转换器（`ChatCompletionsConverters`）早已支持 `gimi-file://` 直通为 file_id 参数。
 - Anthropic 转换器（`ClaudeRequestConverter`）的 FileData 分支支持两种来源：HTTP URI（原行为不变）与 `gimi-file://` 厂商引用——后者解析 fileId 后图片 → `ImageBlockParam` + `FileImageSource.of(fileId)`，PDF → `DocumentBlockParam` + `FileDocumentSource.of(fileId)`；其余 MIME 抛 `UnsupportedOperationException`。遇到 `gimi-file://` **不得**要求 HTTP 引用校验（曾经直接抛异常，开关打开后发送必崩）。
-- `ServiceCatalogModels.kt` 的 `FILE_UPLOAD_TEMPLATE_IDS` 驱动 DeepSeek、Anthropic、OpenAI 和 Kimi 的服务级上传策略，`EXTRACTED_TEXT_TEMPLATE_IDS` 为 Kimi 选择 Markdown 抽取。千问按当前选择的模型和协议启用上传。
+- `ServiceCatalogModels.kt` 的 `FILE_UPLOAD_TEMPLATE_IDS` 驱动 DeepSeek、Anthropic、OpenAI 和 Kimi 的服务级上传策略（与连接协议无关），`EXTRACTED_TEXT_TEMPLATE_IDS` 为 Kimi 选择 Markdown 抽取。千问按当前选择的模型启用上传，不限制协议。
 - 开关关闭（`PATH_TEXT`）时文档不随请求传输：`AttachmentResolvingModel` 把本地文档引用替换为含**绝对路径**的文本 part（文件名与 MIME 一并保留），agent 自行决定是否用环境文件导入工具（如 `import_file_to_environment`）读取；文件已不存在时才降级为占位文本。`FILE_REFERENCE` 模式下的历史本地文档草稿同样按路径文本送达。
 
 ## Kimi（Moonshot）文件接入：EXTRACTED_TEXT 与视频
@@ -78,7 +78,7 @@ Kimi 的文档问答要求把抽取出的 Markdown 放进 prompt，而不是传 
 
 ## 千问文档附件
 
-- 在助手模式下，千问服务的 OpenAI Chat Completions 连接选中 `qwen-long` 或 `qwen-doc-turbo` 时，显示文件上传开关。开启后可用这两个模型发送文档，单文件上限为 150 MB。
+- 在助手模式下，千问服务选中 `qwen-long` 或 `qwen-doc-turbo` 时即显示文件上传开关（与连接协议无关）。开启后可用这两个模型发送文档，单文件上限为 150 MB。
 - 独立的 `QwenFileClient` 使用 `purpose=file-extract` 上传并筛选列表。`has_more` 为 true 时优先使用 `last_id`，缺失时用当前页最后一个文件 ID。打开附件时使用已有的本地归档副本。
 - Chat Completions 在 system 消息中用 `fileid://<id>` 引用千问文件。Qwen-Long 支持跨轮引用。Qwen-Doc-Turbo 每次请求接收一个文档，重放历史时引用最近的文档。模型开始输出前遇到 “File parsing in progress” 时，传输层短暂重试。
 

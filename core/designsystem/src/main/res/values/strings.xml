@@ -15,6 +15,7 @@
     <string name="voice_picker_no_match">没有匹配的音色</string>
     <string name="voice_picker_no_voices">暂无可用音色</string>
     <string name="voice_picker_custom_group">自定义音色</string>
+    <string name="voice_picker_custom_badge">自定义</string>
     <string name="voice_picker_custom_subtitle">当前使用 · 自定义音色 ID</string>
     <string name="voice_picker_add_action">新增自定义音色</string>
     <string name="voice_picker_add_title">新增自定义音色</string>

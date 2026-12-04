@@ -14,6 +14,7 @@
     <string name="voice_picker_no_match">No matching voices</string>
     <string name="voice_picker_no_voices">No voices available</string>
     <string name="voice_picker_custom_group">Custom voices</string>
+    <string name="voice_picker_custom_badge">Custom</string>
     <string name="voice_picker_custom_subtitle">In use · Custom voice ID</string>
     <string name="voice_picker_add_action">Add custom voice</string>
     <string name="voice_picker_add_title">Add custom voice</string>

@@ -110,6 +110,30 @@ class OpenAiCompatibleModelServiceGatewayTest {
     }
 
     @Test
+    fun qwenAppsAnthropicFallsBackToCompatibleModeCatalog() = runTest {
+        val qwen = connection(
+            templateId = "qwen",
+            protocol = ApiProtocol.Anthropic,
+            endpoint = server.url("/apps/anthropic").toString(),
+        )
+        repeat(2) {
+            server.enqueue(MockResponse().setResponseCode(404))
+            server.enqueue(MockResponse().setResponseCode(200)
+                .setBody("""{"data":[{"id":"qwen-plus"}]}"""))
+        }
+        val gateway = gateway()
+        assertEquals(ServiceConnectionResult.Succeeded, gateway.validateConnection(qwen))
+        assertEquals(listOf("qwen-plus"), gateway.fetchModels(qwen).map { it.id })
+        repeat(2) {
+            assertEquals("/apps/anthropic/v1/models", server.takeRequest().path)
+            val request = server.takeRequest()
+            assertEquals("/compatible-mode/v1/models", request.path)
+            assertEquals("Bearer secret", request.getHeader("Authorization"))
+            assertEquals(null, request.getHeader("x-api-key"))
+        }
+    }
+
+    @Test
     fun anthropicCatalogAuthFailureDoesNotFallBack() = runTest {
         // 401/403 说明端点存在但密钥无效，必须如实报告鉴权失败而不是继续探测其它地址。
         server.enqueue(MockResponse().setResponseCode(401))

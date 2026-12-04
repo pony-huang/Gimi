@@ -1,5 +1,7 @@
 package github.ponyhuang.gimi.ui.components
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -33,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -223,6 +226,8 @@ fun GimiSheetBase(
                 // 拖动与排版必须用同一个上限，否则第一下拖动会先「吃掉」预留值与实测值
                 // 之间的差额，看起来完全没动，内部状态却跳变一次。
                 val effectiveBodyCap = bodyCap.coerceAtMost(bodyLimit)
+                // 记录主体实际渲染高度：短内容抽屉首次拖动从实测高度起步，避免从 280dp 瞬间跳到 700dp。
+                var measuredBodyHeight by remember { mutableStateOf<Dp?>(null) }
                 val density = LocalDensity.current
                 var dismissStarted by remember { mutableStateOf(false) }
 
@@ -243,13 +248,26 @@ fun GimiSheetBase(
                         .heightIn(max = maxSheetHeight),
                 ) {
                     GimiSheetDragHandle(
+                        onDragStart = {
+                            draggedBodyHeight = (draggedBodyHeight ?: measuredBodyHeight ?: effectiveBodyCap)
+                                .coerceAtMost(bodyLimit)
+                        },
                         onDragDelta = { deltaPx ->
                             val delta = with(density) { deltaPx.toDp() }
-                            val next = effectiveBodyCap - delta
+                            val current = draggedBodyHeight ?: measuredBodyHeight ?: effectiveBodyCap
+                            val next = current - delta
                             if (next <= 0.dp) {
+                                draggedBodyHeight = 0.dp
                                 dismiss()
                             } else {
                                 draggedBodyHeight = next.coerceAtMost(bodyLimit)
+                            }
+                        },
+                        onDragEnd = { velocityYPx ->
+                            val dismissVelocityPx = with(density) { 600.dp.toPx() }
+                            val current = draggedBodyHeight ?: measuredBodyHeight ?: effectiveBodyCap
+                            if (velocityYPx > dismissVelocityPx || current < 72.dp) {
+                                dismiss()
                             }
                         },
                     )
@@ -264,15 +282,8 @@ fun GimiSheetBase(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            // 未拖动时贴内容高度；用户拖过之后固定到手指定下的高度，
-                            // 这样短内容抽屉向下拖动也能跟手，而不是等上限缩到内容以下才有反应。
-                            .then(
-                                if (draggedBodyHeight != null) {
-                                    Modifier.height(effectiveBodyCap)
-                                } else {
-                                    Modifier.heightIn(max = effectiveBodyCap)
-                                }
-                            )
+                            .heightIn(max = effectiveBodyCap)
+                            .onSizeChanged { measuredBodyHeight = with(density) { it.height.toDp() } }
                             .clipToBounds(),
                     ) {
                         CompositionLocalProvider(LocalGimiSheetBodyMaxHeight provides effectiveBodyCap) {
@@ -360,27 +371,57 @@ internal fun resolveBodyLimit(maxSheetHeight: Dp, chromeHeight: Dp): Dp =
 internal fun GimiSheetDragHandle(
     onDragDelta: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    onDragStart: () -> Unit = {},
+    onDragEnd: (velocityYPx: Float) -> Unit = {},
 ) {
     val dragHandleDescription = stringResource(R.string.gimi_sheet_drag_handle)
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDragDelta by rememberUpdatedState(onDragDelta)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    var dragging by remember { mutableStateOf(false) }
+    val pillWidth by animateDpAsState(
+        targetValue = if (dragging) 44.dp else 36.dp,
+        label = "gimi-sheet-handle-width",
+    )
+    val pillAlpha by animateFloatAsState(
+        targetValue = if (dragging) 0.65f else 0.4f,
+        label = "gimi-sheet-handle-alpha",
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(GimiSheetDefaults.DragHandleTouchHeight)
             .semantics { contentDescription = dragHandleDescription }
             .pointerInput(Unit) {
-                detectVerticalDragGestures { change, dragAmount ->
-                    change.consume()
-                    currentOnDragDelta(dragAmount)
-                }
+                val velocityTracker = VelocityTracker()
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        dragging = true
+                        velocityTracker.resetTracking()
+                        currentOnDragStart()
+                    },
+                    onDragEnd = {
+                        dragging = false
+                        currentOnDragEnd(velocityTracker.calculateVelocity().y)
+                    },
+                    onDragCancel = {
+                        dragging = false
+                        currentOnDragEnd(0f)
+                    },
+                    onVerticalDrag = { change, dragAmount ->
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                        change.consume()
+                        currentOnDragDelta(dragAmount)
+                    },
+                )
             },
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(width = 36.dp, height = 4.dp)
+                .size(width = pillWidth, height = 4.dp)
                 .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = pillAlpha)),
         )
     }
 }

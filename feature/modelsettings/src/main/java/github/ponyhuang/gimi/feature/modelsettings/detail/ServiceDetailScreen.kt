@@ -80,8 +80,7 @@ import github.ponyhuang.gimi.ui.preference.PreferenceSaveBar
 import github.ponyhuang.gimi.ui.preference.PreferenceScaffold
 import github.ponyhuang.gimi.ui.preference.PreferenceSectionNote
 import github.ponyhuang.gimi.ui.preference.PreferenceSectionTitle
-import github.ponyhuang.gimi.domain.modelcatalog.model.EXTRACTED_TEXT_TEMPLATE_IDS
-import github.ponyhuang.gimi.domain.modelcatalog.model.FILE_UPLOAD_TEMPLATE_IDS
+import github.ponyhuang.gimi.domain.modelcatalog.model.supportsFileUploadPreference
 import github.ponyhuang.gimi.domain.modelcatalog.model.supportsQwenDocumentFiles
 import github.ponyhuang.gimi.ui.preference.PreferenceSwitchRow
 import github.ponyhuang.gimi.ui.preference.PreferenceTextField
@@ -417,19 +416,15 @@ private fun DetailPage(
         }
     }
     PreferenceGroupCard(modifier = Modifier.padding(top = 12.dp)) {
-        // 抽取内联厂商（Kimi）的开关仅在 OpenAI 兼容对话连接下有意义：Anthropic 连接
-        // 没有 Files API 对接，全部连接均为 Anthropic 时不展示开关。
+        // 只要厂商模板支持文件上传（千问按所选文档模型判定），开关即常显，与连接协议无关。
         val templateId = state.template?.id
         val showsFileUploadSwitch = when (templateId) {
             "qwen" -> draft.connections.any { connection ->
                 connection.capability == ServiceCapability.Conversation && connection.models.any { model ->
-                    supportsQwenDocumentFiles(templateId, connection.protocol, model.id)
+                    supportsQwenDocumentFiles(templateId, model.id)
                 }
             }
-            in EXTRACTED_TEXT_TEMPLATE_IDS -> draft.connections.any {
-                it.capability == ServiceCapability.Conversation && it.protocol == ApiProtocol.OpenaiChatcompletions
-            }
-            else -> templateId in FILE_UPLOAD_TEMPLATE_IDS
+            else -> supportsFileUploadPreference(templateId)
         }
         PreferenceListItem(
             icon = Icons.Outlined.SettingsEthernet,

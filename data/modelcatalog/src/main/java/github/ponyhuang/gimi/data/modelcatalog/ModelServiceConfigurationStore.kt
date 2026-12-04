@@ -346,17 +346,13 @@ class ModelServiceConfigurationStore @Inject constructor(
         }
 
     /**
-     * 文档进入方式按实例级开关推导：开启且走 OpenAI 兼容协议时为厂商 file 引用，
-     * 协议适配器据此分派支持 file 块的实现；支持上传的模板在开关关闭时降为路径文本
-     * （不传输内容，agent 自行决定是否用环境工具读取）；其余情况维持内联语义。
-     *
-     * 抽取内联厂商（Kimi）例外：仅 OpenAI 兼容连接开放上传，文档走 EXTRACTED_TEXT
-     * （厂商抽取 Markdown 内联进消息，聊天请求不携带 file_id）；其 Anthropic 连接
-     * 不提供上传开关，强制 PATH_TEXT。视频附件不经本函数——它按类别走 FILE_REFERENCE
-     * 上传引用，与文档模式无关。
+     * 文档进入方式按实例级开关与厂商模板推导，与连接协议无关：支持上传的厂商开启后
+     * 走厂商 file 引用（或 Kimi 的抽取内联），关闭时降为路径文本（Qwen 非文档模型
+     * 维持内联）；其余模板维持内联语义。视频附件不经本函数——它按类别走
+     * FILE_REFERENCE 上传引用，与文档模式无关。
      */
     private fun derivedDocumentIngestMode(resolved: ResolvedServiceConnection): FileIngestMode {
-        val qwenDocuments = supportsQwenDocumentFiles(resolved.templateId, resolved.protocol, resolved.modelId)
+        val qwenDocuments = supportsQwenDocumentFiles(resolved.templateId, resolved.modelId)
         if (!qwenDocuments && resolved.templateId !in FILE_UPLOAD_TEMPLATE_IDS) return FileIngestMode.INLINE
         val uploadEnabled = resolved.instanceId.let { instanceId ->
             _instances.value.firstOrNull { it.id == instanceId }?.isFileUploadEnabled == true
@@ -364,12 +360,8 @@ class ModelServiceConfigurationStore @Inject constructor(
         if (qwenDocuments) return if (uploadEnabled) FileIngestMode.FILE_REFERENCE else FileIngestMode.INLINE
         return when {
             !uploadEnabled -> FileIngestMode.PATH_TEXT
-            resolved.templateId in EXTRACTED_TEXT_TEMPLATE_IDS -> when (resolved.protocol) {
-                ApiProtocol.OpenaiChatcompletions -> FileIngestMode.EXTRACTED_TEXT
-                else -> FileIngestMode.PATH_TEXT
-            }
-            resolved.protocol == ApiProtocol.OpenaiChatcompletions -> FileIngestMode.FILE_REFERENCE
-            else -> FileIngestMode.INLINE
+            resolved.templateId in EXTRACTED_TEXT_TEMPLATE_IDS -> FileIngestMode.EXTRACTED_TEXT
+            else -> FileIngestMode.FILE_REFERENCE
         }
     }
 

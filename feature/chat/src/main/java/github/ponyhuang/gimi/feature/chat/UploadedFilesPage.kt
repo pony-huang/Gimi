@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import github.ponyhuang.gimi.domain.conversation.repository.UploadedFileEntry
 import github.ponyhuang.gimi.ui.components.GimiListDefaults
 import github.ponyhuang.gimi.ui.theme.GimiTheme
@@ -41,12 +42,15 @@ internal fun UploadedFilesPage(
     files: List<UploadedFileEntry>,
     onAttach: (UploadedFileEntry) -> Unit,
     onDelete: (UploadedFileEntry) -> Unit = {},
-    listMaxHeight: Dp,
+    listMaxHeight: Dp = Dp.Unspecified,
+    modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxWidth().heightIn(max = listMaxHeight)
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (listMaxHeight.isSpecified) Modifier.heightIn(max = listMaxHeight) else Modifier)
             .nestedScroll(rememberLowerBoundaryNestedScrollConnection(listState)),
         contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
     ) {

@@ -94,9 +94,8 @@ const val QWEN_LONG_MODEL_ID = "qwen-long"
 const val QWEN_DOC_TURBO_MODEL_ID = "qwen-doc-turbo"
 const val QWEN_DOCUMENT_UPLOAD_MAX_BYTES = 150_000_000L
 
-fun supportsQwenDocumentFiles(templateId: String?, protocol: ApiProtocol, modelId: String): Boolean =
-    templateId == "qwen" && protocol == ApiProtocol.OpenaiChatcompletions &&
-        (modelId == QWEN_LONG_MODEL_ID || modelId == QWEN_DOC_TURBO_MODEL_ID)
+fun supportsQwenDocumentFiles(templateId: String?, modelId: String): Boolean =
+    templateId == "qwen" && (modelId == QWEN_LONG_MODEL_ID || modelId == QWEN_DOC_TURBO_MODEL_ID)
 
 fun supportsFileUploadPreference(templateId: String?): Boolean =
     templateId in FILE_UPLOAD_TEMPLATE_IDS || templateId == "qwen"
@@ -125,7 +124,7 @@ private val qwenDocTurboDocumentCapability = qwenLongDocumentCapability.copy(
  * 文档走"上传 → 厂商抽取 → Markdown 内联消息"路径的模板集合（EXTRACTED_TEXT）。
  *
  * Kimi 明确要求把抽取内容放进 prompt 而非 file_id，聊天请求不能引用 file 块；
- * 仅 OpenAI 兼容连接生效，Anthropic 连接不提供文件上传开关（运行时强制 PATH_TEXT）。
+ * 开关开启后与连接协议无关，均走抽取内联路径。
  */
 val EXTRACTED_TEXT_TEMPLATE_IDS: Set<String> = setOf("kimi")
 
@@ -157,16 +156,15 @@ private val pathTextDocumentCapability = DocumentInputCapability(
  * 开启：文档统一走厂商 file 引用（重放直通 file_id，不做内联）。
  * 开关只影响支持文件上传的厂商模板；其他实例原样返回。
  *
- * 这是 UI 准入侧的模型级推导（不区分协议）；运行时真正的注入形态以
- * `ModelServiceConfigurationStore.derivedDocumentIngestMode`（按连接协议解析）为准，
- * 两处语义需保持一致，改动任一侧时必须同步评估另一侧。
+ * 这是 UI 准入侧的模型级推导（不区分协议）；运行时 `ModelServiceConfigurationStore.derivedDocumentIngestMode`
+ * 同样按厂商模板与开关状态推导，不限制连接协议。
  */
 fun ModelServiceInstance.withDerivedUploadCapabilities(): ModelServiceInstance {
     if (templateId == "qwen") {
         val updatedConnections = connections.map { connection ->
             if (connection.capability != ServiceCapability.Conversation) return@map connection
             val models = connection.models.map modelLoop@{ model ->
-                if (!supportsQwenDocumentFiles(templateId, connection.protocol, model.id)) return@modelLoop model
+                if (!supportsQwenDocumentFiles(templateId, model.id)) return@modelLoop model
                 val document = when {
                     !isFileUploadEnabled -> null
                     model.id == QWEN_DOC_TURBO_MODEL_ID -> qwenDocTurboDocumentCapability
@@ -179,8 +177,7 @@ fun ModelServiceInstance.withDerivedUploadCapabilities(): ModelServiceInstance {
         return if (updatedConnections == connections) this else copy(connections = updatedConnections)
     }
     if (templateId !in FILE_UPLOAD_TEMPLATE_IDS) return this
-    // 开启时的文档形态随厂商分化：file 引用（DeepSeek/OpenAI/Claude）或抽取内联（Kimi）。
-    // UI 准入不区分连接协议；运行时以 derivedDocumentIngestMode（按协议解析）为准。
+    // 开启时的文档形态随厂商分化：file 引用（DeepSeek/OpenAI/Claude）或抽取内联（Kimi），与连接协议无关。
     val documentInput = when {
         !isFileUploadEnabled -> pathTextDocumentCapability
         templateId in EXTRACTED_TEXT_TEMPLATE_IDS -> extractedTextDocumentCapability

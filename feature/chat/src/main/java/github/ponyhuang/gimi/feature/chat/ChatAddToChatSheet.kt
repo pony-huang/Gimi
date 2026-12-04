@@ -72,6 +72,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import github.ponyhuang.gimi.domain.conversation.model.ConversationToolConfiguration
 import github.ponyhuang.gimi.domain.mcp.model.McpServer
 import github.ponyhuang.gimi.domain.mcp.model.McpTransport
@@ -82,6 +83,7 @@ import github.ponyhuang.gimi.ui.components.GimiSheet
 import github.ponyhuang.gimi.ui.components.GimiSheetBase
 import github.ponyhuang.gimi.ui.components.GimiSheetIconAction
 import github.ponyhuang.gimi.ui.components.GimiSheetTitleRow
+import github.ponyhuang.gimi.ui.components.LocalGimiSheetBodyMaxHeight
 import github.ponyhuang.gimi.ui.components.LocalGimiSheetController
 import github.ponyhuang.gimi.ui.components.SheetHeight
 import github.ponyhuang.gimi.ui.components.GimiSheetOptionRow
@@ -175,9 +177,24 @@ internal fun ChatAddToChatSheet(
                         .fillMaxWidth()
                         .testTag("add-to-chat-sheet-content"),
                 ) { currentPage ->
+                    val bodyMaxHeight = LocalGimiSheetBodyMaxHeight.current
+                    val listMaxHeight = if (bodyMaxHeight.isSpecified) Dp.Unspecified else toolListMaxHeight
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (bodyMaxHeight.isSpecified) {
+                                    Modifier.heightIn(max = bodyMaxHeight)
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     ) {
+                        val pageModifier = if (bodyMaxHeight.isSpecified) {
+                            Modifier.weight(1f, fill = false)
+                        } else {
+                            Modifier
+                        }
                             GimiSheetTitleRow(
                                 title = when (currentPage) {
                                     AddToChatPage.UPLOADED_FILES -> stringResource(R.string.chat_drawer_uploaded_files)
@@ -243,18 +260,21 @@ internal fun ChatAddToChatSheet(
                                     files = uploadedFiles,
                                     onAttach = onAttachUploadedFile,
                                     onDelete = onUploadedFileDelete,
-                                    listMaxHeight = toolListMaxHeight,
+                                    listMaxHeight = listMaxHeight,
+                                    modifier = pageModifier,
                                 )
                                 AddToChatPage.MCP -> McpServersPage(
                                     state = state,
                                     onEnabledChange = onMcpServerEnabledChange,
-                                    listMaxHeight = toolListMaxHeight,
+                                    listMaxHeight = listMaxHeight,
+                                    modifier = pageModifier,
                                 )
                                 AddToChatPage.OFFICIAL_TOOL -> OfficialToolsDetailPage(
                                     state = state,
                                     onFunctionEnabledChange = onOfficialToolFunctionEnabledChange,
                                     onRetry = onOfficialToolFunctionsRetry,
-                                    listMaxHeight = toolListMaxHeight,
+                                    listMaxHeight = listMaxHeight,
+                                    modifier = pageModifier,
                                 )
                             }
                     }
@@ -569,10 +589,11 @@ private fun OfficialToolsDetailPage(
     onFunctionEnabledChange: (String, String, Boolean) -> Unit,
     onRetry: (String) -> Unit,
     listMaxHeight: Dp = ToolSheetListMaxHeight,
+    modifier: Modifier = Modifier,
 ) {
     val totalFunctions = state.officialTools.sumOf { it.functions.size }
     Column(
-        modifier = Modifier.fillMaxWidth().wrapContentHeight()
+        modifier = modifier.fillMaxWidth().wrapContentHeight()
             .testTag("official-tools-detail"),
     ) {
         PageStatus(
@@ -614,7 +635,13 @@ private fun OfficialToolsDetailPage(
                     contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = listMaxHeight)
+                        .then(
+                            if (listMaxHeight.isSpecified) {
+                                Modifier.heightIn(max = listMaxHeight)
+                            } else {
+                                Modifier.weight(1f, fill = false)
+                            },
+                        )
                         .wrapContentHeight()
                         .nestedScroll(rememberLowerBoundaryNestedScrollConnection(listState)),
                 ) {
@@ -750,10 +777,11 @@ private fun McpServersPage(
     state: ChatAddToChatState,
     onEnabledChange: (String, Boolean) -> Unit,
     listMaxHeight: Dp = ToolSheetListMaxHeight,
+    modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     Column(
-        modifier = Modifier.fillMaxWidth().wrapContentHeight()
+        modifier = modifier.fillMaxWidth().wrapContentHeight()
             .testTag("session-mcp-page"),
     ) {
         PageStatus(state)
@@ -789,7 +817,13 @@ private fun McpServersPage(
                 contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = listMaxHeight)
+                    .then(
+                        if (listMaxHeight.isSpecified) {
+                            Modifier.heightIn(max = listMaxHeight)
+                        } else {
+                            Modifier.weight(1f, fill = false)
+                        },
+                    )
                     .wrapContentHeight()
                     .nestedScroll(rememberLowerBoundaryNestedScrollConnection(listState)),
             ) {

@@ -629,6 +629,61 @@ class ModelServiceConfigurationPersistenceTest {
     }
 
     @Test
+    fun fileUploadIngestModeIsIndependentOfApiProtocol() = runBlocking {
+        val repository = readyRepository()
+        val deepseek = repository.saveNewInstance(
+            lockedMessagesLegacyDraft("deepseek", "https://api.deepseek.com/anthropic", "deepseek-chat"),
+        )!!
+        val kimiAnthropic = repository.saveNewInstance(
+            ModelServiceDraft(
+                instanceId = null,
+                templateId = "kimi",
+                name = "Kimi Anthropic",
+                isOfficialToolsEnabled = false,
+                isFileUploadEnabled = true,
+                sharedApiKey = "secret",
+                connections = listOf(
+                    ServiceConnection(
+                        id = "conn-kimi-anthropic",
+                        capability = ServiceCapability.Conversation,
+                        protocol = ApiProtocol.Anthropic,
+                        endpoint = "https://api.moonshot.cn/anthropic",
+                        models = listOf(Model("kimi-k2", "kimi-k2")),
+                    ),
+                ),
+            ),
+        )!!
+        val qwenAnthropic = repository.saveNewInstance(
+            ModelServiceDraft(
+                instanceId = null,
+                templateId = "qwen",
+                name = "Qwen Anthropic",
+                isOfficialToolsEnabled = false,
+                isFileUploadEnabled = true,
+                sharedApiKey = "secret",
+                connections = listOf(
+                    ServiceConnection(
+                        id = "conn-qwen-anthropic",
+                        capability = ServiceCapability.Conversation,
+                        protocol = ApiProtocol.Anthropic,
+                        endpoint = "https://maas.qianwenaiapi.com/apps/anthropic",
+                        models = listOf(Model("qwen-long", "qwen-long")),
+                    ),
+                ),
+            ),
+        )!!
+
+        assertTrue(repository.setFileUploadEnabled(deepseek.id, true))
+        val deepseekSelection = ModelSelection(deepseek.id, deepseek.connection(ServiceCapability.Conversation)!!.id, "deepseek-chat")
+        val kimiSelection = ModelSelection(kimiAnthropic.id, "conn-kimi-anthropic", "kimi-k2")
+        val qwenSelection = ModelSelection(qwenAnthropic.id, "conn-qwen-anthropic", "qwen-long")
+
+        assertEquals(FileIngestMode.FILE_REFERENCE, repository.resolveChatModel(deepseekSelection)?.documentIngestMode)
+        assertEquals(FileIngestMode.EXTRACTED_TEXT, repository.resolveChatModel(kimiSelection)?.documentIngestMode)
+        assertEquals(FileIngestMode.FILE_REFERENCE, repository.resolveChatModel(qwenSelection)?.documentIngestMode)
+    }
+
+    @Test
     fun saveNewInstancePersistsFileUploadEnabledForSupportedVendors() = runBlocking {
         val repository = readyRepository()
         val deepseek = repository.saveNewInstance(

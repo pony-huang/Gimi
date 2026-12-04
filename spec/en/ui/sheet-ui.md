@@ -81,7 +81,7 @@ A picker sheet is one shell with pages inside, not a stack of separate sheets.
 | Sheet | Location | Initial / max behavior |
 |---|---|---|
 | Chat model picker | `feature/chat` `ChatModelPickerSheet` | 60 % / 90 % |
-| Add to chat | `feature/chat` `ChatAddToChatSheet` | 90 % / 90 %; tool lists additionally capped at 380 dp or 55 % of screen height |
+| Add to chat | `feature/chat` `ChatAddToChatSheet` | 90 % / 90 %; tool lists follow `LocalGimiSheetBodyMaxHeight` |
 | Permission mode | `feature/chat` `ChatPermissionModeSheet` | 28 % / 60 % |
 | Realtime voice sheet | `feature/chat` `RealtimeVoiceScreen` | 90 % settings and picker pages |
 | Web citations | `feature/chat` `ChatWebCitations` | `GimiSheet` defaults: 50 % / 90 % |

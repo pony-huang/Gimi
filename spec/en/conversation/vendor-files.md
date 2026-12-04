@@ -42,7 +42,7 @@ Upload purposes are mapped inside `VendorFilesPolicy` from the resolved MIME typ
 
 ## Protocol dispatch and DI
 
-- `DefaultVendorFileGateway.resolve(vendor, protocol)` uses an exact vendor and protocol match for dedicated vendors. If that vendor has no client for the selected protocol, the request fails as unsupported. Vendors without a dedicated registration may use the existing protocol-family client. Duplicate registrations fail at construction.
+- `DefaultVendorFileGateway.resolve(vendor, protocol)` prefers an exact vendor and protocol match for dedicated clients, and falls back to the generic protocol-family client when no dedicated client is registered for that protocol. Duplicate registrations fail at construction.
 - DI shape: one `@Binds` binding for the gateway plus `@Provides @IntoSet` collection of protocol clients (`ModelAccessModule.kt`). Never regress to one binding per vendor.
 - Shared support lives in `FileClientSupport`: Json config, OkHttp (150s timeout; vendors require completion within 120s), ASCII filename sanitization, and error detail extraction.
 - Dedicated clients own their request fields, file-type checks, pagination, and content-download support. OpenAI and Claude provide baseline protocol routes. DeepSeek registers dedicated OpenAI-compatible and Anthropic-compatible clients that share its upload-format policy. Declare attachment capabilities in the model catalog when they affect the picker or request conversion.
@@ -64,7 +64,7 @@ The Anthropic client does **not** send the deprecated beta header; Claude Files 
 
 - The OpenAI-compatible converter (`ChatCompletionsConverters`) already passes `gimi-file://` references through as file_id parameters.
 - The Anthropic converter (`ClaudeRequestConverter`) FileData branch accepts two sources: HTTP URI (original behavior unchanged) and `gimi-file://` vendor references — the latter resolves fileId and emits image → `ImageBlockParam` + `FileImageSource.of(fileId)`, PDF → `DocumentBlockParam` + `FileDocumentSource.of(fileId)`; any other MIME throws `UnsupportedOperationException`. Never require the HTTP-reference check for `gimi-file://` (it once threw outright, which crashed sending the moment the switch was enabled).
-- `FILE_UPLOAD_TEMPLATE_IDS` in `ServiceCatalogModels.kt` drives the service-wide upload policy for DeepSeek, Anthropic, OpenAI, and Kimi. `EXTRACTED_TEXT_TEMPLATE_IDS` selects Markdown extraction for Kimi. Qwen's upload policy matches the selected model and protocol.
+- `FILE_UPLOAD_TEMPLATE_IDS` in `ServiceCatalogModels.kt` drives the service-wide upload policy for DeepSeek, Anthropic, OpenAI, and Kimi regardless of connection protocol. `EXTRACTED_TEXT_TEMPLATE_IDS` selects Markdown extraction for Kimi. Qwen's upload policy matches the selected model regardless of protocol.
 - With the switch disabled (`PATH_TEXT`) documents are never transferred with the request: `AttachmentResolvingModel` replaces the local document reference with a text part carrying the **absolute path** (plus display name and MIME); the agent decides whether to read it via the environment file-import tools (e.g. `import_file_to_environment`). Only a missing file degrades to the placeholder text. Historical local-document drafts under `FILE_REFERENCE` are delivered the same way.
 
 ## Kimi (Moonshot) file integration: EXTRACTED_TEXT and video
@@ -78,7 +78,7 @@ Kimi's document QA requires the extracted Markdown in the prompt, not a file_id;
 
 ## Qwen document attachments
 
-- In Assistant, the Qwen service shows the upload switch when an OpenAI Chat Completions connection has `qwen-long` or `qwen-doc-turbo` selected. Turning the switch on enables document attachments for those models. The per-file limit is 150 MB.
+- In Assistant, the Qwen service shows the upload switch when `qwen-long` or `qwen-doc-turbo` is selected, regardless of connection protocol. Turning the switch on enables document attachments for those models. The per-file limit is 150 MB.
 - The dedicated `QwenFileClient` uses `purpose=file-extract` for upload and list filtering. When `has_more` is true, it uses `last_id` when available and otherwise uses the final file ID on the page. The attachment viewer uses any archived local copy.
 - Chat Completions sends Qwen references as `fileid://<id>` in system messages. Qwen-Long supports references across turns. Qwen-Doc-Turbo accepts one document per request and references only the latest document when replaying history. The transport briefly retries the documented “File parsing in progress” response before output starts.
 

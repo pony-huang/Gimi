@@ -10,7 +10,7 @@ class ServiceCatalogUploadCapabilitiesTest {
     private val model = Model("model", "Model")
 
     @Test
-    fun qwenUploadAppliesOnlyToDocumentModelsOnChatCompletions() {
+    fun qwenUploadAppliesOnlyToDocumentModelsRegardlessOfProtocol() {
         val instance = uploadInstance(templateId = "qwen", isFileUploadEnabled = true)
         val models = listOf("qwen-long", "qwen-doc-turbo", "qwen-plus").map { Model(it, it) }
         val connection = instance.connections.single().copy(models = models)
@@ -20,7 +20,11 @@ class ServiceCatalogUploadCapabilitiesTest {
             derived.connections.single().models.map { it.multimodal.documentInput?.ingestMode },
         )
         val messages = instance.copy(connections = listOf(connection.copy(protocol = ApiProtocol.Anthropic)))
-        assertSame(messages, messages.withDerivedUploadCapabilities())
+            .withDerivedUploadCapabilities()
+        assertEquals(
+            listOf(FileIngestMode.FILE_REFERENCE, FileIngestMode.FILE_REFERENCE, null),
+            messages.connections.single().models.map { it.multimodal.documentInput?.ingestMode },
+        )
     }
 
     @Test

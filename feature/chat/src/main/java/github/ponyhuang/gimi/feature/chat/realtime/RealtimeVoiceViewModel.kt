@@ -187,6 +187,8 @@ data class VoiceSettingsUiState(
     val realtimeRows: List<VoiceModelRow> = emptyList(),
     /** 级联／半级联合成音色选项；随合成模型变化。 */
     val synthesisVoiceOptions: List<TtsVoice> = emptyList(),
+    /** 当前级联／半级联合成模型的服务商模板 ID，用于音色行左侧图标。 */
+    val synthesisServiceTemplateId: String = "",
     val isSynthesisVoiceLoading: Boolean = false,
     /** 当前合成模型作用域下的自定义音色列表。 */
     val synthesisCustomVoices: List<CustomVoice> = emptyList(),
@@ -194,6 +196,8 @@ data class VoiceSettingsUiState(
     val canManageSynthesisCustomVoices: Boolean = false,
     /** 所选实时模型在该厂商下的可选会话音色。 */
     val realtimeVoiceOptions: List<TtsVoice> = emptyList(),
+    /** 当前实时模型的服务商模板 ID，用于音色行左侧图标。 */
+    val realtimeServiceTemplateId: String = "",
     /** 当前实时模型作用域下的自定义音色列表。 */
     val realtimeCustomVoices: List<CustomVoice> = emptyList(),
     /** 是否允许在当前实时模型下新增/删除自定义音色。 */
@@ -1165,6 +1169,7 @@ class RealtimeVoiceViewModel @Inject constructor(
         val customSynthesisVoices = rawSynthesisCustomVoices.map { it.toTtsVoice() }
 
         val realtimeSelection = snapshot.effective.realtimeModel
+        val realtimeTemplateId = realtimeSelection?.let { selection -> snapshot.settings.instances.resolveConnection(selection)?.templateId }
         val builtInRealtimeVoices = realtimeSelection
             ?.let { selection -> realtimeSupport?.voicesFor(selection.modelId) }
             .orEmpty()
@@ -1182,10 +1187,12 @@ class RealtimeVoiceViewModel @Inject constructor(
             understandingRows = understandingRows,
             realtimeRows = realtimeRows,
             synthesisVoiceOptions = customSynthesisVoices + builtInSynthesisVoices,
+            synthesisServiceTemplateId = synthesisTemplateId.orEmpty(),
             isSynthesisVoiceLoading = snapshot.isSynthesisVoiceLoading,
             synthesisCustomVoices = rawSynthesisCustomVoices,
             canManageSynthesisCustomVoices = synthesisScope != null,
             realtimeVoiceOptions = customRealtimeVoices + builtInRealtimeVoices,
+            realtimeServiceTemplateId = realtimeTemplateId.orEmpty(),
             realtimeCustomVoices = rawRealtimeCustomVoices,
             canManageRealtimeCustomVoices = realtimeScope != null,
             realtimeDefaultVoice = realtimeSelection

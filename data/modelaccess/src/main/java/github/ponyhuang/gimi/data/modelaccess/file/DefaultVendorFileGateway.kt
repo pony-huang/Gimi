@@ -42,8 +42,6 @@ class DefaultVendorFileGateway @Inject constructor(
             }
         }
 
-    private val vendorsWithDedicatedClients = clients.mapNotNull(FileProtocolClient::vendor).toSet()
-
     override suspend fun upload(
         vendor: String,
         protocol: ApiProtocol,
@@ -110,7 +108,7 @@ class DefaultVendorFileGateway @Inject constructor(
     }
 
     /**
-     * 专用客户端按厂商与协议匹配。没有专用注册的厂商使用现有通用协议客户端。
+     * 专用客户端按厂商与协议匹配；未注册该协议专用客户端时回落到协议族通用客户端。
      */
     private fun resolve(vendor: String, protocol: ApiProtocol): FileProtocolClient? {
         val fileProtocol = when (protocol) {
@@ -118,10 +116,6 @@ class DefaultVendorFileGateway @Inject constructor(
             ApiProtocol.Anthropic -> FileProtocol.ANTHROPIC
             ApiProtocol.Gemini -> return null
         }
-        return if (vendor in vendorsWithDedicatedClients) {
-            clientsByVendorProtocol[vendor to fileProtocol]
-        } else {
-            clientsByProtocol[fileProtocol]
-        }
+        return clientsByVendorProtocol[vendor to fileProtocol] ?: clientsByProtocol[fileProtocol]
     }
 }

@@ -16,9 +16,10 @@ class VoiceAudioRoutingControllerTest {
     private val handler = mockk<Handler>(relaxed = true)
     private val speaker = device(1, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
     private val headset = device(2, AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+    private val earpiece = device(3, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
     private val callback = slot<AudioDeviceCallback>()
     private var devices = listOf(speaker, headset)
-    private var current: AudioDeviceInfo? = speaker
+    private var current: AudioDeviceInfo? = earpiece
     private var state = VoiceAudioRouting()
     private lateinit var controller: VoiceAudioRoutingController
 
@@ -28,6 +29,7 @@ class VoiceAudioRoutingControllerTest {
         every { audio.communicationDevice } answers { current }
         every { audio.registerAudioDeviceCallback(capture(callback), handler) } just Runs
         every { audio.setCommunicationDevice(any()) } answers { current = firstArg(); true }
+        every { audio.clearCommunicationDevice() } answers { current = earpiece }
         controller = VoiceAudioRoutingController(audio, { state = it }, handler)
     }
 
@@ -64,8 +66,10 @@ class VoiceAudioRoutingControllerTest {
     }
 
     @Test
-    fun closeUnregistersAndRestoresPreviousDeviceAndIgnoresLateCallbacks() {
+    fun closeUnregistersClearsCommunicationDeviceWithoutReapplyingEarpieceAndIgnoresLateCallbacks() {
+        devices = listOf(earpiece, speaker)
         controller.start()
+        assertEquals(1, state.currentDeviceId)
         controller.close()
         val closedState = state
         callback.captured.onAudioDevicesRemoved(arrayOf(headset))
@@ -73,7 +77,8 @@ class VoiceAudioRoutingControllerTest {
         verify { audio.unregisterAudioDeviceCallback(callback.captured) }
         verify { audio.removeOnCommunicationDeviceChangedListener(any()) }
         verify { audio.clearCommunicationDevice() }
-        assertEquals(speaker, current)
+        verify(exactly = 1) { audio.setCommunicationDevice(speaker) }
+        verify(exactly = 0) { audio.setCommunicationDevice(earpiece) }
     }
 
     private fun device(id: Int, type: Int): AudioDeviceInfo = mockk {

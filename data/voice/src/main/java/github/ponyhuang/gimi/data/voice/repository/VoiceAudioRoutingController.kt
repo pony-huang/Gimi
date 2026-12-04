@@ -23,7 +23,6 @@ internal class VoiceAudioRoutingController(
     private var snapshot = VoiceAudioRouting()
     private val connectionOrder = mutableListOf<Int>()
     private var requestedId: Int? = null
-    private var previousDevice: AudioDeviceInfo? = null
     private val timeout = Runnable {
         if (active && requestedId != audio.communicationDevice?.id) {
             requestedId = null
@@ -46,7 +45,6 @@ internal class VoiceAudioRoutingController(
     }
 
     fun start() {
-        previousDevice = audio.communicationDevice
         active = true
         audio.registerAudioDeviceCallback(devicesCallback, handler)
         audio.addOnCommunicationDeviceChangedListener(Executor { handler.post(it) }, communicationListener)
@@ -105,10 +103,9 @@ internal class VoiceAudioRoutingController(
         handler.removeCallbacksAndMessages(null)
         audio.unregisterAudioDeviceCallback(devicesCallback)
         audio.removeOnCommunicationDeviceChangedListener(communicationListener)
+        // 只清除本应用的通信设备覆盖，不能把关闭前读取到的系统默认设备（如听筒）
+        // 重新 setCommunicationDevice，否则退出通话后仍会锁定听筒路由导致外放极小或无声。
         audio.clearCommunicationDevice()
-        previousDevice?.let { previous ->
-            audio.availableCommunicationDevices.firstOrNull { it.id == previous.id }?.let(audio::setCommunicationDevice)
-        }
         requestedId = null
         connectionOrder.clear()
     }

@@ -412,7 +412,6 @@
     <string name="voice_settings_missing_models">请在下方补齐必需模型</string>
     <string name="voice_settings_saving">正在保存语音设置</string>
     <string name="voice_settings_after_hangup">挂断后可修改</string>
-    <string name="voice_current_role">当前角色</string>
     <string name="voice_settings_unsaved">未保存</string>
     <string name="voice_settings_scope_hint">修改仅作用于当前聊天，配置完整后自动保存</string>
     <string name="voice_semi_settings_note">半级联暂未开放：链路暂不可选，模型与音色可预先配置</string>
@@ -499,12 +498,17 @@
     <string name="chatbot_interrupted">生成已中断，可重试</string>
     <string name="chatbot_voice_interrupted">语音回复未完成，请重新发起语音输入</string>
     <string name="chatbot_model_switch_new_conversation">选择其他模型将新建会话</string>
+    <string name="chatbot_notice_unsupported_protocol">当前已启用的模型服务协议暂不支持 Chatbot，请在模型服务中配置 Anthropic 或 OpenAI 兼容服务</string>
+    <string name="chatbot_model_empty_unsupported_protocol">服务协议不支持</string>
+    <string name="chatbot_model_empty_unsupported_protocol_detail">当前已启用的模型服务协议暂不支持 Chatbot，请在模型服务中配置 Anthropic 或 OpenAI 兼容服务。</string>
+    <string name="chatbot_web_search_unsupported_notice">当前模型服务或协议不提供厂商原生联网搜索，将作为普通对话运行。</string>
     <string name="voice_prompt_preset_copy">复制为自建角色</string>
     <string name="voice_prompt_preset_description">简介</string>
     <string name="voice_role_management_note">创建与管理可供 Chatbot 会话选择的角色。</string>
     <string name="voice_settings_chat_model">对话模型</string>
     <string name="chatbot_role_chips_show_all">展示全部</string>
     <string name="chatbot_role_chips_show_less">收起全部</string>
+    <string name="chatbot_role_chips_manage">管理角色</string>
     <string name="chat_web_citations_title">引用来源</string>
     <string name="chat_web_citations_open">查看引用来源</string>
     <string name="chat_web_citations_close">关闭引用来源</string>

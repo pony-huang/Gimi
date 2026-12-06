@@ -39,6 +39,8 @@ data class ChatAddToChatState(
     val allowMcp: Boolean = true,
     /** 空白助手会话中的官方工具调整会在下次打开会话时沿用。 */
     val rememberOfficialTools: Boolean = false,
+    /** 当前选择是否为内置始终联网搜索的 Chatbot 模型。 */
+    val isAlwaysOnSearchModel: Boolean = false,
 ) {
     val enabledMcpServerCount: Int
         get() = configuration?.enabledMcpServerIds.orEmpty().count { enabledId ->

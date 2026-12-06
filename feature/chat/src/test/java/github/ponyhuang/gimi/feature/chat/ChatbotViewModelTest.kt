@@ -657,6 +657,56 @@ class ChatbotViewModelTest {
             OFFICIAL_ENDPOINT, models = listOf(Model(selection.modelId, selection.modelId)))),
     )
 
+    @Test fun `custom openai compatible service is eligible without native web search tools`() = runTest(main.dispatcher) {
+        val customRelay = ModelServiceInstance(
+            "custom-service", "Custom Relay", null, true, true, false, "fake-key",
+            listOf(ServiceConnection("custom-chat", ServiceCapability.Conversation, ApiProtocol.OpenaiChatcompletions,
+                "https://relay.example.com/v1", models = listOf(Model("custom-gpt", "Custom GPT")))),
+        )
+        val vm = viewModel(FakeConversationStore(), agent(mockk()), mockk(relaxed = true), instances = listOf(customRelay))
+        val holder = ViewModelStore().apply { put("test", vm) }
+        try {
+            advanceUntilIdle()
+            assertEquals("custom-gpt", vm.uiState.value.selection?.modelId)
+            assertTrue(vm.uiState.value.chat.availableLLMModelSettings.any { it.id == "custom-service" })
+            assertTrue(vm.uiState.value.chat.officialToolDescriptors.isEmpty())
+            assertFalse(vm.uiState.value.chat.hasUnsupportedChatbotProtocol)
+        } finally { holder.clear(); advanceUntilIdle() }
+    }
+
+    @Test fun `minimax openai compatible connection hides anthropic-only web search tool`() = runTest(main.dispatcher) {
+        val minimaxOpenAi = ModelServiceInstance(
+            "minimax-openai", "MiniMax OpenAI", "minimax", true, true, false, "fake-key",
+            listOf(ServiceConnection("minimax-chat", ServiceCapability.Conversation, ApiProtocol.OpenaiChatcompletions,
+                "https://api.minimaxi.com/v1", models = listOf(Model("minimax-text", "MiniMax Text")))),
+        )
+        val vm = viewModel(FakeConversationStore(), agent(mockk()), mockk(relaxed = true), instances = listOf(minimaxOpenAi))
+        val holder = ViewModelStore().apply { put("test", vm) }
+        try {
+            advanceUntilIdle()
+            assertEquals("minimax-text", vm.uiState.value.selection?.modelId)
+            assertTrue(vm.uiState.value.chat.officialToolDescriptors.isEmpty())
+        } finally { holder.clear(); advanceUntilIdle() }
+    }
+
+    @Test fun `gemini-only enabled service reports unsupported protocol instead of unconfigured`() = runTest(main.dispatcher) {
+        val gemini = ModelServiceInstance(
+            "gemini-service", "Gemini", "gemini", true, true, false, "fake-key",
+            listOf(ServiceConnection("gemini-conn", ServiceCapability.Conversation, ApiProtocol.Gemini,
+                "https://generativelanguage.googleapis.com", models = listOf(Model("gemini-2.5-pro", "Gemini 2.5 Pro")))),
+        )
+        val vm = viewModel(FakeConversationStore(), agent(mockk()), mockk(relaxed = true), instances = listOf(gemini))
+        val holder = ViewModelStore().apply { put("test", vm) }
+        try {
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.chat.availableLLMModelSettings.isEmpty())
+            assertTrue(vm.uiState.value.chat.hasUnsupportedChatbotProtocol)
+            vm.send("hello", emptyList()) {}
+            advanceUntilIdle()
+            assertEquals(ChatbotNotice.UNSUPPORTED_MODEL_PROTOCOL, vm.uiState.value.notice)
+        } finally { holder.clear(); advanceUntilIdle() }
+    }
+
     private fun minimaxInstance(): ModelServiceInstance = ModelServiceInstance(
         "minimax-service", "MiniMax", "minimax", true, true, false, "fake-key",
         listOf(ServiceConnection("minimax-messages", ServiceCapability.Conversation, ApiProtocol.Anthropic,

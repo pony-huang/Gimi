@@ -192,6 +192,7 @@ fun ModelTitleAndPicker(
     lockedVendor: String? = null,
     modelSwitchCreatesNewSession: Boolean = false,
     indicateAlwaysOnSearch: Boolean = false,
+    hasUnsupportedProtocol: Boolean = false,
 ) {
     // 解析后用于 TopAppBar 中央显示的模型。显式选择命中走 resolveSelection，
     // 否则回退到"第一个启用实例 → 对话连接 → 第一个模型"。两个都没有则 null（空态）。
@@ -243,7 +244,11 @@ fun ModelTitleAndPicker(
             serviceId = displayedModel?.instance?.templateId,
             emptyText = when (loadState) {
                 CatalogLoadState.Loading -> stringResource(R.string.chat_model_loading)
-                CatalogLoadState.Ready -> stringResource(R.string.chat_model_empty_configure)
+                CatalogLoadState.Ready -> if (hasUnsupportedProtocol) {
+                    stringResource(R.string.chatbot_model_empty_unsupported_protocol)
+                } else {
+                    stringResource(R.string.chat_model_empty_configure)
+                }
                 is CatalogLoadState.Failed -> stringResource(R.string.chat_model_load_failed)
             },
             isLoading = loadState == CatalogLoadState.Loading,
@@ -290,6 +295,7 @@ fun ModelTitleAndPicker(
             onThinkingEnabledChange = onThinkingEnabledChange,
             lockedVendor = lockedVendor,
             modelSwitchCreatesNewSession = modelSwitchCreatesNewSession,
+            hasUnsupportedProtocol = hasUnsupportedProtocol,
         )
     }
 }

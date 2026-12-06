@@ -401,7 +401,6 @@
     <string name="voice_settings_missing_models">Choose the required models below.</string>
     <string name="voice_settings_saving">Saving voice settings</string>
     <string name="voice_settings_after_hangup">End the call to change settings</string>
-    <string name="voice_current_role">Current role</string>
     <string name="voice_settings_unsaved">Unsaved</string>
     <string name="voice_settings_scope_hint">Changes apply to this chat and save automatically when the configuration is complete</string>
     <string name="voice_semi_settings_note">Semi-cascaded is not available yet: the pipeline cannot be selected, but models and voice can be pre-configured</string>
@@ -488,12 +487,17 @@
     <string name="chatbot_interrupted">Generation was interrupted. You can retry.</string>
     <string name="chatbot_voice_interrupted">The voice reply was interrupted. Please speak again in voice mode.</string>
     <string name="chatbot_model_switch_new_conversation">Choosing another model starts a new conversation</string>
+    <string name="chatbot_notice_unsupported_protocol">Enabled model service protocols are not supported in Chatbot yet. Please configure an Anthropic or OpenAI-compatible service in Models.</string>
+    <string name="chatbot_model_empty_unsupported_protocol">Unsupported protocol</string>
+    <string name="chatbot_model_empty_unsupported_protocol_detail">Enabled model service protocols are not supported in Chatbot yet. Please configure an Anthropic or OpenAI-compatible service in Models.</string>
+    <string name="chatbot_web_search_unsupported_notice">This model service or protocol does not provide native web search and will run as plain chat.</string>
     <string name="voice_prompt_preset_copy">Copy to a custom role</string>
     <string name="voice_prompt_preset_description">Description</string>
     <string name="voice_role_management_note">Create and manage roles for Chatbot conversations.</string>
     <string name="voice_settings_chat_model">Conversation model</string>
     <string name="chatbot_role_chips_show_all">Show all</string>
     <string name="chatbot_role_chips_show_less">Show less</string>
+    <string name="chatbot_role_chips_manage">Manage roles</string>
     <string name="chat_web_citations_title">Sources</string>
     <string name="chat_web_citations_open">View cited sources</string>
     <string name="chat_web_citations_close">Close sources</string>

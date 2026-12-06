@@ -97,6 +97,7 @@ internal fun ChatModelPickerSheet(
     /** 会话因包含厂商 file 引用附件而锁定的厂商模板 ID；null 表示未锁定。 */
     lockedVendor: String? = null,
     modelSwitchCreatesNewSession: Boolean = false,
+    hasUnsupportedProtocol: Boolean = false,
 ) {
     var selectedServiceId by rememberSaveable { mutableStateOf<String?>(null) }
     val page = selectedServiceId?.let { ModelPickerPage.Service(it) } ?: ModelPickerPage.Providers
@@ -155,6 +156,7 @@ internal fun ChatModelPickerSheet(
                     onThinkingEnabledChange = onThinkingEnabledChange,
                     onSelectService = { selectedServiceId = it },
                     lockedVendor = lockedVendor,
+                    hasUnsupportedProtocol = hasUnsupportedProtocol,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -252,6 +254,7 @@ private fun ChatModelPickerBody(
     onThinkingEnabledChange: (Boolean) -> Unit,
     onSelectService: (String?) -> Unit,
     lockedVendor: String? = null,
+    hasUnsupportedProtocol: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val providers = options
@@ -278,6 +281,7 @@ private fun ChatModelPickerBody(
             selection = selection,
             onOpenProvider = onSelectService,
             lockedVendor = lockedVendor,
+            hasUnsupportedProtocol = hasUnsupportedProtocol,
             modifier = modifier.fillMaxWidth(),
         )
     }
@@ -305,6 +309,7 @@ private fun ProviderListContent(
     selection: ModelSelection?,
     onOpenProvider: (String) -> Unit,
     lockedVendor: String? = null,
+    hasUnsupportedProtocol: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     // 主体用 heightIn(max) 给了有界高度，LazyColumn 在这种约束下会直接把主体撑满，
@@ -318,7 +323,13 @@ private fun ProviderListContent(
     ) {
         if (providers.isEmpty()) {
             Text(
-                text = stringResource(R.string.chat_model_empty_enable_first),
+                text = stringResource(
+                    if (hasUnsupportedProtocol) {
+                        R.string.chatbot_model_empty_unsupported_protocol_detail
+                    } else {
+                        R.string.chat_model_empty_enable_first
+                    },
+                ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(
                     horizontal = GimiListDefaults.HorizontalPadding,

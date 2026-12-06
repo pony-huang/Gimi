@@ -380,6 +380,11 @@ private fun AddToChatHome(
                     onClick = onOpenOfficialTools,
                 )
             }
+        } else if (!state.allowMcp && !state.isAlwaysOnSearchModel) {
+            PreferenceBanner(
+                text = stringResource(R.string.chatbot_web_search_unsupported_notice),
+                tone = PreferenceBannerTone.Info,
+            )
         }
         if (state.allowMcp) GroupedCard(modifier = Modifier.testTag("session-configuration-group")) {
             NavigationRow(

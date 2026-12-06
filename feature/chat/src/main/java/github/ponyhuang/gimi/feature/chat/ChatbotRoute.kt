@@ -36,6 +36,7 @@ internal fun ChatbotRouteContent(
     val uriHandler = LocalUriHandler.current
     val sourceOpenFailed = stringResource(R.string.chat_web_citations_open_failed)
     val configure = stringResource(R.string.chat_notice_configure_chat_model)
+    val unsupportedProtocol = stringResource(R.string.chatbot_notice_unsupported_protocol)
     val sendBusy = stringResource(R.string.chatbot_send_busy)
     val protected = stringResource(R.string.chat_drawer_current_session_protected)
     val operationFailed = stringResource(R.string.chatbot_operation_failed)
@@ -49,6 +50,7 @@ internal fun ChatbotRouteContent(
     val uploadedFileDeleted = stringResource(R.string.chat_uploaded_file_deleted)
     val noticeMessage = when (state.notice) {
         ChatbotNotice.CONFIGURE_MODEL -> configure
+        ChatbotNotice.UNSUPPORTED_MODEL_PROTOCOL -> unsupportedProtocol
         ChatbotNotice.SEND_BUSY -> sendBusy
         ChatbotNotice.PROTECTED_SESSION -> protected
         ChatbotNotice.OPERATION_FAILED -> operationFailed

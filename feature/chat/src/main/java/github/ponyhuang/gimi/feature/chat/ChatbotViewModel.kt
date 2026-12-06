@@ -67,6 +67,9 @@ enum class ChatbotNotice {
     /** 尚未配置或选择可用的聊天模型。 */
     CONFIGURE_MODEL,
 
+    /** 已启用聊天模型，但服务协议均不被 Chatbot 支持。 */
+    UNSUPPORTED_MODEL_PROTOCOL,
+
     /** 当前会话仍在处理或并发任务已满，需要稍后再发。 */
     SEND_BUSY,
 
@@ -186,6 +189,7 @@ class ChatbotViewModel @Inject constructor(
     private var conversationsList = emptyList<Conversation>()
     private var registeredFiles = emptyList<UploadedFileEntry>()
     private var instances = emptyList<ModelServiceInstance>()
+    private var hasAnyEnabledChatModel = false
     private var activeId: String? = null
     private var messages = emptyList<Message>()
     private var selection: ModelSelection? = null
@@ -230,6 +234,11 @@ class ChatbotViewModel @Inject constructor(
             conversations.conversationContentRevisions.collect { refreshHistoryIfStale() }
         }
         viewModelScope.launch { catalog.observeInstances().collect { values ->
+            hasAnyEnabledChatModel = values.any { instance ->
+                instance.isEnabled && instance.connections.any {
+                    it.capability == ServiceCapability.Conversation && it.models.isNotEmpty()
+                }
+            }
             instances = values.map { instance ->
                 // Chatbot 的文档附件只走厂商 file 引用（本地路径没有工具可读），上传能力随
                 // 厂商矩阵开启；不支持的厂商不提供文档入口。
@@ -237,7 +246,7 @@ class ChatbotViewModel @Inject constructor(
                 // Chatbot 的工具开关在会话内自己管理，实例级"厂商工具"偏好不参与门控。
                 instance.copy(isFileUploadEnabled = uploadSupported, isOfficialToolsEnabled = true, connections = instance.connections
                     .filter { it.capability == ServiceCapability.Conversation &&
-                        supportsChatbotProtocol(instance.templateId, it.protocol) }
+                        supportsChatbotProtocol(it.protocol) }
                     .map { connection -> connection.copy(models = connection.models.map { model ->
                         model.copy(multimodal = model.multimodal.copy(
                             audioInput = null,
@@ -273,9 +282,12 @@ class ChatbotViewModel @Inject constructor(
         viewModelScope.launch { speechSettings.autoSpeakEnabled.collect { publish() } }
     }
 
-    /** 当前选择归属厂商的 Chatbot 检索工具目录声明；无检索工具的厂商返回空集。 */
-    private fun chatbotSpecs(templateId: String?): List<OfficialToolSpec> =
-        officialToolSupport.all.filter { it.toolId in CHATBOT_WEB_SEARCH_TOOL_IDS[templateId].orEmpty() }
+    /** 当前选择归属厂商的 Chatbot 检索工具目录声明；无检索工具或协议不支持时返回空集。 */
+    private fun chatbotSpecs(templateId: String?, protocol: ApiProtocol? = null): List<OfficialToolSpec> =
+        officialToolSupport.all.filter {
+            it.toolId in CHATBOT_WEB_SEARCH_TOOL_IDS[templateId].orEmpty() &&
+                (protocol == null || protocol in it.protocols)
+        }
 
     private fun templateIdOf(selection: ModelSelection?): String? =
         selection?.let { value -> instances.firstOrNull { it.id == value.instanceId }?.templateId }
@@ -404,7 +416,9 @@ class ChatbotViewModel @Inject constructor(
                 is ChatbotAction.SetThinking -> updateOptions { it.copy(thinkingEnabled = action.enabled) }
                 is ChatbotAction.SetEffort -> updateOptions { it.copy(reasoningEffort = action.effort, thinkingEnabled = true) }
                 is ChatbotAction.SetTool -> updateOptions { current ->
-                    val spec = chatbotSpecs(templateIdOf(selection)).firstOrNull { it.toolId == action.toolId }
+                    val protocol = selection?.let { catalog.resolveConnection(it) }?.protocol
+                    val spec = chatbotSpecs(templateIdOf(selection), protocol)
+                        .firstOrNull { it.toolId == action.toolId }
                     current.setOfficialFunctionEnabled(
                         toolId = action.toolId,
                         functionId = action.functionId,
@@ -458,7 +472,13 @@ class ChatbotViewModel @Inject constructor(
         val selected = selection
         if (id == null || selected == null) {
             submission.complete(ChatSubmissionResult.REJECTED)
-            notify(ChatbotNotice.CONFIGURE_MODEL)
+            notify(
+                if (instances.isEmpty() && hasAnyEnabledChatModel) {
+                    ChatbotNotice.UNSUPPORTED_MODEL_PROTOCOL
+                } else {
+                    ChatbotNotice.CONFIGURE_MODEL
+                },
+            )
             return
         }
         // 会话忙/并发满与未配置模型是两类原因，提示文案必须区分。
@@ -587,7 +607,7 @@ class ChatbotViewModel @Inject constructor(
     private fun requireChatbotConnection(selection: ModelSelection?) {
         val connection = selection?.let { catalog.resolveConnection(it) }
             ?: throw ChatbotRunException(ChatbotRunFailure.CONFIGURATION)
-        if (!supportsChatbotProtocol(templateIdOf(selection), connection.protocol)) {
+        if (!supportsChatbotProtocol(connection.protocol)) {
             throw ChatbotRunException(ChatbotRunFailure.CONFIGURATION)
         }
     }
@@ -750,7 +770,8 @@ class ChatbotViewModel @Inject constructor(
             }
         } else null
         val instance = instances.firstOrNull { it.id == selection?.instanceId }
-        val specs = chatbotSpecs(instance?.templateId)
+        val connection = selection?.let { catalog.resolveConnection(it) }
+        val specs = chatbotSpecs(instance?.templateId, connection?.protocol)
         val old = _uiState.value.chat
         val chat = old.copy(
             messages = projected.messages,
@@ -760,6 +781,7 @@ class ChatbotViewModel @Inject constructor(
             isInitializing = !initialized || id.isBlank(),
             currentModelSelection = selection,
             availableLLMModelSettings = instances,
+            hasUnsupportedChatbotProtocol = instances.isEmpty() && hasAnyEnabledChatModel,
             modelCatalogLoadState = CatalogLoadState.Ready,
             toolConfiguration = options,
             isSpeechRecognitionAvailable = recognitionAvailable,

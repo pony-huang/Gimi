@@ -488,6 +488,9 @@ fun ChatScaffold(
                                     allowMcp = chatMode != github.ponyhuang.gimi.domain.conversation.model.ChatMode.CHATBOT,
                                     rememberOfficialTools = state.messages.isEmpty() &&
                                         chatMode == github.ponyhuang.gimi.domain.conversation.model.ChatMode.ASSISTANT,
+                                    isAlwaysOnSearchModel = chatMode == github.ponyhuang.gimi.domain.conversation.model.ChatMode.CHATBOT &&
+                                        currentVendorTemplateId == "openai" &&
+                                        state.currentModelSelection?.modelId == github.ponyhuang.gimi.domain.modelcatalog.model.OPENAI_CHATBOT_SEARCH_MODEL,
                                 ),
                                 attachmentCapabilities = attachmentCapabilities,
                                 uploadedFiles = uploadedFiles,
@@ -527,6 +530,7 @@ fun ChatScaffold(
                                         onThinkingEnabledChange = onThinkingEnabledChange,
                                         lockedVendor = state.lockedVendor,
                                         indicateAlwaysOnSearch = chatMode == github.ponyhuang.gimi.domain.conversation.model.ChatMode.CHATBOT,
+                                        hasUnsupportedProtocol = state.hasUnsupportedChatbotProtocol,
                                         modelSwitchCreatesNewSession = chatMode == github.ponyhuang.gimi.domain.conversation.model.ChatMode.CHATBOT && state.messages.isNotEmpty(),
                                     )
                                 },

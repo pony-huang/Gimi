@@ -70,6 +70,8 @@ data class ChatUiState(
     /** 待呈现的一次性提示；Route 呈现后经 [ChatAction.ConsumeNotice] 清除。 */
     val notice: ChatNotice? = null,
     val availableLLMModelSettings: List<ModelServiceInstance> = emptyList(),
+    /** Chatbot 模式下用户已启用聊天模型，但协议均不被 Chatbot 支持。 */
+    val hasUnsupportedChatbotProtocol: Boolean = false,
     /** 输入框文档草稿的厂商上传状态；键为草稿 reference，见 [ChatFileUploadCoordinator]。 */
     val draftUploadStates: Map<String, DraftUploadState> = emptyMap(),
     val modelCatalogLoadState: CatalogLoadState = CatalogLoadState.Loading,

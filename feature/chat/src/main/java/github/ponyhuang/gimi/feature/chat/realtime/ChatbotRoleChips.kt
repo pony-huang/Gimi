@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -51,6 +52,7 @@ internal fun ChatbotRoleChipsRoute(
     conversationId: String,
     edgePadding: Dp = 18.dp,
     showCenteredLockedRole: Boolean = false,
+    onManageRoles: () -> Unit = {},
     viewModel: ChatbotPromptViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(conversationId) { viewModel.bind(conversationId) }
@@ -66,6 +68,7 @@ internal fun ChatbotRoleChipsRoute(
         edgePadding = edgePadding,
         onToggleExpanded = { expanded = !expanded },
         onSelect = { viewModel.onAction(ChatbotPromptAction.Select(it)) },
+        onManageRoles = onManageRoles,
     )
 }
 
@@ -76,6 +79,7 @@ private fun ChatbotRoleChips(
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
     onSelect: (String?) -> Unit,
+    onManageRoles: () -> Unit,
     edgePadding: Dp = 18.dp,
     locked: Boolean = false,
     showCenteredLockedRole: Boolean = false,
@@ -121,6 +125,15 @@ private fun ChatbotRoleChips(
                     onClick = { onSelect(preset.id) },
                 )
             }
+            FilterChip(
+                selected = false,
+                onClick = onManageRoles,
+                colors = roleChipColors(),
+                label = { Text(stringResource(R.string.chatbot_role_chips_manage)) },
+                leadingIcon = {
+                    Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize))
+                },
+            )
         }
     }
     val horizontalScroll = rememberScrollState()
@@ -163,11 +176,6 @@ private fun LockedRoleStatus(name: String, edgePadding: Dp) {
         horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = stringResource(R.string.voice_current_role),
-            style = MaterialTheme.typography.labelSmall,
-            color = secondaryColor,
-        )
         Text(
             text = name,
             modifier = Modifier.weight(1f, fill = false),
@@ -241,5 +249,6 @@ private fun RoleChipsPreview(expanded: Boolean, locked: Boolean = false) {
         showCenteredLockedRole = true,
         onToggleExpanded = {},
         onSelect = {},
+        onManageRoles = {},
     )
 }

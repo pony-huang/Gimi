@@ -263,6 +263,7 @@ internal fun AppEntryContent(
             onConfigureModels = { navigate(ModelSettingsDestination.ServiceList) },
             onOpenPlugins = { navigate(PluginDestination.Settings) },
             onOpenLocalEnvironment = { navigate(EnvironmentDestination.Local) },
+            onOpenChatbotPromptSettings = { navigate(ChatDestination.ChatbotPromptSettings) },
             sharedMediaUris = sharedMediaUris,
             onSharedMediaConsumed = onSharedMediaConsumed,
         ),

@@ -77,6 +77,7 @@ fun ChatRoute(
     onConfigureModels: () -> Unit,
     onOpenPlugins: () -> Unit,
     onOpenLocalEnvironment: () -> Unit,
+    onOpenChatbotPromptSettings: () -> Unit = {},
     sharedMediaUris: List<Uri> = emptyList(),
     onSharedMediaConsumed: () -> Unit = {},
     chatLaunchRequest: github.ponyhuang.gimi.domain.conversation.model.ChatLaunchRequest? = null,
@@ -377,6 +378,7 @@ fun ChatRoute(
                     chatbotState.sessionId,
                     edgePadding = 26.dp,
                     showCenteredLockedRole = true,
+                    onManageRoles = onOpenChatbotPromptSettings,
                 )
             },
             onVoiceVisibleChange = { voicePageVisible = it },
@@ -410,7 +412,12 @@ fun ChatRoute(
                                 onConfigureModels = onConfigureModels,
                                 onModeChange = { chatMode = it },
                                 onOpenVoice = onOpenVoice,
-                                roleChips = { ChatbotRoleChipsRoute(chatbotState.sessionId) },
+                                roleChips = {
+                                    ChatbotRoleChipsRoute(
+                                        chatbotState.sessionId,
+                                        onManageRoles = onOpenChatbotPromptSettings,
+                                    )
+                                },
                                 sharedMediaUris = sharedMediaUris,
                                 onSharedMediaConsumed = onSharedMediaConsumed,
                                 headerVisible = false,

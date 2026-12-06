@@ -2,6 +2,17 @@
 
 版本 PR 根据 Conventional Commits 自动生成后续版本记录；合并前请整理用户可见的变化与升级注意事项。
 
+## [1.0.0-beta.6.2.2](https://github.com/pony-huang/Gimi/compare/v1.0.0-beta.6.2.1...v1.0.0-beta.6.2.2) (2026-12-07)
+
+### 新功能与体验
+
+- Chatbot 角色条新增管理角色入口，并简化角色锁定状态展示。
+
+### 修复
+
+- 放开 Chatbot 模式对所有 OpenAI 兼容（Chat Completions）服务的协议支持，区分协议不支持与未配置模型空态，并在无厂商原生联网搜索时给出明确提示。
+- 修复正式版中自建 Chatbot 角色预设在清理后台重启后消失的问题。
+
 ## [1.0.0-beta.6.2.1](https://github.com/pony-huang/Gimi/compare/v1.0.0-beta.6.2.0...v1.0.0-beta.6.2.1) (2026-12-04)
 
 ### 修复

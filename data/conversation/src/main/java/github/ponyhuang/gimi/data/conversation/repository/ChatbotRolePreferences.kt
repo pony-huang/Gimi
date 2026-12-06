@@ -1,9 +1,8 @@
 package github.ponyhuang.gimi.data.conversation.repository
 
 import android.content.Context
+import android.util.Log
 import androidx.core.content.edit
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.qualifiers.ApplicationContext
 import github.ponyhuang.gimi.domain.conversation.repository.BuiltInChatbotRoles
 import github.ponyhuang.gimi.domain.conversation.repository.ChatbotRolePreset
@@ -13,6 +12,9 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /**
  * 使用应用私有偏好持久化Chatbot 角色目录与每会话选择。
@@ -23,7 +25,11 @@ class ChatbotRolePreferences @Inject constructor(
     @ApplicationContext context: Context,
 ) : ChatbotRoleRepository {
     private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-    private val gson = Gson()
+    // 使用编译期生成的 kotlinx.serialization 序列化器，避免 R8 在 release 中收缩私有 Gson DTO 与泛型签名。
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
     private val mutableDisabledBuiltInIds = MutableStateFlow(readDisabledBuiltInIds())
     private val mutableBuiltInPresets = MutableStateFlow(computeBuiltInPresets(mutableDisabledBuiltInIds.value))
     private val mutablePresets = MutableStateFlow(readPresets())
@@ -106,7 +112,7 @@ class ChatbotRolePreferences @Inject constructor(
     }
 
     private fun persistSelections(selections: Map<String, String>) {
-        preferences.edit { putString(SELECTED_IDS_KEY, gson.toJson(selections)) }
+        preferences.edit { putString(SELECTED_IDS_KEY, json.encodeToString(selections)) }
         mutableSelectedPresetIds.value = selections
     }
 
@@ -115,11 +121,20 @@ class ChatbotRolePreferences @Inject constructor(
         (mutableBuiltInPresets.value + mutablePresets.value).any { it.id == presetId && it.enabled }
 
     private fun persistPresets(presets: List<ChatbotRolePreset>) {
-        preferences.edit { putString(PRESETS_KEY, gson.toJson(presets)) }
+        val dtos = presets.map {
+            ChatbotRolePreferencesDto(
+                id = it.id,
+                name = it.name,
+                content = it.content,
+                description = it.description,
+                enabled = it.enabled,
+            )
+        }
+        preferences.edit { putString(PRESETS_KEY, json.encodeToString(dtos)) }
     }
 
     private fun persistDisabledBuiltInIds(ids: Set<String>) {
-        preferences.edit { putString(DISABLED_BUILT_IN_IDS_KEY, gson.toJson(ids.toList())) }
+        preferences.edit { putString(DISABLED_BUILT_IN_IDS_KEY, json.encodeToString(ids.toList())) }
     }
 
     private fun computeBuiltInPresets(disabledIds: Set<String>): List<ChatbotRolePreset> =
@@ -128,7 +143,9 @@ class ChatbotRolePreferences @Inject constructor(
     private fun readDisabledBuiltInIds(): Set<String> = preferences.getString(DISABLED_BUILT_IN_IDS_KEY, null)
         ?.let { raw ->
             runCatching {
-                gson.decode<List<String>>(raw).toSet()
+                json.decodeFromString<List<String>>(raw).toSet()
+            }.onFailure { failure ->
+                logWarn("Failed to read disabled built-in role ids", failure)
             }.getOrDefault(emptySet())
         }
         .orEmpty()
@@ -136,7 +153,7 @@ class ChatbotRolePreferences @Inject constructor(
     private fun readPresets(): List<ChatbotRolePreset> = preferences.getString(PRESETS_KEY, null)
         ?.let { raw ->
             runCatching {
-                gson.decode<List<ChatbotRolePreferencesDto>>(raw).mapNotNull { dto ->
+                json.decodeFromString<List<ChatbotRolePreferencesDto>>(raw).mapNotNull { dto ->
                     val id = dto.id?.takeIf(String::isNotBlank) ?: return@mapNotNull null
                     val name = dto.name?.takeIf(String::isNotBlank) ?: return@mapNotNull null
                     val content = dto.content?.takeIf(String::isNotBlank) ?: return@mapNotNull null
@@ -148,22 +165,33 @@ class ChatbotRolePreferences @Inject constructor(
                         enabled = dto.enabled ?: true,
                     )
                 }
+            }.onFailure { failure ->
+                logWarn("Failed to read custom chatbot role presets", failure)
             }.getOrDefault(emptyList())
         }
         .orEmpty()
 
     private fun readSelectedIds(): Map<String, String> = preferences.getString(SELECTED_IDS_KEY, null)
         ?.let { raw ->
-            try {
-                gson.decode<Map<String, String?>?>(raw).orEmpty().filter { (conversationId, roleId) ->
+            runCatching {
+                json.decodeFromString<Map<String, String?>>(raw).filter { (conversationId, roleId) ->
                     conversationId.isNotBlank() && roleId != null && isSelectable(roleId)
                 }.mapValues { requireNotNull(it.value) }
-            } catch (_: com.google.gson.JsonParseException) {
-                emptyMap()
-            }
+            }.onFailure { failure ->
+                logWarn("Failed to read selected chatbot role ids", failure)
+            }.getOrDefault(emptyMap())
         }.orEmpty()
 
+    private fun logWarn(message: String, failure: Throwable) {
+        try {
+            Log.w(TAG, message, failure)
+        } catch (_: RuntimeException) {
+            // 纯 JVM 单元测试环境中 android.util.Log 未 mock 时忽略日志调用。
+        }
+    }
+
     /** 预设的持久化 DTO；仅存在序列化边界内，非法字段在读取时过滤。 */
+    @Serializable
     private data class ChatbotRolePreferencesDto(
         val id: String? = null,
         val name: String? = null,
@@ -173,6 +201,7 @@ class ChatbotRolePreferences @Inject constructor(
     )
 
     private companion object {
+        const val TAG = "ChatbotRolePreferences"
         // 角色目录沿用现有文件，自建角色继续可用；会话选择使用独立的新键。
         const val PREFERENCES_NAME = "chatbot_prompt_preferences"
         const val PRESETS_KEY = "presets_json"
@@ -180,6 +209,3 @@ class ChatbotRolePreferences @Inject constructor(
         const val DISABLED_BUILT_IN_IDS_KEY = "disabled_built_in_ids_json"
     }
 }
-
-private inline fun <reified T> Gson.decode(json: String): T =
-    fromJson(json, object : TypeToken<T>() {}.type)

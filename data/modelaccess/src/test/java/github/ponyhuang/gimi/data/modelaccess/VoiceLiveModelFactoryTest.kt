@@ -13,6 +13,7 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.ServiceConnection
 import github.ponyhuang.gimi.domain.modelcatalog.repository.AgentModelConfigurationSource
 import github.ponyhuang.gimi.domain.modelcatalog.repository.ModelCatalogRepository
 import github.ponyhuang.gimi.domain.voice.repository.EndpointStrategy
+import github.ponyhuang.gimi.domain.voice.repository.RealtimeTurnMode
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeUplink
 import github.ponyhuang.gimi.domain.voice.repository.SpeechRecognitionRepository
 import github.ponyhuang.gimi.domain.voice.repository.SpeechSynthesisRepository
@@ -33,6 +34,8 @@ import org.junit.Test
 import github.ponyhuang.gimi.domain.modelaccess.ModelConfig
 import github.ponyhuang.gimi.data.modelaccess.shared.QwenRealtimeVoiceSupport
 import github.ponyhuang.gimi.data.modelaccess.shared.OpenAiRealtimeVoiceSupport
+import github.ponyhuang.gimi.data.modelaccess.qwen.aoq.FakeQwenAoqTransport
+import github.ponyhuang.gimi.data.modelaccess.qwen.aoq.QwenAoqTicketClient
 import github.ponyhuang.gimi.data.modelaccess.qwen.realtime.QwenRealtimeModel
 import github.ponyhuang.gimi.data.modelaccess.openai.realtime.OpenAiRealtimeModel
 
@@ -70,9 +73,20 @@ class VoiceLiveModelFactoryTest {
             supports.firstOrNull { it.serviceId == templateId }
     }
 
-    private fun factory() = VoiceLiveModelFactory(
-        models, configuration, modelCatalog, recognition, synthesis, capabilities, OkHttpClient(),
-    )
+    private fun factory(): VoiceLiveModelFactory {
+        val client = OkHttpClient()
+        return VoiceLiveModelFactory(
+            models = models,
+            configuration = configuration,
+            modelCatalog = modelCatalog,
+            recognition = recognition,
+            synthesis = synthesis,
+            capabilities = capabilities,
+            webSocketClient = client,
+            qwenAoqTicketClient = QwenAoqTicketClient(client),
+            qwenAoqTransport = FakeQwenAoqTransport(),
+        )
+    }
 
     private fun realtimeInstance(
         id: String,
@@ -103,7 +117,7 @@ class VoiceLiveModelFactoryTest {
     private fun instances() = listOf(
         realtimeInstance(
             "instance-qwen", "qwen",
-            listOf("qwen-audio-3.1-realtime-plus", "qwen-audio-3.0-realtime-plus"),
+            listOf("qwen3.8-omni-flash-realtime", "qwen-audio-3.1-realtime-plus", "qwen-audio-3.0-realtime-plus"),
             workspaceId = "ws-123",
         ),
         realtimeInstance("instance-openai", "openai", listOf("gpt-realtime-2.1")),
@@ -187,11 +201,11 @@ class VoiceLiveModelFactoryTest {
         stubCatalog()
         val factory = factory()
         assertEquals(
-            RealtimeUplink(sampleRateHz = 16_000, resampled = false),
+            RealtimeUplink(sampleRateHz = 16_000, resampled = false, turnMode = RealtimeTurnMode.SERVER_SEMANTIC),
             factory.realtimeUplink(selection("instance-qwen", "instance-qwen-realtime", "qwen-audio-3.1-realtime-plus")),
         )
         assertEquals(
-            RealtimeUplink(sampleRateHz = 24_000, resampled = true),
+            RealtimeUplink(sampleRateHz = 24_000, resampled = true, turnMode = RealtimeTurnMode.LOCAL_VAD_MANUAL),
             factory.realtimeUplink(selection("instance-openai", "instance-openai-realtime", "gpt-realtime-2.1")),
         )
         // 未知厂商无全双工上行契约；级联选择同样为 null。
@@ -204,12 +218,14 @@ class VoiceLiveModelFactoryTest {
     fun `session voice falls back to the vendor default of the selected model`() = runTest {
         stubCatalog()
         val factory = factory()
+        val qwenOmni = factory.create(selection("instance-qwen", "instance-qwen-realtime", "qwen3.8-omni-flash-realtime"))
+        assertEquals("Tina", (qwenOmni as QwenRealtimeModel).voice)
         // 3.1 代际的缺省音色带 _v3.1 后缀；3.0 代际用无后缀的旧音色，两者互不通用。
-        val qwen31 = factory().create(selection("instance-qwen", "instance-qwen-realtime", "qwen-audio-3.1-realtime-plus"))
+        val qwen31 = factory.create(selection("instance-qwen", "instance-qwen-realtime", "qwen-audio-3.1-realtime-plus"))
         assertEquals("longanqian_v3.1", (qwen31 as QwenRealtimeModel).voice)
-        val qwen30 = factory().create(selection("instance-qwen", "instance-qwen-realtime", "qwen-audio-3.0-realtime-plus"))
+        val qwen30 = factory.create(selection("instance-qwen", "instance-qwen-realtime", "qwen-audio-3.0-realtime-plus"))
         assertEquals("longanqian", (qwen30 as QwenRealtimeModel).voice)
-        val openAi = factory().create(selection("instance-openai", "instance-openai-realtime", "gpt-realtime-2.1"))
+        val openAi = factory.create(selection("instance-openai", "instance-openai-realtime", "gpt-realtime-2.1"))
         assertEquals("cedar", (openAi as OpenAiRealtimeModel).voice)
     }
 

@@ -17,19 +17,23 @@ class SpeechEndpointsTest {
     @Test
     fun `workspace id rewrites the host and keeps the protocol path`() {
         assertEquals(
-            "wss://ws-123.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime",
+            "https://ws-123.maas.qianwenaiapi.com/api/v1/webrtc/realtime",
             SpeechEndpoints.qwenRealtimeUrl("ws-123"),
         )
         assertEquals(
-            "wss://ws-123.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference",
+            "https://ws-123.maas.qianwenaiapi.com/api/v1/webrtc/inference",
             SpeechEndpoints.qwenInferenceUrl("ws-123"),
+        )
+        assertEquals(
+            "https://token-plan.maas.qianwenaiapi.com/api/v1/webrtc/realtime",
+            SpeechEndpoints.qwenRealtimeUrl("token-plan"),
         )
     }
 
     @Test
     fun `workspace id is trimmed before rewriting`() {
         assertEquals(
-            "wss://ws-x.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime",
+            "https://ws-x.maas.qianwenaiapi.com/api/v1/webrtc/realtime",
             SpeechEndpoints.qwenRealtimeUrl(" ws-x "),
         )
     }

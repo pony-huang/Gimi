@@ -28,6 +28,8 @@ dependencies {
     // 实时模型/连接探针与 WS 语音适配器共享传输内核（VoiceWsKernel）与音频格式契约。
     implementation(project(":core:network"))
     implementation(project(":core:audio"))
+    // 千问 AOQ（AI over QUIC）原生传输与 Opus 媒体客户端 SDK（离线仓库）。
+    implementation(libs.aoq.client.sdk)
 
     implementation(libs.anthropic.java)
     implementation(libs.google.adk.kotlin.core) {

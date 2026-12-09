@@ -46,12 +46,26 @@ class QwenRealtimeVoicesTest {
     @Test
     fun everyRealtimeVoiceIsCategorized() {
         // 漏标分类的音色会掉进选择器里没有标题的分组，等于在界面上消失。
+        assertTrue(QwenOmniVoices.omni38.all { it.category != VoiceCategory.Unspecified })
+        assertTrue(QwenOmniVoices.omni35.all { it.category != VoiceCategory.Unspecified })
         assertTrue(QwenRealtimeVoices.v31.all { it.category != VoiceCategory.Unspecified })
         assertTrue(QwenRealtimeVoices.v30.all { it.category != VoiceCategory.Unspecified })
     }
 
     @Test
     fun voiceCatalogIsResolvedPerModelGeneration() {
+        val omni38Ids = QwenRealtimeVoices.forModel("qwen3.8-omni-flash-realtime").map { it.id }.toSet()
+        assertTrue("Tina" in omni38Ids)
+        assertTrue("Zane" in omni38Ids)
+        assertTrue("Cici" in omni38Ids)
+        assertFalse("Ethan" in omni38Ids)
+
+        val omni35Ids = QwenRealtimeVoices.forModel("qwen3.5-omni-plus-realtime").map { it.id }.toSet()
+        assertTrue("Tina" in omni35Ids)
+        assertTrue("Ethan" in omni35Ids)
+        assertTrue("Sunnybobi" in omni35Ids)
+        assertFalse("Zane" in omni35Ids)
+
         assertEquals(
             QwenRealtimeVoices.v31,
             QwenRealtimeVoices.forModel("qwen-audio-3.1-realtime-plus"),
@@ -74,6 +88,14 @@ class QwenRealtimeVoicesTest {
 
     @Test
     fun defaultVoiceFollowsTheGeneration() {
+        assertEquals(
+            QwenRealtimeVoices.DEFAULT_VOICE_OMNI,
+            QwenRealtimeVoices.defaultFor("qwen3.8-omni-flash-realtime"),
+        )
+        assertEquals(
+            QwenRealtimeVoices.DEFAULT_VOICE_OMNI,
+            QwenRealtimeVoices.defaultFor("qwen3.5-omni-flash-realtime"),
+        )
         assertEquals(
             QwenRealtimeVoices.DEFAULT_VOICE_31,
             QwenRealtimeVoices.defaultFor("qwen-audio-3.1-realtime-flash"),

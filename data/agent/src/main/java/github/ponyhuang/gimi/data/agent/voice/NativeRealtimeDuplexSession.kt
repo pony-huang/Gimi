@@ -19,6 +19,7 @@ import github.ponyhuang.gimi.domain.voice.repository.RealtimeFunctionCallSink
 import github.ponyhuang.gimi.data.modelaccess.shared.RealtimeManualInputSink
 import github.ponyhuang.gimi.domain.conversation.model.AttachmentCategory
 import github.ponyhuang.gimi.domain.modelcatalog.model.ModelSelection
+import github.ponyhuang.gimi.domain.voice.repository.RealtimeTurnMode
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeUplink
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeVoiceDuplexSession
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeVoiceEvent
@@ -63,6 +64,8 @@ internal class NativeRealtimeDuplexSession(
     private val selection: ModelSelection?,
     private val instructions: String,
     private val uplinkProvider: suspend () -> RealtimeUplink,
+    /** 会话建立期已知的轮次检测模式；未传入时从首次解析出的 [uplink] 读取。 */
+    initialTurnMode: RealtimeTurnMode = RealtimeTurnMode.LOCAL_VAD_MANUAL,
     /** 会话音色的自定义覆盖；null 表示使用所选模型在该厂商下的缺省音色。 */
     private val voice: String? = null,
     /** 实时助手的工具桥；null 表示实时 Chatbot（无工具）。 */
@@ -76,6 +79,8 @@ internal class NativeRealtimeDuplexSession(
 ) : RealtimeVoiceDuplexSession {
 
     @Volatile private var uplink: RealtimeUplink? = null
+    @Volatile private var resolvedTurnMode: RealtimeTurnMode = initialTurnMode
+    override val turnMode: RealtimeTurnMode get() = resolvedTurnMode
     @Volatile private var resampler: Pcm16Resampler? = null
     private val lock = Any()
     private var connection: LiveConnection? = null
@@ -117,7 +122,7 @@ internal class NativeRealtimeDuplexSession(
                 if (history.isNotEmpty()) {
                     connection.sendHistory(history)
                 }
-                emit(RealtimeVoiceEvent.Ready(reconnected))
+                emit(RealtimeVoiceEvent.Ready(reconnected, turnMode))
                 reconnected = true
                 flushPendingAudio(connection)
                 flushPendingCommit(connection)
@@ -165,6 +170,7 @@ internal class NativeRealtimeDuplexSession(
         uplink?.let { return it }
         val resolved = uplinkProvider()
         uplink = resolved
+        resolvedTurnMode = resolved.turnMode
         resampler = if (resolved.resampled) Pcm16Resampler(INPUT_RATE_HZ, resolved.sampleRateHz) else null
         return resolved
     }

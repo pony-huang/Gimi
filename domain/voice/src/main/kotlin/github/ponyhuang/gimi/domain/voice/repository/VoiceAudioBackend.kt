@@ -25,8 +25,12 @@ sealed interface RealtimeVoiceEvent {
     /**
      * 会话就绪：会话配置已被服务端确认，可以开始上行音频。
      * @property reconnected 是否为断线重连后的就绪；编排层据此提示「已重新连接」。
+     * @property turnMode 当前会话声明的轮次检测与上行流控模式。
      */
-    data class Ready(val reconnected: Boolean) : RealtimeVoiceEvent
+    data class Ready(
+        val reconnected: Boolean,
+        val turnMode: RealtimeTurnMode = RealtimeTurnMode.LOCAL_VAD_MANUAL,
+    ) : RealtimeVoiceEvent
 
     /** 用户语音的服务端转写（整句），供用户侧字幕。 */
     data class UserTranscript(val text: String) : RealtimeVoiceEvent
@@ -67,6 +71,10 @@ sealed interface RealtimeVoiceEvent {
  * 下行 [events] 持续产出服务端事件。断线重连后上下文不重放（新会话）。
  */
 interface RealtimeVoiceDuplexSession {
+    /** 当前会话的轮次检测与上行流控模式（默认本地 VAD 手动提交）。 */
+    val turnMode: RealtimeTurnMode
+        get() = RealtimeTurnMode.LOCAL_VAD_MANUAL
+
     /** 服务端事件流；单消费者，随会话关闭而结束。 */
     fun events(): Flow<RealtimeVoiceEvent>
 

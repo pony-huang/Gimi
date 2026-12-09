@@ -24,7 +24,7 @@ The voice page supports three pipelines for the bound Chatbot conversation. Text
 |---|---|---|
 | Cascaded | Speech recognition → Chatbot text model → synthesis | Recognition and synthesis selections, plus the bound or fallback conversation model |
 | Semi-cascaded | Utterance as WAV → audio-capable Chatbot model → synthesis | A compatible conversation model and a valid synthesis selection |
-| Native realtime | Locally gated audio → persistent Realtime model → audio | A valid Realtime selection backed by a registered duplex adapter |
+| Native realtime | Echo-cleaned audio (locally gated or continuous) → persistent Realtime model → audio | A valid Realtime selection backed by a registered duplex adapter |
 
 `VoiceGlobalDefaultsPreferences` stores the voice page's pipeline and per-pipeline model selections independently from the chat default model settings (STT/TTS). `VoiceConfigResolver` resolves effective pipeline and models from `VoiceGlobalDefaults`, and resolves voices from per-model memory (`VoiceMemoryRepository`) with fallback to the provider default. Voice selections and custom voice add/delete in the voice sheet apply only to the voice page and never read or overwrite chat TTS defaults.
 
@@ -32,9 +32,9 @@ The voice page supports three pipelines for the bound Chatbot conversation. Text
 
 ## Provider registration
 
-`VoiceCapabilityRegistry` resolves synthesis by service ID and recognition by service ID and capability. Missing streaming recognition support falls back to one-shot recognition. Realtime candidates require a registered duplex adapter and an eligible catalog selection. OpenAI Realtime and Qwen Realtime implement the native path. Use the adapter declarations and service templates for the current voice lists, endpoint strategies, uplink formats, and probe support.
+`VoiceCapabilityRegistry` resolves synthesis by service ID and recognition by service ID and capability. Missing streaming recognition support falls back to one-shot recognition. Realtime candidates require a registered duplex adapter and an eligible catalog selection. OpenAI Realtime (WebSocket) and Qwen Realtime (`Qwen-Omni-Realtime` and `Qwen-Audio-Realtime` over Qianwen AI Platform AOQ / QUIC) implement the native path. Use the adapter declarations and service templates for the current voice lists, endpoint strategies, uplink formats, turn modes, and probe support.
 
-When adding a provider, verify catalog candidates, adapter and capability registration, voice resolution, and connection probing together. Native providers also need config acknowledgment, ordered local turn commit, interrupt handling, and an explicit uplink contract. See [Voice call audio pipeline](voice-call-audio-pipeline.md).
+When adding a provider, verify catalog candidates, adapter and capability registration, voice resolution, and connection probing together. Native providers also need config acknowledgment, explicit turn mode (`LOCAL_VAD_MANUAL` vs `SERVER_SEMANTIC`), interrupt handling, and an explicit uplink contract. See [Voice call audio pipeline](voice-call-audio-pipeline.md).
 
 ## Chatbot roles
 

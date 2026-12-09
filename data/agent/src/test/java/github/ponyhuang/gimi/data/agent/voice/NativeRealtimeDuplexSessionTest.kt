@@ -13,6 +13,7 @@ import com.google.adk.kt.types.Role
 import github.ponyhuang.gimi.data.modelaccess.VoiceLiveModelFactory
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeFunctionCallSink
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeTurnControlSink
+import github.ponyhuang.gimi.domain.voice.repository.RealtimeTurnMode
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeUplink
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeVoiceEvent
 import github.ponyhuang.gimi.domain.voice.repository.VoiceRequestError
@@ -261,6 +262,34 @@ class NativeRealtimeDuplexSessionTest {
             collector.cancel()
             session.close()
         }
+    }
+
+    @Test
+    fun turnModeReflectsProviderUplinkContract() = runTest {
+        val connection = mockk<LiveConnection>(relaxed = true) {
+            every { receive() } returns kotlinx.coroutines.flow.flow { awaitCancellation() }
+        }
+        val model = mockk<Model> {
+            coEvery { connect(any<LlmRequest>()) } returns connection
+        }
+        val models = mockk<VoiceLiveModelFactory> {
+            coEvery { create(any(), any()) } returns model
+        }
+        val session = NativeRealtimeDuplexSession(
+            models = models,
+            selection = null,
+            instructions = "test",
+            initialTurnMode = RealtimeTurnMode.SERVER_SEMANTIC,
+            uplinkProvider = {
+                RealtimeUplink(
+                    sampleRateHz = 16_000,
+                    resampled = false,
+                    turnMode = RealtimeTurnMode.SERVER_SEMANTIC,
+                )
+            },
+        )
+        assertEquals(RealtimeTurnMode.SERVER_SEMANTIC, session.turnMode)
+        session.close()
     }
 }
 

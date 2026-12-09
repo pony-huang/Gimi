@@ -10,8 +10,8 @@
 |---|---|
 | 切段、回声门控和音频转换 | `:core:audio` 的 `VoiceActivitySegmenterTest`、`PlaybackEchoGuardTest`、`AmbientNoiseFloorTrackerTest`、`UtteranceCommitGateTest`、`Pcm16ResamplerTest` |
 | 配置继承与应用 | `:domain:voice` 的 `VoiceConfigResolverTest`、`ApplyVoiceConfigUseCaseTest`，以及 `:data:voice` 的 `DefaultVoiceConfigLookupTest`、`VoiceMemoryPreferencesTest`、`VoiceOverridePreferencesTest` |
-| 通话归属、设备选择和关闭 | `:data:voice` 的 `InMemoryRealtimeVoiceCallControllerTest`、`VoiceSessionLifecycleTest`、`VoiceAudioDeviceSelectionTest`、`VoiceAudioRoutingControllerTest`、`RealtimeVoiceCallNotificationContentTest`、`UplinkFrameQueueTest` |
-| 厂商协议和模型分派 | `:data:modelaccess` 的 `OpenAiRealtimeProtocolTest`、`QwenRealtimeProtocolTest`、`VoiceLiveModelFactoryTest`、`SemiCascadedVoiceModelTest`、`SemiCascadedMiMoRoutingTest` 和所改厂商的语音适配器测试 |
+| 通话归属、设备选择和关闭 | `:data:voice` 的 `InMemoryRealtimeVoiceCallControllerTest`、`VoiceSessionLifecycleTest`、`VoiceAudioDeviceSelectionTest`、`VoiceAudioRoutingControllerTest`、`RealtimeVoiceCallNotificationContentTest`、`UplinkFrameQueueTest`、`RealtimeUplinkPolicyTest` |
+| 厂商协议和模型分派 | `:data:modelaccess` 的 `OpenAiRealtimeProtocolTest`、`QwenRealtimeProtocolTest`、`QwenRealtimeModelTest`、`QwenAoqTicketAndCoordinatorTest`、`VoiceLiveModelFactoryTest`、`SemiCascadedVoiceModelTest`、`SemiCascadedMiMoRoutingTest` 和所改厂商的语音适配器测试 |
 | 历史、双工编排和保留的工具轮 | `:data:agent` 的 `AdkVoiceAudioBackendTest`、`ChatbotConversationWriterTest`、`RealtimeChatbotTranscriptTest`、`NativeRealtimeDuplexSessionTest`、`RealtimeToolRoundRunnerTest` |
 | 界面状态和听写 | `:feature:chat` 的 `RealtimeVoiceViewModelTest`、`VoiceDictationCoordinatorTest`，以及 `:feature:modelsettings` 中验证全局模型可选性的 `DefaultModelSettingsRealtimeTest` |
 
@@ -23,7 +23,7 @@
 |---|---|
 | 开口连续帧少于六帧 | 不触发本地打断或轮次提交。原生实时此时可能已发送音频和预卷。 |
 | 清晰短语后保持安静 | 22 帧静默尾结束轮次。级联与半级联在有声帧中计算高置信语音占比。 |
-| 低置信或低电平语段 | 级联与半级联跳过厂商请求。原生实时在本地轮次边界提交独立门控后的上行音频。 |
+| 低置信或低电平语段 | 级联与半级联跳过厂商请求。原生实时 `LOCAL_VAD_MANUAL` 在本地轮次边界提交独立门控后的上行音频；`SERVER_SEMANTIC` 由服务端语义判轮决定有效轮次，并在播放及尾音期将回声主导帧置零静音。 |
 | 播放参考电平归零，或刚刚停播 | 播放和尾音期间回声门继续生效。确认收敛窗结束后，真实近端语音仍能打断。 |
 | 被打断的识别或播放任务迟到 | 下一轮保留自己的字幕和音频。原生实时还需验证队列中音频先于提交，提交先于请求回复。 |
 

@@ -24,7 +24,7 @@
 |---|---|---|
 | 级联 | 语音识别 → Chatbot 文本模型 → 语音合成 | 识别和合成模型，以及绑定或回退的对话模型 |
 | 半级联 | 整段 WAV → 支持音频理解的 Chatbot 模型 → 语音合成 | 兼容的对话模型和有效的合成模型 |
-| 原生实时 | 本地门控后的音频 → 持久 Realtime 模型连接 → 音频 | 有效的 Realtime 模型及已注册的双工适配器 |
+| 原生实时 | 消回声后的音频（本地门控或连续上行） → 持久 Realtime 模型连接 → 音频 | 有效的 Realtime 模型及已注册的双工适配器 |
 
 `VoiceGlobalDefaultsPreferences` 独立持久化语音界面的链路及各链路模型选择，与聊天默认模型设置（识别 STT / 合成 TTS）完全隔离。`VoiceConfigResolver` 从 `VoiceGlobalDefaults` 解析生效链路与模型，并按模型从历史记忆（`VoiceMemoryRepository`）解析音色，未记忆或失效时回落厂商默认。语音页内的音色选择及自定义音色增删仅作用于语音界面，不读取也不影响聊天默认朗读音色。
 
@@ -32,9 +32,9 @@
 
 ## 厂商注册
 
-`VoiceCapabilityRegistry` 按服务 ID 查找合成适配器，按服务 ID 和能力查找识别适配器。缺少流式识别支持时回退到单次识别。原生实时模型需同时满足目录筛选条件并拥有已注册的双工适配器。目前 OpenAI Realtime 和 Qwen Realtime 实现原生链路。音色列表、端点策略、上行格式和探测能力以适配器声明和服务模板为准。
+`VoiceCapabilityRegistry` 按服务 ID 查找合成适配器，按服务 ID 和能力查找识别适配器。缺少流式识别支持时回退到单次识别。原生实时模型需同时满足目录筛选条件并拥有已注册的双工适配器。目前 OpenAI Realtime（WebSocket）和千问 Realtime（千问 AI 平台 AOQ / QUIC 协议下的 `Qwen-Omni-Realtime` 与 `Qwen-Audio-Realtime`）实现原生链路。音色列表、端点策略、上行格式、判轮模式和探测能力以适配器声明和服务模板为准。
 
-新增厂商时，一并验证候选模型、适配器与能力注册、音色解析和连通性探测。新增原生厂商还需确认配置应答、有序的本地轮次提交、打断和上行契约。参见[语音通话音频管线](voice-call-audio-pipeline.md)。
+新增厂商时，一并验证候选模型、适配器与能力注册、音色解析和连通性探测。新增原生厂商还需确认配置应答、显式判轮模式（`LOCAL_VAD_MANUAL` 与 `SERVER_SEMANTIC`）、打断和上行契约。参见[语音通话音频管线](voice-call-audio-pipeline.md)。
 
 ## Chatbot 角色
 

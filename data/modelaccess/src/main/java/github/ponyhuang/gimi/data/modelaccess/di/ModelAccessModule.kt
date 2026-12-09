@@ -12,6 +12,9 @@ import github.ponyhuang.gimi.data.modelaccess.ModelAccessStorage
 import github.ponyhuang.gimi.core.network.SpeechWebSocketClient
 import github.ponyhuang.gimi.data.modelaccess.deepseek.speech.DeepSeekSpeechRecognizer
 import github.ponyhuang.gimi.data.modelaccess.deepseek.speech.DeepSeekSpeechSynthesizer
+import github.ponyhuang.gimi.data.modelaccess.qwen.aoq.AndroidAoqEngineCoordinator
+import github.ponyhuang.gimi.data.modelaccess.qwen.aoq.QwenAoqTicketClient
+import github.ponyhuang.gimi.data.modelaccess.qwen.aoq.QwenAoqTransport
 import github.ponyhuang.gimi.data.modelaccess.qwen.speech.DashScopeOneShotRecognizer
 import github.ponyhuang.gimi.data.modelaccess.qwen.speech.DashScopeRecognitionProtocol
 import github.ponyhuang.gimi.data.modelaccess.qwen.speech.DashScopeStreamingRecognizer
@@ -144,6 +147,12 @@ abstract class ModelAccessModule {
 
     @Binds
     @Singleton
+    abstract fun bindQwenAoqTransport(
+        implementation: AndroidAoqEngineCoordinator,
+    ): QwenAoqTransport
+
+    @Binds
+    @Singleton
     abstract fun bindVendorFileGateway(
         implementation: github.ponyhuang.gimi.data.modelaccess.file.DefaultVendorFileGateway,
     ): github.ponyhuang.gimi.domain.conversation.repository.VendorFileGateway
@@ -170,14 +179,16 @@ abstract class ModelAccessModule {
         @Provides
         @Singleton
         fun provideDashScopeRecognitionProtocol(
-            @SpeechWebSocketClient speechWebSocketClient: OkHttpClient,
-        ): DashScopeRecognitionProtocol = DashScopeRecognitionProtocol(speechWebSocketClient)
+            ticketClient: QwenAoqTicketClient,
+            aoqTransport: QwenAoqTransport,
+        ): DashScopeRecognitionProtocol = DashScopeRecognitionProtocol(ticketClient, aoqTransport)
 
         @Provides
         @Singleton
         fun provideDashScopeSynthesizer(
-            @SpeechWebSocketClient speechWebSocketClient: OkHttpClient,
-        ): DashScopeSynthesizer = DashScopeSynthesizer(speechWebSocketClient)
+            ticketClient: QwenAoqTicketClient,
+            aoqTransport: QwenAoqTransport,
+        ): DashScopeSynthesizer = DashScopeSynthesizer(ticketClient, aoqTransport)
 
         @Provides
         @Singleton

@@ -16,8 +16,13 @@ import github.ponyhuang.gimi.data.modelaccess.qwen.speech.QwenAudioTtsVoices
  * 其中 `longanqian` 官方没有给出中文显示名，这里按 `longan*` 系列的命名规则写作「龙安千」。
  */
 object QwenRealtimeVoices {
+    private const val OMNI_38_MODEL_PREFIX = "qwen3.8-omni-"
+    private const val OMNI_35_MODEL_PREFIX = "qwen3.5-omni-"
     private const val V30_MODEL_PREFIX = "qwen-audio-3.0-"
     private const val V31_MODEL_PREFIX = "qwen-audio-3.1-"
+
+    /** Omni 3.8 / 3.5 代际的缺省会话音色。 */
+    const val DEFAULT_VOICE_OMNI = QwenOmniVoices.DEFAULT_VOICE
 
     /** 3.1 代际的缺省会话音色。 */
     const val DEFAULT_VOICE_31 = "longanqian_v3.1"
@@ -50,24 +55,46 @@ object QwenRealtimeVoices {
         TtsVoice("longanlufeng", "龙安鲁风", REALTIME_LANGUAGE, "男", "明亮开朗音 · 社交陪伴", VoiceCategory.Flagship),
     )
 
+    /** 判断模型是否属于 `Qwen-Omni-Realtime` 多模态实时家族。 */
+    fun isOmniRealtimeModel(modelId: String): Boolean {
+        val normalized = modelId.trim().lowercase()
+        return normalized.startsWith(OMNI_38_MODEL_PREFIX) ||
+            normalized.startsWith(OMNI_35_MODEL_PREFIX) ||
+            (normalized.contains("-omni-") && normalized.contains("realtime"))
+    }
+
+    /** 判断模型是否属于 `Qwen3.8-Omni` 系列（使用 `session.audio.output.voice` 新字段）。 */
+    fun isOmni38Model(modelId: String): Boolean =
+        modelId.trim().lowercase().startsWith(OMNI_38_MODEL_PREFIX)
+
     /**
      * 指定模型可选的系统音色；未收录的模型没有可选音色。
      *
      * 用户自行填写的模型 ID 不按前缀猜测代际——猜错会把另一代的音色列表摆出来，
      * 用户选中后服务端直接拒绝。
      */
-    fun forModel(modelId: String): List<TtsVoice> = when {
-        modelId.startsWith(V30_MODEL_PREFIX) -> v30
-        modelId.startsWith(V31_MODEL_PREFIX) -> v31
-        else -> emptyList()
+    fun forModel(modelId: String): List<TtsVoice> {
+        val normalized = modelId.trim().lowercase()
+        return when {
+            normalized.startsWith(OMNI_38_MODEL_PREFIX) -> QwenOmniVoices.omni38
+            normalized.startsWith(OMNI_35_MODEL_PREFIX) -> QwenOmniVoices.omni35
+            normalized.startsWith(V30_MODEL_PREFIX) -> v30
+            normalized.startsWith(V31_MODEL_PREFIX) -> v31
+            else -> emptyList()
+        }
     }
 
     /**
      * 指定模型的缺省音色。
      *
-     * 与 [forModel] 不同，这里对未知模型回落到 3.1 的默认音色：缺省值只是「没选过音色时
-     * 发什么」，而 3.1 是当前主推代际，比发一个空的 voice 字段或旧代际音色更安全。
+     * Omni 系列默认 `Tina`，Audio 3.0 默认 `longanqian`，Audio 3.1 及未知模型回落 `longanqian_v3.1`。
      */
-    fun defaultFor(modelId: String): String =
-        if (modelId.startsWith(V30_MODEL_PREFIX)) DEFAULT_VOICE_30 else DEFAULT_VOICE_31
+    fun defaultFor(modelId: String): String {
+        val normalized = modelId.trim().lowercase()
+        return when {
+            isOmniRealtimeModel(normalized) -> DEFAULT_VOICE_OMNI
+            normalized.startsWith(V30_MODEL_PREFIX) -> DEFAULT_VOICE_30
+            else -> DEFAULT_VOICE_31
+        }
+    }
 }

@@ -718,6 +718,135 @@ class ModelServiceConfigurationPersistenceTest {
         )
     }
 
+    @Test
+    fun legacyQwenDashScopeSpeechEndpointsAndCatalogReconcileToQianwenPlatformOnRestart() = runBlocking {
+        // 模拟旧版本 Room 模板行：仍保存着百炼 keyHelpUrl 与旧版 4 个 Audio Realtime 候选模型
+        val legacyQwenRealtime = StoredTemplateConnection(
+            capability = "Realtime",
+            protocols = listOf("OpenaiChatcompletions"),
+            defaultEndpoints = mapOf(
+                "OpenaiChatcompletions" to "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
+            ),
+            endpointPolicy = "VendorManaged",
+            endpointSchemes = setOf("ws", "wss"),
+            supportsWorkspace = true,
+            catalog = listOf(
+                StoredModel(
+                    modelId = "qwen-audio-3.1-realtime-plus",
+                    modelName = "qwen-audio-3.1-realtime-plus",
+                    capabilities = setOf(ModelCapability.Realtime),
+                ),
+            ),
+        )
+        database.modelTemplateDao().upsertAll(
+            listOf(
+                ModelTemplateEntity(
+                    templateId = "qwen",
+                    displayName = "通义千问",
+                    displayOrder = 2,
+                    connectionsJson = modelCatalogJson.encodeToString(listOf(legacyQwenRealtime)),
+                    homepageUrl = "https://www.aliyun.com/product/bailian",
+                    keyHelpUrl = "https://bailian.console.aliyun.com/?tab=model#/api-key",
+                ),
+            ),
+        )
+
+        // 模拟旧版本加密实例快照：语音端点仍为 wss://dashscope.aliyuncs.com/...
+        val legacyQwenInstance = StoredInstance(
+            id = "svc-legacy-qwen",
+            name = "千问主力",
+            templateId = "qwen",
+            isEnabled = true,
+            isOfficialToolsEnabled = true,
+            sharedApiKey = "sk-qwen-platform",
+            connections = listOf(
+                StoredConnection(
+                    id = "conn-qwen-chat",
+                    capability = "Conversation",
+                    protocol = "OpenaiChatcompletions",
+                    endpoint = "https://maas.qianwenaiapi.com/compatible-mode/v1",
+                    models = listOf(StoredModel("qwen-plus", "qwen-plus")),
+                ),
+                StoredConnection(
+                    id = "conn-qwen-stt",
+                    capability = "Recognition",
+                    protocol = "OpenaiChatcompletions",
+                    endpoint = "wss://dashscope.aliyuncs.com/api-ws/v1/inference",
+                    workspaceId = "token-plan",
+                    models = listOf(
+                        StoredModel(
+                            modelId = "qwen-audio-asr-message",
+                            modelName = "qwen-audio-asr-message",
+                            capabilities = setOf(ModelCapability.STT),
+                        ),
+                    ),
+                ),
+                StoredConnection(
+                    id = "conn-qwen-tts",
+                    capability = "Synthesis",
+                    protocol = "OpenaiChatcompletions",
+                    endpoint = "wss://dashscope.aliyuncs.com/api-ws/v1/inference",
+                    models = listOf(
+                        StoredModel(
+                            modelId = "qwen-audio-tts-3.1",
+                            modelName = "qwen-audio-tts-3.1",
+                            capabilities = setOf(ModelCapability.TTS),
+                        ),
+                    ),
+                ),
+                StoredConnection(
+                    id = "conn-qwen-realtime",
+                    capability = "Realtime",
+                    protocol = "OpenaiChatcompletions",
+                    endpoint = "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
+                    workspaceId = "ws-sub",
+                    models = listOf(
+                        StoredModel(
+                            modelId = "qwen-audio-3.1-realtime-plus",
+                            modelName = "qwen-audio-3.1-realtime-plus",
+                            capabilities = setOf(ModelCapability.Realtime),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        preferences.edit().putString(
+            "encrypted_configuration",
+            "cipher:" + modelCatalogJson.encodeToString(StoredConfiguration(listOf(legacyQwenInstance))),
+        ).commit()
+
+        val restored = readyRepository()
+        val instance = restored.currentInstance("svc-legacy-qwen")!!
+        // VendorManaged 语音连接端点自动回贴至千问 AI 平台 AOQ 凭证端点，同时保留已有模型、API Key 与 workspaceId
+        assertEquals(
+            "https://maas.qianwenaiapi.com/api/v1/webrtc/inference",
+            instance.connection(ServiceCapability.Recognition)?.endpoint,
+        )
+        assertEquals("token-plan", instance.connection(ServiceCapability.Recognition)?.workspaceId)
+        assertEquals(
+            "https://maas.qianwenaiapi.com/api/v1/webrtc/inference",
+            instance.connection(ServiceCapability.Synthesis)?.endpoint,
+        )
+        assertEquals(
+            "https://maas.qianwenaiapi.com/api/v1/webrtc/realtime",
+            instance.connection(ServiceCapability.Realtime)?.endpoint,
+        )
+        assertEquals("ws-sub", instance.connection(ServiceCapability.Realtime)?.workspaceId)
+        assertEquals(
+            listOf("qwen-audio-3.1-realtime-plus"),
+            instance.connection(ServiceCapability.Realtime)?.models?.map { it.id },
+        )
+
+        // Room 模板行的链接与内置 Omni Realtime 候选目录也已自动合并升级
+        val qwenTemplate = restored.template("qwen")!!
+        assertEquals("https://platform.qianwenai.com/", qwenTemplate.homepageUrl)
+        assertEquals("https://platform.qianwenai.com/home/api-keys", qwenTemplate.keyHelpUrl)
+        val realtimeCandidates = restored.modelCandidates("svc-legacy-qwen", "conn-qwen-realtime").map { it.id }
+        assertTrue("qwen3.8-omni-flash-realtime" in realtimeCandidates)
+        assertTrue("qwen3.5-omni-plus-realtime" in realtimeCandidates)
+        assertTrue("qwen-audio-3.1-realtime-plus" in realtimeCandidates)
+    }
+
     // ---- fixtures ----
 
     private suspend fun readyRepository(): ModelServiceConfigurationStore =

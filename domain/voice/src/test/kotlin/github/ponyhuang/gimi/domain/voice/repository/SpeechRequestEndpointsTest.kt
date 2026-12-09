@@ -14,7 +14,7 @@ class SpeechRequestEndpointsTest {
             speechRequestBaseUrl("qwen", "https://ignored.example.com", workspaceId = null),
         )
         assertEquals(
-            "wss://ws-123.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference",
+            "https://ws-123.maas.qianwenaiapi.com/api/v1/webrtc/inference",
             speechRequestBaseUrl("qwen", "https://ignored.example.com", workspaceId = "ws-123"),
         )
     }

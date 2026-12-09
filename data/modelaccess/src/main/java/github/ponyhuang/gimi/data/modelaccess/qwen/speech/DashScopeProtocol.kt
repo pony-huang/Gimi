@@ -67,6 +67,10 @@ private fun JsonObject.sentence(): JsonObject? =
 internal fun JsonObject.dashScopeSentenceText(): String =
     sentence()?.get("text")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
 
+/** 是否为 ASR 心跳包（`heartbeat == true` 的事件不携带真实识别文本，应忽略）。 */
+internal fun JsonObject.dashScopeIsHeartbeat(): Boolean =
+    sentence()?.get("heartbeat")?.takeUnless { it.isJsonNull }?.asBoolean ?: false
+
 /** 句子序号；心跳包固定为 0。 */
 internal fun JsonObject.dashScopeSentenceId(): Int =
     sentence()?.get("sentence_id")?.takeUnless { it.isJsonNull }?.asInt ?: 0

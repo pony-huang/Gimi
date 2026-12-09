@@ -66,6 +66,7 @@ class DefaultRealtimeVoiceRepository @Inject constructor(
 
         private val duplexMode = configuration.pipeline == VoicePipeline.NATIVE_REALTIME
         private var duplex: RealtimeVoiceDuplexSession? = null
+        @Volatile private var duplexTurnMode: RealtimeTurnMode = RealtimeTurnMode.LOCAL_VAD_MANUAL
         private var duplexJob: Job? = null
         private var duplexPlayback: Channel<ByteArray>? = null
         private var duplexPlaybackJob: Job? = null
@@ -125,11 +126,13 @@ class DefaultRealtimeVoiceRepository @Inject constructor(
                 if (duplexMode) {
                     synchronized(inputLock) {
                         if (closed || !started || state.value.muted || state.value.inputPaused) return@synchronized
-                        // 本地 VAD 独占判轮：提交控制与音频同队列，后面的新语音无法插到本轮前面。
                         uplinkGateOpen = false
                         uplinkPreRoll.clear()
-                        uplinkQueue.enqueueCommit()
-                        ensureUplinkDrain()
+                        // SERVER_SEMANTIC（如千问 AOQ）由服务端语义 VAD 自动划分并提交轮次，不发本地 commit。
+                        if (duplexTurnMode == RealtimeTurnMode.LOCAL_VAD_MANUAL) {
+                            uplinkQueue.enqueueCommit()
+                            ensureUplinkDrain()
+                        }
                     }
                 } else {
                     if (configuration.pipeline == VoicePipeline.SEMI_CASCADED) {
@@ -225,7 +228,14 @@ class DefaultRealtimeVoiceRepository @Inject constructor(
                     fail((error as? VoiceAudioBackendException)?.failure ?: RealtimeVoiceFailure.Generation, error.voiceRequestError())
                 }
             }
-            synchronized(inputLock) { duplex = session }
+            synchronized(inputLock) {
+                duplex = session
+                duplexTurnMode = session.turnMode
+                if (duplexTurnMode == RealtimeTurnMode.SERVER_SEMANTIC && uplinkPreRoll.isNotEmpty()) {
+                    for (pending in uplinkPreRoll) uplinkQueue.enqueue(pending)
+                    uplinkPreRoll.clear()
+                }
+            }
             duplexJob?.start()
             synchronized(inputLock) { ensureUplinkDrain() }
         }
@@ -294,6 +304,11 @@ class DefaultRealtimeVoiceRepository @Inject constructor(
          * 与播完尾音期回声主导的帧已被 [PlaybackEchoGuard] 压到 0，天然进不了上行。
          */
         private fun uplinkFrame(frame: ByteArray, probability: Float) {
+            if (duplexTurnMode == RealtimeTurnMode.SERVER_SEMANTIC) {
+                val echoRisk = player.playing || echoGuard.tailRisk()
+                sendUplink(selectServerSemanticUplinkFrame(frame, probability, echoRisk))
+                return
+            }
             if (!uplinkGateOpen) {
                 if (probability < UPLINK_GATE_THRESHOLD) {
                     // VAD 的 frame 按帧复用，预滚环跨帧持有必须拷贝。
@@ -399,9 +414,19 @@ class DefaultRealtimeVoiceRepository @Inject constructor(
 
         private suspend fun handleDuplexEvent(event: RealtimeVoiceEvent) {
             when (event) {
-                is RealtimeVoiceEvent.Ready -> if (event.reconnected) {
-                    // 重连即新会话:清空字幕上下文,提示位由界面渲染「已重新连接」。
-                    mutableState.update { it.copy(reconnectNotice = true, responseText = "", speakingText = "", toolNotice = null) }
+                is RealtimeVoiceEvent.Ready -> {
+                    synchronized(inputLock) {
+                        duplexTurnMode = event.turnMode
+                        if (duplexTurnMode == RealtimeTurnMode.SERVER_SEMANTIC && uplinkPreRoll.isNotEmpty()) {
+                            for (pending in uplinkPreRoll) uplinkQueue.enqueue(pending)
+                            uplinkPreRoll.clear()
+                            ensureUplinkDrain()
+                        }
+                    }
+                    if (event.reconnected) {
+                        // 重连即新会话:清空字幕上下文,提示位由界面渲染「已重新连接」。
+                        mutableState.update { it.copy(reconnectNotice = true, responseText = "", speakingText = "", toolNotice = null) }
+                    }
                 }
                 is RealtimeVoiceEvent.UserTranscript -> mutableState.update { it.copy(inputText = event.text, inputAttachments = emptyList()) }
                 RealtimeVoiceEvent.TurnCommitted -> {

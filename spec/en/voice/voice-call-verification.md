@@ -10,8 +10,8 @@ Audience: maintainers validating voice call, adapter, and Android audio changes.
 |---|---|
 | Segmentation, echo gating, and conversion | `:core:audio` — `VoiceActivitySegmenterTest`, `PlaybackEchoGuardTest`, `AmbientNoiseFloorTrackerTest`, `UtteranceCommitGateTest`, `Pcm16ResamplerTest` |
 | Configuration inheritance and apply | `:domain:voice` — `VoiceConfigResolverTest`, `ApplyVoiceConfigUseCaseTest`; `:data:voice` — `DefaultVoiceConfigLookupTest`, `VoiceMemoryPreferencesTest`, `VoiceOverridePreferencesTest` |
-| Call ownership, device selection, and teardown | `:data:voice` — `InMemoryRealtimeVoiceCallControllerTest`, `VoiceSessionLifecycleTest`, `VoiceAudioDeviceSelectionTest`, `VoiceAudioRoutingControllerTest`, `RealtimeVoiceCallNotificationContentTest`, `UplinkFrameQueueTest` |
-| Provider wire format and model dispatch | `:data:modelaccess` — `OpenAiRealtimeProtocolTest`, `QwenRealtimeProtocolTest`, `VoiceLiveModelFactoryTest`, `SemiCascadedVoiceModelTest`, `SemiCascadedMiMoRoutingTest`, and the changed provider's speech adapter tests |
+| Call ownership, device selection, and teardown | `:data:voice` — `InMemoryRealtimeVoiceCallControllerTest`, `VoiceSessionLifecycleTest`, `VoiceAudioDeviceSelectionTest`, `VoiceAudioRoutingControllerTest`, `RealtimeVoiceCallNotificationContentTest`, `UplinkFrameQueueTest`, `RealtimeUplinkPolicyTest` |
+| Provider wire format and model dispatch | `:data:modelaccess` — `OpenAiRealtimeProtocolTest`, `QwenRealtimeProtocolTest`, `QwenRealtimeModelTest`, `QwenAoqTicketAndCoordinatorTest`, `VoiceLiveModelFactoryTest`, `SemiCascadedVoiceModelTest`, `SemiCascadedMiMoRoutingTest`, and the changed provider's speech adapter tests |
 | History, duplex orchestration, and retained tool rounds | `:data:agent` — `AdkVoiceAudioBackendTest`, `ChatbotConversationWriterTest`, `RealtimeChatbotTranscriptTest`, `NativeRealtimeDuplexSessionTest`, `RealtimeToolRoundRunnerTest` |
 | UI state and dictation | `:feature:chat` — `RealtimeVoiceViewModelTest`, `VoiceDictationCoordinatorTest`; `:feature:modelsettings` — `DefaultModelSettingsRealtimeTest` for global model eligibility |
 
@@ -23,7 +23,7 @@ The helper and protocol tests cover isolated contracts. Actual microphone captur
 |---|---|
 | Fewer than six consecutive onset frames | No local barge-in or turn commit. Native realtime can already have sent audio and pre-roll. |
 | Brief, clear phrase followed by silence | The 22-frame tail closes the turn. Cascade and semi-cascade measure the high-confidence ratio over voiced frames. |
-| Low-confidence or low-level segment | Cascade and semi-cascade skip the provider request. Native commits at the local boundary using its separately gated audio queue. |
+| Low-confidence or low-level segment | Cascade and semi-cascade skip the provider request. Native `LOCAL_VAD_MANUAL` commits at the local boundary using its separately gated audio queue; native `SERVER_SEMANTIC` leaves semantic turn validation to server VAD while zero-filling echo-clamped frames during playback and tail risk. |
 | Playback reference drops to zero, or playback just ended | The echo guard stays active during playback and the acoustic tail. Confirm genuine near-end speech can still interrupt outside convergence. |
 | Old recognition or playback finishes after barge-in | The next turn keeps its own captions and audio. For native realtime, verify queued audio precedes commit and commit precedes response creation. |
 

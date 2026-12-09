@@ -3,12 +3,28 @@ package github.ponyhuang.gimi.domain.voice.repository
 import github.ponyhuang.gimi.domain.voice.model.TtsVoice
 
 /**
- * Realtime 模式的上行音频契约：采样率与是否需要重采样，随厂商协议而异。
+ * 原生 Realtime 会话的轮次检测与上行流控模式。
+ */
+enum class RealtimeTurnMode {
+    /** 本地 VAD 门控上行，切句结束由客户端显式 commit + response.create（如 OpenAI Realtime）。 */
+    LOCAL_VAD_MANUAL,
+
+    /** 连续上行消回声后的音频流（播放期回声帧静音化），由服务端智能语义判轮（如千问 AOQ smart_turn_v2 / semantic_vad）。 */
+    SERVER_SEMANTIC,
+}
+
+/**
+ * Realtime 模式的上行音频契约：采样率、是否重采样及轮次检测策略，随厂商协议而异。
  *
  * @property sampleRateHz 厂商服务端接受的上行 PCM 采样率（Hz）。
  * @property resampled 为 true 时门面把 16 kHz 采集音频重采样到 [sampleRateHz]；为 false 时直喂。
+ * @property turnMode 上行流控与判轮模式；缺省走本地 VAD 门控手动提交。
  */
-data class RealtimeUplink(val sampleRateHz: Int, val resampled: Boolean)
+data class RealtimeUplink(
+    val sampleRateHz: Int,
+    val resampled: Boolean,
+    val turnMode: RealtimeTurnMode = RealtimeTurnMode.LOCAL_VAD_MANUAL,
+)
 
 /**
  * 原生全双工实时语音适配器的自述能力。

@@ -46,11 +46,13 @@ shizuku = "13.1.5"
 media3 = "1.11.1"
 androidxBenchmark = "1.5.0"
 androidxProfileInstaller = "1.4.1"
+aoqClientSdk = "1.4.2"
 
 [libraries]
 androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "androidxBenchmark" }
 androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "androidxProfileInstaller" }
 onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxRuntime" }
+aoq-client-sdk = { module = "com.alibaba.aoq:aoq-client-sdk", version.ref = "aoqClientSdk" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-appfunctions = { module = "androidx.appfunctions:appfunctions", version = "1.0.0" }
 androidx-a2ui-engine = { module = "androidx.a2ui:a2ui-engine", version = "1.0.0-alpha02" }

@@ -15,10 +15,10 @@ import github.ponyhuang.gimi.domain.voice.repository.SpeechSynthesisRepository
 import github.ponyhuang.gimi.domain.voice.repository.VoiceCapabilityResolver
 import javax.inject.Inject
 import okhttp3.OkHttpClient
+import github.ponyhuang.gimi.data.modelaccess.qwen.aoq.QwenAoqTicketClient
+import github.ponyhuang.gimi.data.modelaccess.qwen.aoq.QwenAoqTransport
 import github.ponyhuang.gimi.data.modelaccess.qwen.realtime.QwenRealtimeModel
-import github.ponyhuang.gimi.data.modelaccess.qwen.realtime.QwenRealtimeProtocol
 import github.ponyhuang.gimi.data.modelaccess.openai.realtime.OpenAiRealtimeModel
-import github.ponyhuang.gimi.data.modelaccess.openai.realtime.OpenAiRealtimeProtocol
 
 /**
  * 语音模型的唯一装配点，返回 ADK 官方 Model，而不是新的供应商会话接口。
@@ -38,6 +38,8 @@ class VoiceLiveModelFactory @Inject constructor(
     private val synthesis: SpeechSynthesisRepository,
     private val capabilities: VoiceCapabilityResolver,
     @SpeechWebSocketClient private val webSocketClient: OkHttpClient,
+    private val qwenAoqTicketClient: QwenAoqTicketClient,
+    private val qwenAoqTransport: QwenAoqTransport,
 ) {
     /** 解析实时语音连接；选择缺失、服务停用、凭据为空或模型非实时时为 null。 */
     private fun realtimeConnectionFor(selection: ModelSelection?): ResolvedServiceConnection? =
@@ -102,13 +104,14 @@ class VoiceLiveModelFactory @Inject constructor(
             val support = connection.templateId?.let { capabilities.realtimeSupport(it) }
             return when (connection.templateId) {
                 "qwen" -> QwenRealtimeModel(
-                    // 端点由厂商自有：官方默认域名写死，业务空间 ID 非空时改写专属域名。
+                    // 端点由厂商自有：官方默认域名写死，业务空间 ID 非空时改写专属域名（含 token-plan）。
                     endpoint = SpeechEndpoints.qwenRealtimeUrl(connection.workspaceId),
                     model = modelId,
                     apiKey = connection.apiKey,
                     voice = resolveVoice(support, modelId, voice),
                     workspaceId = connection.workspaceId,
-                    webSocketClient = webSocketClient,
+                    ticketClient = qwenAoqTicketClient,
+                    aoqTransport = qwenAoqTransport,
                 )
                 "openai" -> OpenAiRealtimeModel(
                     endpoint = SpeechEndpoints.OPENAI_REALTIME_DEFAULT,

@@ -139,16 +139,24 @@ internal suspend fun upgradeTemplateCatalogs(database: ModelTemplateDatabase) {
         val defaultsById = modelTemplateEntities().associateBy { it.templateId }
         dao.getAll().forEach { entity ->
             val default = defaultsById[entity.templateId] ?: return@forEach
-            if (entity.connectionsJson != default.connectionsJson) {
+            val metadataChanged = entity.homepageUrl != default.homepageUrl ||
+                entity.keyHelpUrl != default.keyHelpUrl ||
+                entity.displayName != default.displayName ||
+                entity.displayOrder != default.displayOrder
+            if (entity.connectionsJson != default.connectionsJson || metadataChanged) {
                 val existing = decodeTemplateConnections(entity.connectionsJson)
                 val defaults = decodeTemplateConnections(default.connectionsJson)
                 val merged = mergeTemplateCatalogs(existing, defaults)
                 dao.upsertAll(
                     listOf(
                         entity.copy(
+                            displayName = default.displayName,
+                            displayOrder = default.displayOrder,
                             connectionsJson = modelCatalogJson.encodeToString(
                                 merged.map(::StoredTemplateConnection),
                             ),
+                            homepageUrl = default.homepageUrl,
+                            keyHelpUrl = default.keyHelpUrl,
                         ),
                     ),
                 )

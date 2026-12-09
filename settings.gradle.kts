@@ -25,6 +25,10 @@ dependencyResolutionManagement {
             forRepository { maven("https://jitpack.io") }
             filter { includeGroup("com.termux.termux-app") }
         }
+        exclusiveContent {
+            forRepository { maven(uri("sdk/aoq/m2")) }
+            filter { includeGroup("com.alibaba.aoq") }
+        }
     }
 }
 

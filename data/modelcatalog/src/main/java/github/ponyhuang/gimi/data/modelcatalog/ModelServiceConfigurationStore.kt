@@ -566,12 +566,23 @@ class ModelServiceConfigurationStore @Inject constructor(
             else instance.copy(connections = instance.connections + missing)
         val connections = withMissing.connections.map { connection ->
             val templateConnection = template.connection(connection.capability) ?: return@map connection
-            if (templateConnection.supports(connection.protocol)) return@map connection
-            val protocol = templateConnection.protocols.first()
-            connection.copy(
-                protocol = protocol,
-                endpoint = templateConnection.reconciledEndpoint(connection.endpoint, protocol),
-            )
+            val protocolSupported = templateConnection.supports(connection.protocol)
+            val effectiveProtocol = if (protocolSupported) connection.protocol else templateConnection.protocols.first()
+            val expectedVendorEndpoint = if (templateConnection.endpointPolicy == EndpointPolicy.VendorManaged) {
+                templateConnection.defaultEndpoint(effectiveProtocol)
+            } else {
+                null
+            }
+            when {
+                !protocolSupported -> connection.copy(
+                    protocol = effectiveProtocol,
+                    endpoint = expectedVendorEndpoint
+                        ?: templateConnection.reconciledEndpoint(connection.endpoint, effectiveProtocol),
+                )
+                expectedVendorEndpoint != null && connection.endpoint != expectedVendorEndpoint ->
+                    connection.copy(endpoint = expectedVendorEndpoint)
+                else -> connection
+            }
         }
         if (connections == withMissing.connections) withMissing else withMissing.copy(connections = connections)
     }
@@ -604,10 +615,10 @@ class ModelServiceConfigurationStore @Inject constructor(
         val connections = builtIn?.let { mergeTemplateCatalogs(stored, it.connections) } ?: stored
         return ModelServiceTemplate(
             id = entity.templateId,
-            name = entity.displayName,
+            name = builtIn?.name ?: entity.displayName,
             connections = connections,
-            homepageUrl = entity.homepageUrl,
-            keyHelpUrl = entity.keyHelpUrl,
+            homepageUrl = builtIn?.homepageUrl ?: entity.homepageUrl,
+            keyHelpUrl = builtIn?.keyHelpUrl ?: entity.keyHelpUrl,
         )
     }
 

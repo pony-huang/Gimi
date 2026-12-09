@@ -171,12 +171,10 @@ object ModelServiceTemplates {
         id = "qwen",
         name = "Qwen",
 
-        // 注意密钥来源分域：对话端点在千问 AI 平台（maas.qianwenaiapi.com），
-        // 语音连接走 DashScope（SpeechEndpoints.QWEN_AUDIO_CN）。模板级 keyHelpUrl
-        // 指向百炼控制台服务语音侧；对话侧的千问平台密钥获取页待确认后单列，
-        // 在此之前用户按 keyHelpUrl 申请的百炼 key 不保证可用于 chat 连接。
-        homepageUrl = "https://bailian.console.aliyun.com/",
-        keyHelpUrl = "https://bailian.console.aliyun.com/?tab=model#/api-key",
+        // 对话、文件、音色复刻与 AOQ 语音（识别/合成/实时）已统一收敛至千问 AI 平台
+        // （maas.qianwenaiapi.com），同一业务空间或 Token Plan 的 API Key 全链路通用。
+        homepageUrl = "https://platform.qianwenai.com/",
+        keyHelpUrl = "https://platform.qianwenai.com/home/api-keys",
         connections = listOf(
             // 对话开放双协议（与 Kimi/GLM/MiMo 同款形态）：MaaS 端点同时提供
             // OpenAI 兼容 Completions 与 Anthropic Messages 两种对话协议。
@@ -190,7 +188,7 @@ object ModelServiceTemplates {
                 supportsWorkspace = true,
                 catalog = listOf(
                     // message 面向整段短语音，streaming 面向连续流式识别；
-                    // 两者协议不同但同属专用转写服务，能力都是 STT。
+                    // 两者经 AOQ inference 通道承载，同属专用转写服务（STT）。
                     stt("qwen-audio-3.1-asr-flash-message"),
                     stt("qwen-audio-3.1-asr-flash-streaming"),
                     stt("qwen-audio-3.0-asr-flash-streaming"),
@@ -213,8 +211,11 @@ object ModelServiceTemplates {
                 SpeechEndpoints.QWEN_AUDIO_REALTIME_CN,
                 supportsWorkspace = true,
                 catalog = listOf(
-                    // 会话音色由服务配置（realtimeVoice）下发而非级联 TTS；Realtime 标记
-                    // 不参与级联选择（级联只按 STT/TTS/ASR 挑模型），实时语音入口按该标记分派。
+                    // 全模态 Qwen-Omni-Realtime 与端到端语音 Qwen-Audio-Realtime 共用 AOQ realtime
+                    // 凭证通道；会话音色按模型族分派（见 QwenRealtimeVoices / QwenOmniVoices）。
+                    realtime("qwen3.8-omni-flash-realtime"),
+                    realtime("qwen3.5-omni-plus-realtime"),
+                    realtime("qwen3.5-omni-flash-realtime"),
                     realtime("qwen-audio-3.1-realtime-plus"),
                     realtime("qwen-audio-3.1-realtime-flash"),
                     realtime("qwen-audio-3.0-realtime-plus"),

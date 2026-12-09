@@ -1,15 +1,19 @@
 package github.ponyhuang.gimi.data.modelaccess.qwen.realtime
 
+import com.google.adk.kt.types.Content
+import com.google.adk.kt.types.FunctionDeclaration
+import com.google.adk.kt.types.Part
+import com.google.adk.kt.types.Role
+import com.google.adk.kt.types.Schema
+import com.google.adk.kt.types.Type
 import com.google.gson.JsonParser
-import okhttp3.Request
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Qwen-Audio Realtime 协议边界：客户端事件的 JSON 形状与连接请求构造，
- * 以及服务端事件到内核事件的映射。与 OpenAI 协议同源不同形，
- * 断言锚定百炼文档的结构差异（pcm 字符串格式、双模态、审查头、静默窗口事件）。
+ * 千问 AI 平台 Realtime（`Qwen-Omni-Realtime` 与 `Qwen-Audio-Realtime`）AOQ Data 轨事件协议测试。
  */
 class QwenRealtimeProtocolTest {
 
@@ -24,9 +28,9 @@ class QwenRealtimeProtocolTest {
 
     @Test
     fun createMessageItemCreatesUserMessageWithInputTextAndOptionalIds() {
-        val content = com.google.adk.kt.types.Content(
-            role = com.google.adk.kt.types.Role.USER,
-            parts = listOf(com.google.adk.kt.types.Part(text = "请帮我总结一下上次的对话")),
+        val content = Content(
+            role = Role.USER,
+            parts = listOf(Part(text = "请帮我总结一下上次的对话")),
         )
         val payload = QwenRealtimeProtocol.createMessageItem(
             content = content,
@@ -47,15 +51,15 @@ class QwenRealtimeProtocolTest {
 
     @Test
     fun createMessageItemCreatesAssistantMessageWithOutputTextType() {
-        val content = com.google.adk.kt.types.Content(
-            role = com.google.adk.kt.types.Role.MODEL,
-            parts = listOf(com.google.adk.kt.types.Part(text = "好的，上次我们聊到了实时语音。")),
+        val content = Content(
+            role = Role.MODEL,
+            parts = listOf(Part(text = "好的，上次我们聊到了实时语音。")),
         )
         val payload = QwenRealtimeProtocol.createMessageItem(content)
         assertEquals("conversation.item.create", payload.get("type").asString)
-        org.junit.Assert.assertNull(payload.get("previous_item_id"))
+        assertNull(payload.get("previous_item_id"))
         val item = payload.getAsJsonObject("item")
-        org.junit.Assert.assertNull(item.get("id"))
+        assertNull(item.get("id"))
         assertEquals("message", item.get("type").asString)
         assertEquals("assistant", item.get("role").asString)
         val parts = item.getAsJsonArray("content")
@@ -66,9 +70,9 @@ class QwenRealtimeProtocolTest {
 
     @Test
     fun createMessageItemCreatesSystemMessageWithInputTextType() {
-        val content = com.google.adk.kt.types.Content(
-            role = com.google.adk.kt.types.Role.SYSTEM,
-            parts = listOf(com.google.adk.kt.types.Part(text = "你是一个中文助手。")),
+        val content = Content(
+            role = Role.SYSTEM,
+            parts = listOf(Part(text = "你是一个中文助手。")),
         )
         val payload = QwenRealtimeProtocol.createMessageItem(content)
         val item = payload.getAsJsonObject("item")
@@ -81,19 +85,19 @@ class QwenRealtimeProtocolTest {
     @Test
     fun historyMessagesFiltersThoughtAndEmptyMessages() {
         val history = listOf(
-            com.google.adk.kt.types.Content(
-                role = com.google.adk.kt.types.Role.USER,
-                parts = listOf(com.google.adk.kt.types.Part(text = "第一问")),
+            Content(
+                role = Role.USER,
+                parts = listOf(Part(text = "第一问")),
             ),
-            com.google.adk.kt.types.Content(
-                role = com.google.adk.kt.types.Role.MODEL,
-                parts = listOf(com.google.adk.kt.types.Part(text = "内部思考", thought = true)),
+            Content(
+                role = Role.MODEL,
+                parts = listOf(Part(text = "内部思考", thought = true)),
             ),
-            com.google.adk.kt.types.Content(
-                role = com.google.adk.kt.types.Role.MODEL,
+            Content(
+                role = Role.MODEL,
                 parts = listOf(
-                    com.google.adk.kt.types.Part(text = "思考中", thought = true),
-                    com.google.adk.kt.types.Part(text = "第一答"),
+                    Part(text = "思考中", thought = true),
+                    Part(text = "第一答"),
                 ),
             ),
         )
@@ -110,25 +114,57 @@ class QwenRealtimeProtocolTest {
         assertEquals("第一答", item1.getAsJsonArray("content")[0].asJsonObject.get("text").asString)
     }
 
-
     @Test
-    fun `sessionUpdate carries dashscope session config`() {
-        val payload = QwenRealtimeProtocol.sessionUpdate(instructions = "voice persona", voice = "longanqian_v3.1")
+    fun `sessionUpdate for audio realtime uses smart_turn_v2`() {
+        val payload = QwenRealtimeProtocol.sessionUpdate(
+            instructions = "voice persona",
+            voice = "longanqian_v3.1",
+            modelId = "qwen-audio-3.1-realtime-plus",
+        )
         assertEquals("session.update", payload.get("type").asString)
 
         val session = payload.getAsJsonObject("session")
         assertEquals("voice persona", session.get("instructions").asString)
         assertEquals("longanqian_v3.1", session.get("voice").asString)
-        // 双模态：语音 + 文本（OpenAI 路径只出音频）。
         val modalities = session.getAsJsonArray("modalities")
         assertEquals("audio", modalities.get(0).asString)
         assertEquals("text", modalities.get(1).asString)
-        // 格式用 "pcm" 字符串声明；采样率由协议固定（上行 16k / 下行 24k），不随会话配置。
         assertEquals("pcm", session.get("input_audio_format").asString)
         assertEquals("pcm", session.get("output_audio_format").asString)
 
-        // Manual 模式：本地 VAD 切句后由客户端提交，服务端不自动判轮。
-        assertTrue(session.get("turn_detection").isJsonNull)
+        val turnDetection = session.getAsJsonObject("turn_detection")
+        assertEquals("smart_turn_v2", turnDetection.get("type").asString)
+        assertEquals(0.5, turnDetection.get("threshold").asDouble, 1e-6)
+    }
+
+    @Test
+    fun `sessionUpdate for omni 3_8 realtime uses semantic_vad and nested audio config`() {
+        val payload = QwenRealtimeProtocol.sessionUpdate(
+            instructions = "omni persona",
+            voice = "Tina",
+            modelId = "qwen3.8-omni-flash-realtime",
+        )
+        assertEquals("session.update", payload.get("type").asString)
+
+        val session = payload.getAsJsonObject("session")
+        assertEquals("omni persona", session.get("instructions").asString)
+        assertEquals("Tina", session.get("voice").asString)
+
+        val audio = session.getAsJsonObject("audio")
+        val inputFormat = audio.getAsJsonObject("input").getAsJsonObject("format")
+        assertEquals("pcm", inputFormat.get("type").asString)
+        assertEquals(16_000, inputFormat.get("sample_rate").asInt)
+        val output = audio.getAsJsonObject("output")
+        assertEquals("Tina", output.get("voice").asString)
+        assertEquals(24_000, output.getAsJsonObject("format").get("sample_rate").asInt)
+
+        assertEquals(
+            "qwen3-asr-flash-realtime",
+            session.getAsJsonObject("input_audio_transcription").get("model").asString,
+        )
+        val turnDetection = session.getAsJsonObject("turn_detection")
+        assertEquals("semantic_vad", turnDetection.get("type").asString)
+        assertEquals(800, turnDetection.get("silence_duration_ms").asInt)
     }
 
     @Test
@@ -153,7 +189,6 @@ class QwenRealtimeProtocolTest {
             voice = "longanqian_v3.1",
             tools = listOf(weatherDeclaration()),
         )
-        // 官方文档的嵌套结构：声明对象包在 `function` 键下，type 在外层。
         val tools = payload.getAsJsonObject("session").getAsJsonArray("tools")
         assertEquals(1, tools.size())
         val tool = tools[0].asJsonObject
@@ -165,21 +200,16 @@ class QwenRealtimeProtocolTest {
         assertEquals("object", parameters.get("type").asString)
         assertTrue(parameters.getAsJsonObject("properties").has("city"))
 
-        // 实时 Chatbot 不下发 tools 键。
         val light = QwenRealtimeProtocol.sessionUpdate(instructions = "voice persona", voice = "longanqian_v3.1")
         assertTrue(!light.getAsJsonObject("session").has("tools"))
     }
 
     @Test
     fun `parameterless tools still emit a valid object schema`() {
-        // 无参数/空描述的工具不能产出 "{}" 或 "description": null；服务端按整批 tools
-        // 校验，一条非法声明会让整批被丢弃，表现就是模型「没有工具」。
         val payload = QwenRealtimeProtocol.sessionUpdate(
             instructions = "voice persona",
             voice = "longanqian_v3.1",
-            tools = listOf(
-                com.google.adk.kt.types.FunctionDeclaration(name = "get_time", description = ""),
-            ),
+            tools = listOf(FunctionDeclaration(name = "get_time", description = "")),
         )
         val function = payload.getAsJsonObject("session")
             .getAsJsonArray("tools")[0].asJsonObject
@@ -204,71 +234,40 @@ class QwenRealtimeProtocolTest {
     }
 
     @Test
-    fun `appendAudio encodes 16k pcm as base64`() {
-        val pcm = byteArrayOf(1, 2, 3, 4)
-        val payload = QwenRealtimeProtocol.appendAudio(pcm)
-        assertEquals("input_audio_buffer.append", payload.get("type").asString)
-        val decoded = java.util.Base64.getDecoder().decode(payload.get("audio").asString)
-        assertTrue(pcm.contentEquals(decoded))
+    fun `appendImage builds input_image_buffer_append event`() {
+        val imageEvent = QwenRealtimeProtocol.appendImage("/9j/4AAQSkZJRgABAQ==")
+        assertEquals("input_image_buffer.append", imageEvent.get("type").asString)
+        assertEquals("/9j/4AAQSkZJRgABAQ==", imageEvent.get("image").asString)
+        assertTrue(imageEvent.get("event_id").asString.startsWith("event_"))
     }
 
     @Test
-    fun `connectRequest maps wss to https appends model query and dataInspection header`() {
-        val request: Request = QwenRealtimeProtocol.connectRequest(
-            "wss://dashscope.aliyuncs.com/api-ws/v1/realtime", "qwen-audio-3.1-realtime-plus", apiKey = "sk-test",
-        )
-        assertEquals(
-            "https://dashscope.aliyuncs.com/api-ws/v1/realtime?model=qwen-audio-3.1-realtime-plus",
-            request.url.toString(),
-        )
-        assertEquals("Bearer sk-test", request.headers.get("Authorization"))
-        // 内容审查开关恒定下发，跟随官方示例默认行为。
-        assertEquals("disable", request.headers.get("x-dashscope-dataInspection"))
-    }
-
-    @Test
-    fun `connectRequest accepts workspace variant endpoint`() {
-        val request: Request = QwenRealtimeProtocol.connectRequest(
-            "wss://ws-123.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime", "qwen-audio-3.0-realtime-flash", apiKey = "k",
-        )
-        assertEquals("https://ws-123.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime?model=qwen-audio-3.0-realtime-flash", request.url.toString())
-    }
-
-    @Test
-    fun `connectRequest omits workspace header when workspace id is blank`() {
-        fun request(workspaceId: String?): Request = QwenRealtimeProtocol.connectRequest(
-            "wss://dashscope.aliyuncs.com/api-ws/v1/realtime", "m", apiKey = "k", workspaceId = workspaceId,
-        )
-        // null、空白都视为未填写业务空间，不下发业务空间请求头。
-        assertTrue(request(null).headers.get("X-DashScope-WorkSpace") == null)
-        assertTrue(request("  ").headers.get("X-DashScope-WorkSpace") == null)
-    }
-
-    @Test
-    fun `connectRequest carries workspace header when workspace id is set`() {
-        val request: Request = QwenRealtimeProtocol.connectRequest(
-            "wss://ws-x.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime", "m", apiKey = "k", workspaceId = " ws-x ",
-        )
-        // 业务空间 ID 与专属域名指名同一空间；头与域名一同下发，与官方 SDK 行为一致。
-        assertEquals("ws-x", request.headers.get("X-DashScope-WorkSpace"))
-    }
-
-    @Test
-    fun `parse maps server events to kernel events`() {
+    fun `parse maps server events including text plus stash and turn_invalid`() {
         fun event(json: String) = QwenRealtimeProtocol.parse(JsonParser.parseString(json).asJsonObject)
 
         assertTrue(event("""{"type":"session.created"}""") is QwenRealtimeEvent.Ignored)
         assertTrue(event("""{"type":"session.updated"}""") is QwenRealtimeEvent.SessionUpdated)
         assertTrue(event("""{"type":"input_audio_buffer.speech_started"}""") is QwenRealtimeEvent.SpeechStarted)
 
+        val invalidStopped = event(
+            """{"type":"input_audio_buffer.speech_stopped","item_id":"u0","reason":"turn_invalid"}""",
+        ) as QwenRealtimeEvent.SpeechStopped
+        assertEquals("u0", invalidStopped.itemId)
+        assertTrue(invalidStopped.turnInvalid)
+
         val committed = event("""{"type":"input_audio_buffer.committed","item_id":"u1"}""")
         assertEquals("u1", (committed as QwenRealtimeEvent.TurnCommitted).itemId)
 
-        // 用户字幕增量：text 为已确定累计文本，stash 暂存文本不进字幕。
+        // 官方规范：实时预览句子 = text + stash
         val delta = event(
-            """{"type":"conversation.item.input_audio_transcription.delta","text":"你好","stash":"世"}""",
+            """{"type":"conversation.item.input_audio_transcription.delta","text":"你好","stash":"世界"}""",
         )
-        assertEquals("你好", (delta as QwenRealtimeEvent.UserTranscriptDelta).text)
+        assertEquals("你好世界", (delta as QwenRealtimeEvent.UserTranscriptDelta).text)
+
+        val stashOnly = event(
+            """{"type":"conversation.item.input_audio_transcription.delta","text":"","stash":"今天天气"}""",
+        )
+        assertEquals("今天天气", (stashOnly as QwenRealtimeEvent.UserTranscriptDelta).text)
 
         val transcript = event(
             """{"type":"conversation.item.input_audio_transcription.completed","transcript":"你好世界"}""",
@@ -277,11 +276,11 @@ class QwenRealtimeProtocolTest {
 
         assertTrue(event("""{"type":"response.created"}""") is QwenRealtimeEvent.ResponseCreated)
 
-        val audio = event("""{"type":"response.audio.delta","delta":"AQID"}""")
-        assertTrue(byteArrayOf(1, 2, 3).contentEquals((audio as QwenRealtimeEvent.AudioDelta).pcm24k))
-
         val assistantDelta = event("""{"type":"response.audio_transcript.delta","delta":"哈"}""")
         assertEquals("哈", (assistantDelta as QwenRealtimeEvent.AssistantTranscriptDelta).text)
+
+        val textDelta = event("""{"type":"response.text.delta","delta":"纯文本"}""")
+        assertEquals("纯文本", (textDelta as QwenRealtimeEvent.AssistantTranscriptDelta).text)
 
         val assistantDone = event("""{"type":"response.audio_transcript.done","transcript":"哈哈"}""")
         assertEquals("哈哈", (assistantDone as QwenRealtimeEvent.AssistantTranscriptDone).transcript)
@@ -312,19 +311,15 @@ class QwenRealtimeProtocolTest {
         assertEquals("boom", (error as QwenRealtimeEvent.ProtocolError).message)
         assertEquals("bad", error.code)
 
-        // smart_turn 专属与未知事件向前兼容忽略。
-        assertTrue(event("""{"type":"conversation.item.ambient_audio_transcription.delta"}""") is QwenRealtimeEvent.Ignored)
-        assertTrue(event("""{"type":"voiceprint_audio_list.completed"}""") is QwenRealtimeEvent.Ignored)
         assertTrue(event("""{"type":"something.unknown"}""") is QwenRealtimeEvent.Ignored)
     }
 
-    /** 测试工具声明：参数结构与模型测试共用一份形状。 */
-    private fun weatherDeclaration() = com.google.adk.kt.types.FunctionDeclaration(
+    private fun weatherDeclaration() = FunctionDeclaration(
         name = "get_weather",
         description = "Query city weather",
-        parameters = com.google.adk.kt.types.Schema(
-            type = com.google.adk.kt.types.Type.OBJECT,
-            properties = mapOf("city" to com.google.adk.kt.types.Schema(type = com.google.adk.kt.types.Type.STRING)),
+        parameters = Schema(
+            type = Type.OBJECT,
+            properties = mapOf("city" to Schema(type = Type.STRING)),
             required = listOf("city"),
         ),
     )

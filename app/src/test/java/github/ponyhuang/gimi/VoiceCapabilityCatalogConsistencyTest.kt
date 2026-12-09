@@ -3,6 +3,11 @@ package github.ponyhuang.gimi
 import github.ponyhuang.gimi.data.modelaccess.deepseek.speech.DeepSeekSpeechRecognizer
 import github.ponyhuang.gimi.data.modelaccess.deepseek.speech.DeepSeekSpeechSynthesizer
 import github.ponyhuang.gimi.data.modelaccess.openai.realtime.OpenAiRealtimeConnectionProbe
+import github.ponyhuang.gimi.data.modelaccess.qwen.aoq.AoqSessionSpec
+import github.ponyhuang.gimi.data.modelaccess.qwen.aoq.QwenAoqConnectTicket
+import github.ponyhuang.gimi.data.modelaccess.qwen.aoq.QwenAoqSession
+import github.ponyhuang.gimi.data.modelaccess.qwen.aoq.QwenAoqTicketClient
+import github.ponyhuang.gimi.data.modelaccess.qwen.aoq.QwenAoqTransport
 import github.ponyhuang.gimi.data.modelaccess.qwen.realtime.QwenRealtimeConnectionProbe
 import github.ponyhuang.gimi.data.modelaccess.qwen.speech.DashScopeOneShotRecognizer
 import github.ponyhuang.gimi.data.modelaccess.qwen.speech.DashScopeRecognitionProtocol
@@ -69,13 +74,20 @@ class VoiceCapabilityCatalogConsistencyTest {
      */
     private fun registry(): VoiceCapabilityRegistry {
         val client = OkHttpClient()
-        val dashScope = DashScopeRecognitionProtocol(client)
+        val qwenTicketClient = QwenAoqTicketClient(client)
+        val noOpAoqTransport = object : QwenAoqTransport {
+            override suspend fun openSession(
+                ticket: QwenAoqConnectTicket,
+                spec: AoqSessionSpec,
+            ): QwenAoqSession = error("Consistency test only inspects adapter registration")
+        }
+        val dashScope = DashScopeRecognitionProtocol(qwenTicketClient, noOpAoqTransport)
         val minimax = MinimaxSpeechProtocol(client)
         val mimo = MiMoSpeechProtocol(client)
         val openAiCompatible = OpenAiCompatibleChatProtocol(client)
         return VoiceCapabilityRegistry(
             synthesizers = setOf(
-                DashScopeSynthesizer(client),
+                DashScopeSynthesizer(qwenTicketClient, noOpAoqTransport),
                 DeepSeekSpeechSynthesizer(client),
                 MinimaxSynthesizer(minimax),
                 MiMoSynthesizer(mimo),
@@ -92,9 +104,8 @@ class VoiceCapabilityCatalogConsistencyTest {
             ),
             streamingRecognizers = setOf(DashScopeStreamingRecognizer(dashScope)),
             connectionProbes = setOf(
-                // qwen / openai 的语音端点由厂商自有，连接测试走实时握手探测
-                // （实现在 :data:agent，与生产 SpeechModule/AdkVoiceAudioBackend 装配一致）。
-                QwenRealtimeConnectionProbe(client),
+                // qwen / openai 的语音端点由厂商自有，连接测试走实时握手/AOQ 凭证分配探测。
+                QwenRealtimeConnectionProbe(qwenTicketClient),
                 OpenAiRealtimeConnectionProbe(client),
                 OpenAiCompatibleConnectionProbe(client),
             ),

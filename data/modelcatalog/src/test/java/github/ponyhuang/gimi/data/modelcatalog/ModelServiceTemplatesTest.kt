@@ -102,8 +102,11 @@ class ModelServiceTemplatesTest {
         assertTrue(recognition.supportsWorkspace)
         val realtime = qwen.connection(ServiceCapability.Realtime)!!
         assertEquals(SpeechEndpoints.QWEN_AUDIO_REALTIME_CN, realtime.defaultEndpoint(realtime.protocols.first()))
-        // 实时语音端点必须是 wss
-        assertEquals(setOf("wss"), realtime.endpointSchemes)
+        // 千问 Realtime 走 AOQ HTTPS 建连凭证分配端点；OpenAI Realtime 仍为直连 wss
+        assertEquals(setOf("http", "https"), realtime.endpointSchemes)
+        assertTrue(realtime.catalog.any { it.id == "qwen3.8-omni-flash-realtime" })
+        val openAiRealtime = ModelServiceTemplates.fromId("openai")!!.connection(ServiceCapability.Realtime)!!
+        assertEquals(setOf("wss"), openAiRealtime.endpointSchemes)
     }
 
     @Test

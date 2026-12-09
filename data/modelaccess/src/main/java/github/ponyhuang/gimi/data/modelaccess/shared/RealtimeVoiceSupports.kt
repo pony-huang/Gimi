@@ -3,6 +3,7 @@ package github.ponyhuang.gimi.data.modelaccess.shared
 import github.ponyhuang.gimi.data.modelaccess.openai.realtime.OpenAiRealtimeVoices
 import github.ponyhuang.gimi.data.modelaccess.qwen.realtime.QwenRealtimeVoices
 import github.ponyhuang.gimi.domain.voice.model.TtsVoice
+import github.ponyhuang.gimi.domain.voice.repository.RealtimeTurnMode
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeUplink
 import github.ponyhuang.gimi.domain.voice.repository.RealtimeVoiceSupport
 import javax.inject.Inject
@@ -38,7 +39,11 @@ class QwenRealtimeVoiceSupport @Inject constructor() : RealtimeVoiceSupport {
     /** 音色集随模型变化，服务级没有统一的内置音色表。 */
     override val builtInVoices = emptyList<TtsVoice>()
 
-    override val uplink: RealtimeUplink = RealtimeUplink(sampleRateHz = 16_000, resampled = false)
+    override val uplink: RealtimeUplink = RealtimeUplink(
+        sampleRateHz = 16_000,
+        resampled = false,
+        turnMode = RealtimeTurnMode.SERVER_SEMANTIC,
+    )
 
     /** 按模型代际给可选系统音色；未收录的模型没有可选音色，只剩自由输入。 */
     override fun voicesFor(modelId: String): List<TtsVoice> = QwenRealtimeVoices.forModel(modelId)

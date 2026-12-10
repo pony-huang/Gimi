@@ -265,9 +265,8 @@ private fun ChatModelPickerBody(
             serviceId = page.id,
             options = options,
             selection = selection,
-            showReasoning = reasoningSupported && toolConfiguration != null &&
+            canAdjustReasoning = reasoningSupported && toolConfiguration != null &&
                 page.id == selection?.instanceId,
-            reasoningSupported = reasoningSupported,
             toolConfiguration = toolConfiguration,
             reasoningEnabled = reasoningEnabled,
             onReasoningEffortChange = onReasoningEffortChange,
@@ -423,8 +422,7 @@ private fun ProviderModelListContent(
     serviceId: String,
     options: List<EnabledModelRow>,
     selection: ModelSelection?,
-    showReasoning: Boolean,
-    reasoningSupported: Boolean,
+    canAdjustReasoning: Boolean,
     toolConfiguration: ConversationToolConfiguration?,
     reasoningEnabled: Boolean,
     onReasoningEffortChange: (ReasoningEffort) -> Unit,
@@ -433,55 +431,54 @@ private fun ProviderModelListContent(
     modifier: Modifier = Modifier,
 ) {
     val models = options.filter { it.instance.id == serviceId }
-    // 同一级页：可滚动的 Column 贴内容长，超过主体上限时自己滚动。
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 24.dp),
-    ) {
-        if (showReasoning) {
-            ReasoningEffortSliderSection(
-                configuration = toolConfiguration,
-                supported = reasoningSupported,
-                enabled = reasoningEnabled,
-                onEffortChange = onReasoningEffortChange,
-                onThinkingEnabledChange = onThinkingEnabledChange,
-            )
-        }
-        models.forEach { row ->
-            val selected = selection?.let {
-                it.instanceId == row.instance.id && it.connectionId == row.connection.id && it.modelId == row.model.id
-            } ?: false
-            val secondaryTitle = if (row.model.isOmniLlm) {
-                stringResource(R.string.chat_model_omni_badge)
-            } else {
-                null
+    Column(modifier.fillMaxWidth()) {
+        ReasoningEffortSliderSection(
+            configuration = toolConfiguration.takeIf { canAdjustReasoning },
+            enabled = canAdjustReasoning && reasoningEnabled,
+            onEffortChange = onReasoningEffortChange,
+            onThinkingEnabledChange = onThinkingEnabledChange,
+        )
+        // 滑杆固定在列表上方，短列表仍按内容高度显示。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 24.dp),
+        ) {
+            models.forEach { row ->
+                val selected = selection?.let {
+                    it.instanceId == row.instance.id && it.connectionId == row.connection.id && it.modelId == row.model.id
+                } ?: false
+                val secondaryTitle = if (row.model.isOmniLlm) {
+                    stringResource(R.string.chat_model_omni_badge)
+                } else {
+                    null
+                }
+                GimiPickerItemRow(
+                    title = row.model.name,
+                    subtitle = "",
+                    secondaryTitle = secondaryTitle,
+                    selected = selected,
+                    onClick = { onPick(row) },
+                    modifier = Modifier.padding(
+                        horizontal = GimiListDefaults.HorizontalPadding,
+                        vertical = 4.dp,
+                    ),
+                )
             }
-            GimiPickerItemRow(
-                title = row.model.name,
-                subtitle = "",
-                secondaryTitle = secondaryTitle,
-                selected = selected,
-                onClick = { onPick(row) },
-                modifier = Modifier.padding(
-                    horizontal = GimiListDefaults.HorizontalPadding,
-                    vertical = 4.dp,
-                ),
-            )
         }
     }
 }
 
 /**
  * 思考强度区块：五档滑杆（关闭 + 极简/低/中/高）。
- * 协议不支持时显示现有 OpenAI Chat Completions 限制说明文案。
+ * 没有可调节的模型时，保留滑杆并隐藏会话档位。
  */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 private fun ReasoningEffortSliderSection(
     configuration: ConversationToolConfiguration?,
-    supported: Boolean,
     enabled: Boolean,
     onEffortChange: (ReasoningEffort) -> Unit,
     onThinkingEnabledChange: (Boolean) -> Unit,
@@ -501,104 +498,97 @@ private fun ReasoningEffortSliderSection(
             Text(
                 text = stringResource(R.string.chat_reasoning_effort_title),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
             )
-            Spacer(Modifier.width(12.dp))
-            Crossfade(
-                targetState = currentLabel,
-                animationSpec = tween(240),
-                label = "reasoning-effort-label",
-            ) { label ->
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (configuration?.thinkingEnabled == true) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-        }
-        if (!supported) {
-            Text(
-                text = stringResource(R.string.chat_reasoning_effort_openai_notice),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        } else {
-            val sliderValue = if (configuration?.thinkingEnabled == true) {
-                configuration.reasoningEffort.ordinal + 1f
-            } else {
-                0f
-            }
-            val interactionSource = remember { MutableInteractionSource() }
-            val isDragging by interactionSource.collectIsDraggedAsState()
-            // 连续位置由 SliderState 自持（拖动期间跟随手势）；非拖动期间从当前位置平滑吸附到业务档位。
-            val sliderState = rememberSliderState(value = sliderValue, trackRange = 0f..4f)
-            LaunchedEffect(isDragging, sliderValue) {
-                if (!isDragging && sliderState.value != sliderValue) {
-                    animate(
-                        initialValue = sliderState.value,
-                        targetValue = sliderValue,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
-                        ),
-                    ) { value, _ -> sliderState.value = value }
-                }
-            }
-            // 关闭为 0 档，极简/低/中/高依次为 1..4；滑到关闭即整体关闭思考模式。
-            Slider(
-                state = sliderState,
-                onValueChange = { value ->
-                    val index = value.roundToInt().coerceIn(0, 4)
-                    if (index == sliderValue.toInt()) return@Slider
-                    if (index == 0) {
-                        onThinkingEnabledChange(false)
-                    } else {
-                        onThinkingEnabledChange(true)
-                        onEffortChange(ReasoningEffort.entries[index - 1])
-                    }
-                },
-                enabled = enabled,
-                interactionSource = interactionSource,
-                track = { state ->
-                    val activeTick = MaterialTheme.colorScheme.onPrimary
-                    val inactiveTick = MaterialTheme.colorScheme.primary
-                    SliderDefaults.Track(
-                        sliderState = state,
-                        enabled = enabled,
-                        drawStopIndicator = null,
-                        modifier = Modifier.drawWithContent {
-                            drawContent()
-                            // 仅绘制五个档位标记，保持 Slider 本身连续，避免 steps 强制吸附。
-                            val inset = size.height / 2f
-                            val span = (size.width - 2f * inset).coerceAtLeast(0f)
-                            val fraction = (state.value / 4f).coerceIn(0f, 1f)
-                            for (index in 0..4) {
-                                val tickFraction = index / 4f
-                                val visualFraction = if (layoutDirection == LayoutDirection.Rtl) {
-                                    1f - tickFraction
-                                } else {
-                                    tickFraction
-                                }
-                                val thumbDistance = kotlin.math.abs(tickFraction - fraction) * span
-                                if (thumbDistance < 8.dp.toPx()) continue
-                                drawCircle(
-                                    color = (if (tickFraction <= fraction) activeTick else inactiveTick)
-                                        .copy(alpha = if (enabled) 1f else 0.38f),
-                                    radius = 2.dp.toPx(),
-                                    center = Offset(inset + span * visualFraction, size.height / 2f),
-                                )
-                            }
+            if (configuration != null) {
+                Spacer(Modifier.width(12.dp))
+                Crossfade(
+                    targetState = currentLabel,
+                    animationSpec = tween(240),
+                    label = "reasoning-effort-label",
+                ) { label ->
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (configuration.thinkingEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     )
-                },
-                modifier = Modifier.testTag("chat_reasoning_effort_slider"),
-            )
+                }
+            }
         }
+        val sliderValue = if (configuration?.thinkingEnabled == true) {
+            configuration.reasoningEffort.ordinal + 1f
+        } else {
+            0f
+        }
+        val interactionSource = remember { MutableInteractionSource() }
+        val isDragging by interactionSource.collectIsDraggedAsState()
+        // 连续位置由 SliderState 自持（拖动期间跟随手势）；非拖动期间从当前位置平滑吸附到业务档位。
+        val sliderState = rememberSliderState(value = sliderValue, trackRange = 0f..4f)
+        LaunchedEffect(isDragging, sliderValue) {
+            if (!isDragging && sliderState.value != sliderValue) {
+                animate(
+                    initialValue = sliderState.value,
+                    targetValue = sliderValue,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                ) { value, _ -> sliderState.value = value }
+            }
+        }
+        // 关闭为 0 档，极简/低/中/高依次为 1..4；滑到关闭即整体关闭思考模式。
+        Slider(
+            state = sliderState,
+            onValueChange = { value ->
+                val index = value.roundToInt().coerceIn(0, 4)
+                if (index == sliderValue.toInt()) return@Slider
+                if (index == 0) {
+                    onThinkingEnabledChange(false)
+                } else {
+                    onThinkingEnabledChange(true)
+                    onEffortChange(ReasoningEffort.entries[index - 1])
+                }
+            },
+            enabled = enabled,
+            interactionSource = interactionSource,
+            track = { state ->
+                val activeTick = MaterialTheme.colorScheme.onPrimary
+                val inactiveTick = MaterialTheme.colorScheme.primary
+                SliderDefaults.Track(
+                    sliderState = state,
+                    enabled = enabled,
+                    drawStopIndicator = null,
+                    modifier = Modifier.drawWithContent {
+                        drawContent()
+                        // 仅绘制五个档位标记，保持 Slider 本身连续，避免 steps 强制吸附。
+                        val inset = size.height / 2f
+                        val span = (size.width - 2f * inset).coerceAtLeast(0f)
+                        val fraction = (state.value / 4f).coerceIn(0f, 1f)
+                        for (index in 0..4) {
+                            val tickFraction = index / 4f
+                            val visualFraction = if (layoutDirection == LayoutDirection.Rtl) {
+                                1f - tickFraction
+                            } else {
+                                tickFraction
+                            }
+                            val thumbDistance = kotlin.math.abs(tickFraction - fraction) * span
+                            if (thumbDistance < 8.dp.toPx()) continue
+                            drawCircle(
+                                color = (if (tickFraction <= fraction) activeTick else inactiveTick)
+                                    .copy(alpha = if (enabled) 1f else 0.38f),
+                                radius = 2.dp.toPx(),
+                                center = Offset(inset + span * visualFraction, size.height / 2f),
+                            )
+                        }
+                    },
+                )
+            },
+            modifier = Modifier.testTag("chat_reasoning_effort_slider"),
+        )
     }
 }
 
@@ -654,14 +644,14 @@ private fun ChatModelPickerLevel2LightPreview() {
                     )
                     ChatModelPickerBody(
                         options = previewModelRows(),
-                        selection = ModelSelection("openai", "gpt", "gpt-4o"),
+                        selection = ModelSelection("instance-openai", "instance-openai-conversation", "gpt-4o"),
                         onPick = {},
                         toolConfiguration = ConversationToolConfiguration(),
                         reasoningSupported = true,
                         reasoningEnabled = true,
                         onReasoningEffortChange = {},
                         onThinkingEnabledChange = {},
-                        page = ModelPickerPage.Service("openai"),
+                        page = ModelPickerPage.Service("instance-openai"),
                         onSelectService = {},
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -687,14 +677,14 @@ private fun ChatModelPickerLevel2DarkPreview() {
                     )
                     ChatModelPickerBody(
                         options = previewModelRows(),
-                        selection = ModelSelection("openai", "gpt", "gpt-4o"),
+                        selection = ModelSelection("instance-openai", "instance-openai-conversation", "gpt-4o"),
                         onPick = {},
                         toolConfiguration = ConversationToolConfiguration(thinkingEnabled = false),
                         reasoningSupported = true,
                         reasoningEnabled = true,
                         onReasoningEffortChange = {},
                         onThinkingEnabledChange = {},
-                        page = ModelPickerPage.Service("openai"),
+                        page = ModelPickerPage.Service("instance-openai"),
                         onSelectService = {},
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -720,14 +710,14 @@ private fun ChatModelPickerReasoningUnsupportedPreview() {
                     )
                     ChatModelPickerBody(
                         options = previewModelRows(),
-                        selection = ModelSelection("openai", "gpt", "gpt-4o"),
+                        selection = ModelSelection("instance-openai", "instance-openai-conversation", "gpt-4o"),
                         onPick = {},
                         toolConfiguration = ConversationToolConfiguration(),
                         reasoningSupported = false,
                         reasoningEnabled = true,
                         onReasoningEffortChange = {},
                         onThinkingEnabledChange = {},
-                        page = ModelPickerPage.Service("openai"),
+                        page = ModelPickerPage.Service("instance-openai"),
                         onSelectService = {},
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -827,7 +817,7 @@ private fun ChatModelPickerManyModelsLightPreview() {
                         reasoningEnabled = true,
                         onReasoningEffortChange = {},
                         onThinkingEnabledChange = {},
-                        page = ModelPickerPage.Service("openai"),
+                        page = ModelPickerPage.Service("instance-openai"),
                         onSelectService = {},
                         modifier = Modifier.fillMaxWidth(),
                     )

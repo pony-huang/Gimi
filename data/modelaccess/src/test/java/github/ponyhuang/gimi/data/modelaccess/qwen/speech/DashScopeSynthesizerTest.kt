@@ -92,6 +92,34 @@ class DashScopeSynthesizerTest {
     }
 
     @Test
+    fun plusRoutesOnlyFlashExclusiveVoicesToFlash() = runTest {
+        val plus = QwenAudioTtsVoices.MODEL_ID_31_PLUS
+        val flash = QwenAudioTtsVoices.MODEL_ID_31_FLASH
+        val cases = listOf(
+            "yuxiaoyun_v3.1" to flash,
+            "longanlingxin_v3.1" to plus,
+            "qwen-audio-3.1-tts-plus-cloned-voice" to plus,
+        )
+        for ((voiceId, expectedModel) in cases) {
+            server.enqueue(FakeQwenAoqTransport.mockTicketResponse())
+            val transport = FakeQwenAoqTransport { session, payload ->
+                when (payload.actionOrNull()) {
+                    "run-task" -> session.emitServerJson(DashScopeTestEvents.taskStarted())
+                    "continue-task" -> session.emitDownlinkAudio(byteArrayOf(1, 2))
+                    "finish-task" -> session.emitServerJson(DashScopeTestEvents.taskFinished())
+                }
+            }
+
+            synthesizer(transport).synthesize(request().copy(modelId = plus, voiceId = voiceId)).toList()
+
+            assertEquals("/api/v1/webrtc/inference?model=$expectedModel", server.takeRequest().path)
+            val payload = transport.latestSession.sentData.first().getAsJsonObject("payload")
+            assertEquals(expectedModel, payload.get("model").asString)
+            assertEquals(voiceId, payload.getAsJsonObject("parameters").get("voice").asString)
+        }
+    }
+
+    @Test
     fun synthesizeFailsWhenTaskFails() = runTest {
         server.enqueue(FakeQwenAoqTransport.mockTicketResponse())
         val transport = FakeQwenAoqTransport { session, payload ->

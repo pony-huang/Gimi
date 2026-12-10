@@ -40,9 +40,10 @@ class DashScopeSynthesizer @Inject constructor(
     override val endpointStrategy: EndpointStrategy = EndpointStrategy.VendorOwned
 
     override fun synthesize(request: SynthesisRequest): Flow<ByteArray> = flow {
+        val modelId = QwenAudioTtsVoices.synthesisModelFor(request.modelId, request.voiceId)
         val ticket = ticketClient.allocate(
             baseUrl = request.baseUrl,
-            model = request.modelId,
+            model = modelId,
             apiKey = request.apiKey,
             workspaceId = request.workspaceId,
         )
@@ -60,7 +61,7 @@ class DashScopeSynthesizer @Inject constructor(
                             AoqTransportEvent.Connected -> {
                                 if (!runTaskSent) {
                                     runTaskSent = true
-                                    session.sendData(runTaskPayload(taskId, request))
+                                    session.sendData(runTaskPayload(taskId, modelId, request))
                                 }
                             }
                             is AoqTransportEvent.DataMessage -> when (event.payload.dashScopeEventName()) {
@@ -130,7 +131,7 @@ class DashScopeSynthesizer @Inject constructor(
         }
     }
 
-    private fun runTaskPayload(taskId: String, request: SynthesisRequest): JsonObject {
+    private fun runTaskPayload(taskId: String, modelId: String, request: SynthesisRequest): JsonObject {
         val parameters = JsonObject().apply {
             addProperty("text_type", TEXT_TYPE_PLAIN)
             addProperty("voice", request.voiceId)
@@ -144,7 +145,7 @@ class DashScopeSynthesizer @Inject constructor(
             addProperty("task_group", DASHSCOPE_TASK_GROUP_AUDIO)
             addProperty("task", TASK_TTS)
             addProperty("function", FUNCTION_SPEECH_SYNTHESIZER)
-            addProperty("model", request.modelId)
+            addProperty("model", modelId)
             add("parameters", parameters)
             add("input", JsonObject())
         }

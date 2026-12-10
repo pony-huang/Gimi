@@ -5,9 +5,8 @@ import github.ponyhuang.gimi.domain.voice.model.VoiceCategory
 /**
  * 千问音频 TTS 的系统音色表。
  *
- * 音色与模型绑定：3.1 与 3.0、flash 与 plus 各自的音色集合互不相同，
- * 跨模型使用会被服务端拒绝（`InvalidParameter`）。因此查询音色必须带上模型 ID，
- * 不能只按服务返回。
+ * 按模型提供系统音色。3.1 Plus 还展示同代 Flash 的系统音色，
+ * 选择 Flash 专属音色时由合成适配器使用 Flash 请求。
  *
  * 数据来源：阿里云百炼《Qwen-Audio-TTS音色列表》。
  *
@@ -18,7 +17,7 @@ object QwenAudioTtsVoices {
     /** 3.1 系列 flash 模型。 */
     const val MODEL_ID_31_FLASH = "qwen-audio-3.1-tts-flash"
 
-    /** 3.1 系列 plus 模型；只开放四个音色。 */
+    /** 3.1 系列 plus 模型。 */
     const val MODEL_ID_31_PLUS = "qwen-audio-3.1-tts-plus"
 
     /** 3.0 系列 flash 模型。 */
@@ -39,7 +38,7 @@ object QwenAudioTtsVoices {
 
     /** 3.1 系列 flash 的全部系统音色。 */
     val flash31: List<TtsVoice> = listOf(
-        // ── 多语种与方言（同时也是 3.1-plus 时仅有的四个音色） ──
+        // ── 多语种与方言（同时也是 3.1 Plus 的旗舰音色） ──
         TtsVoice("longanhuan_v3.1", "龙安欢", MULTILINGUAL_LANGUAGE, "女", MULTILINGUAL_DESCRIPTION, VoiceCategory.Multilingual),
         TtsVoice("longanlingxin_v3.1", "龙安灵心", MULTILINGUAL_LANGUAGE, "女", MULTILINGUAL_DESCRIPTION, VoiceCategory.Multilingual),
         TtsVoice("longanfengyue_v3.1", "龙安风悦", MULTILINGUAL_LANGUAGE, "女", MULTILINGUAL_DESCRIPTION, VoiceCategory.Multilingual),
@@ -188,23 +187,25 @@ object QwenAudioTtsVoices {
         minority("zoria_uk", "Zoria", "Зоря", "乌克兰语", "男"),
     )
 
-    /** 3.1 plus 可用的四个音色 ID。 */
-    private val PLUS_31_VOICE_IDS = setOf(
+    /** 3.1 Plus 原生支持的旗舰音色 ID。 */
+    private val PLUS_31_FLAGSHIP_IDS = setOf(
         "longanlingxin_v3.1",
         "xunanchuan_v3.1",
         "longanhuan_v3.1",
         "longanfengyue_v3.1",
     )
 
-    /**
-     * 3.1 系列 plus 的音色：只有四个通用音色可用，其余 3.1 音色仅 flash 提供。
-     *
-     * 直接从 [flash31] 里筛出来，避免两张表的元数据（名称、语言、描述）各自漂移；
-     * 仅把这四个音色的分类改写为旗舰，它们在 plus 上就是官方主推的旗舰音色。
-     */
+    private val flashOnly31 = flash31.filterNot { it.id in PLUS_31_FLAGSHIP_IDS }
+    private val flashOnly31Ids = flashOnly31.map { it.id }.toSet()
+
+    /** 3.1 Plus 音色列表按旗舰音色、Flash 原有分类排列。 */
     val plus31: List<TtsVoice> = flash31
-        .filter { it.id in PLUS_31_VOICE_IDS }
-        .map { it.copy(category = VoiceCategory.Flagship) }
+        .filter { it.id in PLUS_31_FLAGSHIP_IDS }
+        .map { it.copy(category = VoiceCategory.Flagship) } + flashOnly31
+
+    /** 仅为目录中已知的 3.1 Flash 专属音色切换请求模型。 */
+    internal fun synthesisModelFor(modelId: String, voiceId: String): String =
+        if (modelId == MODEL_ID_31_PLUS && voiceId in flashOnly31Ids) MODEL_ID_31_FLASH else modelId
 
     /** 3.0 系列 flash 的全部系统音色。 */
     val flash30: List<TtsVoice> = listOf(
@@ -263,7 +264,7 @@ object QwenAudioTtsVoices {
 
     /**
      * 全部模型的系统音色并集；只用于跨厂商音色归属判定这类封闭集查询。
-     * 音色选择仍必须走 [forModel] 按模型收窄，跨模型使用会被服务端拒绝。
+     * 音色选择仍必须走 [forModel]，以匹配当前模型的可选范围。
      */
     val all: List<TtsVoice> = voicesByModel.values.flatten().distinctBy { it.id }
 }

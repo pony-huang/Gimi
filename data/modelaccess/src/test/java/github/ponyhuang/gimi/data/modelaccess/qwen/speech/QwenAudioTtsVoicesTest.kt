@@ -5,12 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import github.ponyhuang.gimi.domain.voice.model.VoiceCategory
 
-/**
- * 千问音频 TTS 音色与模型的绑定关系。
- *
- * 音色按模型精确匹配：3.1 与 3.0、flash 与 plus 的音色集合互不相同，
- * 跨模型使用会被服务端拒绝（`InvalidParameter`），因此这里守住映射规则本身。
- */
+/** 千问音频 TTS 各模型的系统音色目录。 */
 class QwenAudioTtsVoicesTest {
 
     @Test
@@ -34,15 +29,19 @@ class QwenAudioTtsVoicesTest {
     }
 
     @Test
-    fun plusModelOnlyOffersTheVoicesSharedWithItsFlashCounterpart() {
-        // 按 ID 比较而不是整个对象：plus 会把同一条音色的分类改写成旗舰，
-        // 元数据因此与其 flash 版本不同，但可用音色集合必须完全一致。
-        val plus = QwenAudioTtsVoices.plus31.map { it.id }.toSet()
-        val flash = QwenAudioTtsVoices.flash31.map { it.id }.toSet()
+    fun plus31OffersAllFlash31VoicesWithItsFlagshipVoicesFirst() {
+        val plus = QwenAudioTtsVoices.forModel(QwenAudioTtsVoices.MODEL_ID_31_PLUS)
+        val flash = QwenAudioTtsVoices.forModel(QwenAudioTtsVoices.MODEL_ID_31_FLASH)
+        val flagshipIds = listOf(
+            "longanhuan_v3.1",
+            "longanlingxin_v3.1",
+            "longanfengyue_v3.1",
+            "xunanchuan_v3.1",
+        )
 
-        assertTrue(plus.isNotEmpty())
-        assertTrue(plus.all { it in flash })
-        assertTrue(plus.size < flash.size)
+        assertEquals(flagshipIds, plus.take(flagshipIds.size).map { it.id })
+        assertTrue(plus.take(flagshipIds.size).all { it.category == VoiceCategory.Flagship })
+        assertEquals(flash.filterNot { it.id in flagshipIds }, plus.drop(flagshipIds.size))
     }
 
     @Test

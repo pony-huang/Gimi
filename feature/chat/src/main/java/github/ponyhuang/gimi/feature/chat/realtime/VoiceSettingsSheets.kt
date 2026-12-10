@@ -54,7 +54,7 @@ enum class VoiceSettingsKind { Speech, Tts, Realtime }
  * 与默认模型设置页的 `SelectableModelRow` 同语义，但独立落在 `:feature:chat`：
  * feature 之间禁止依赖，模型目录类型全部来自 `:domain:modelcatalog`。
  *
- * @property capability 该行所需能力；有值时用于副标题与「未接入」标注。
+ * @property capability 该行所需能力；用于排序、音频理解标注与「未接入」说明。
  * @property isSupported 该模型所属服务是否已接入目标能力；未接入时仍显示但不可选。
  */
 data class VoiceModelRow(
@@ -110,7 +110,7 @@ internal fun List<VoiceModelRow>.selectionRow(selection: ModelSelection?): Voice
  * 常驻，点标题行尾的搜索图标原位展开成胶囊输入框，抽屉升高、列表收起。
  * 点选后由宿主翻回设置页，抽屉保持打开、当前值随数据流原地更新。
  *
- * 候选规则与默认模型设置页一致（能力标注、未接入置灰）；
+ * 未接入的候选置灰并显示说明；
  * 只列真实模型，没有候选时展示空态，不提供「不使用 Realtime」占位项。
  */
 @Composable
@@ -142,11 +142,6 @@ internal fun VoiceModelPickerPage(
     val sttLabel = stringResource(R.string.voice_capability_stt)
     val asrLabel = stringResource(R.string.voice_capability_asr)
     val ttsLabel = stringResource(R.string.voice_capability_tts)
-    val capabilityLabels = mapOf(
-        ModelCapability.STT to sttLabel,
-        ModelCapability.ASR to asrLabel,
-        ModelCapability.TTS to ttsLabel,
-    )
     val unsupportedNotes = mapOf(
         ModelCapability.STT to stringResource(R.string.voice_capability_not_supported, sttLabel),
         ModelCapability.ASR to stringResource(R.string.voice_capability_not_supported, asrLabel),
@@ -185,7 +180,7 @@ internal fun VoiceModelPickerPage(
                         VoiceModelRowItem(
                             option = option,
                             currentSelection = currentSelection,
-                            capabilityLabels = capabilityLabels,
+                            asrLabel = asrLabel,
                             unsupportedNotes = unsupportedNotes,
                             onPick = { commit(option) },
                         )
@@ -225,7 +220,7 @@ internal fun VoiceModelPickerPage(
                         VoiceModelRowItem(
                             option = option,
                             currentSelection = currentSelection,
-                            capabilityLabels = capabilityLabels,
+                            asrLabel = asrLabel,
                             unsupportedNotes = unsupportedNotes,
                             onPick = { commit(option) },
                         )
@@ -255,7 +250,7 @@ private fun VoiceModelEmptyText(
 private fun VoiceModelRowItem(
     option: VoiceModelRow,
     currentSelection: ModelSelection?,
-    capabilityLabels: Map<ModelCapability, String>,
+    asrLabel: String,
     unsupportedNotes: Map<ModelCapability, String>,
     onPick: () -> Unit,
 ) {
@@ -263,7 +258,7 @@ private fun VoiceModelRowItem(
         title = option.model.name,
         subtitle = voiceModelSubtitle(
             row = option,
-            capabilityLabels = capabilityLabels,
+            asrLabel = asrLabel,
             unsupportedNotes = unsupportedNotes,
         ),
         selected = option.selection() == currentSelection,
@@ -285,14 +280,14 @@ private fun VoiceModelRowItem(
 /** 候选行的搜索文本：模型名、模型 ID 与服务名。 */
 private fun VoiceModelRow.searchText(): String = "${model.name} ${model.id} ${instance.name}"
 
-/** 候选行的副标题：能力标注、服务（或服务 · 组）名与「未接入」说明。 */
+/** 候选行的副标题：音频理解标注、服务名与「未接入」说明。 */
 private fun voiceModelSubtitle(
     row: VoiceModelRow,
-    capabilityLabels: Map<ModelCapability, String>,
+    asrLabel: String,
     unsupportedNotes: Map<ModelCapability, String>,
 ): String {
     return buildList {
-        row.capability?.let { capabilityLabels[it] }?.let(::add)
+        if (row.capability == ModelCapability.ASR) add(asrLabel)
         add(row.instance.name)
         if (!row.isSupported) row.capability?.let { unsupportedNotes[it] }?.let(::add)
     }.joinToString(" · ")

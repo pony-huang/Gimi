@@ -250,7 +250,7 @@ class InMemoryRealtimeVoiceCallController @Inject constructor(
             mutableState.update { it.copy(
                 modelName = modelName(selection).ifBlank { selection?.modelId.orEmpty() },
                 ttsModelName = modelName(configuration.synthesisModel ?: catalog.currentTtsSelection()),
-                sttModelName = modelName(catalog.currentSpeechSelection()),
+                sttModelName = modelName(configuration.recognitionModel),
             ) }
             active.start()
             if (session === active && active.state.value.phase == RealtimeVoicePhase.Failed) {

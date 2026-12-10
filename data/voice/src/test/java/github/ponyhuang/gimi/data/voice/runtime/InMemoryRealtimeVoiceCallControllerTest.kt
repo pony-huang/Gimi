@@ -409,15 +409,25 @@ class InMemoryRealtimeVoiceCallControllerTest {
     fun cascadedCallUsesGlobalSpeechModelsAndRememberedVoice() = runTest {
         val qwenTts = ModelSelection("qwen", "speech", "qwen-audio-3.1-tts-flash")
         val qwenAsr = ModelSelection("qwen", "speech", "qwen-audio-3.1-asr-flash-message")
+        val minimaxAsr = ModelSelection("minimax", "speech", "asr-1.0")
+        val catalog = realtimeCatalog(null)
+        val minimax = realtimeInstance(id = "minimax", templateId = "minimax")
+        val speechInstance = minimax.copy(connections = listOf(minimax.connections.single().copy(
+            id = "speech",
+            capability = ServiceCapability.Recognition,
+            models = listOf(Model("asr-1.0", "asr-1.0", capabilities = setOf(ModelCapability.STT))),
+        )))
+        every { catalog.currentSpeechSelection() } returns qwenAsr
+        every { catalog.resolveConnection(minimaxAsr) } returns listOf(speechInstance).resolveConnection(minimaxAsr)
         val configurations = mutableListOf<RealtimeVoiceConfiguration>()
         val controller = InMemoryRealtimeVoiceCallController(
             recordingRepository(configurations, ArrayDeque(listOf(FakeSession()))),
-            realtimeCatalog(null),
+            catalog,
             NoRealtimeSupport,
             RecordingForeground(),
             defaultsRepository(VoiceGlobalDefaults(
                 cascadedSynthesisModel = qwenTts,
-                cascadedRecognitionModel = qwenAsr,
+                cascadedRecognitionModel = minimaxAsr,
             )),
             overridesRepository(),
             lookup(memory = mapOf((VoicePipeline.CASCADED to qwenTts) to "baianran_v3.1")),
@@ -426,7 +436,8 @@ class InMemoryRealtimeVoiceCallControllerTest {
         controller.start("chat", null, "", VoiceConversationStyle.CHATBOT, VoicePipeline.CASCADED)
         advanceUntilIdle()
 
-        assertEquals(qwenAsr, configurations.single().recognitionModel)
+        assertEquals(minimaxAsr, configurations.single().recognitionModel)
+        assertEquals("asr-1.0", controller.state.value.sttModelName)
         assertEquals(qwenTts, configurations.single().synthesisModel)
         assertEquals("baianran_v3.1", configurations.single().synthesisVoice)
         controller.end()

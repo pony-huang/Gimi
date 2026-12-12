@@ -63,7 +63,7 @@ GimiSheet(
 └─────────────────────────────┘
 ```
 
-The title row's horizontal inset is `GimiListDefaults.HorizontalPadding` (16 dp), matching list cards inside the sheet. Its title is centered across the full row, with a symmetric safe area sized to the wider slot. A trailing close action is a caller decision, not a shell requirement: `ChatModelPickerSheet` and `WebCitationSheet` use a trailing close icon, while `ChatAddToChatSheet` and the searchable picker pages omit it and rely on scrim/back/drag dismissal.
+The title row's horizontal inset is `GimiListDefaults.HorizontalPadding` (16 dp), matching list cards inside the sheet. Its title is centered across the full row, with a symmetric safe area sized to the wider slot. A trailing close action is a caller decision, not a shell requirement: `WebCitationSheet` uses a trailing close icon, while `ChatModelPickerSheet`, `ChatAddToChatSheet`, and the searchable picker pages omit it and rely on scrim/back/drag dismissal.
 
 The body `Box` is bounded by `heightIn(max = effectiveBodyCap)`. A scroll container nested in `Column`/`AnimatedContent` should also set `heightIn(max = LocalGimiSheetBodyMaxHeight.current)`; without it the viewport can match content height, leaving rows clipped and unscrollable. `VoiceSettingsPage`, `GimiSearchableSheetPage`, and `WebCitationSheet` use this local. Short content still hugs its own height.
 

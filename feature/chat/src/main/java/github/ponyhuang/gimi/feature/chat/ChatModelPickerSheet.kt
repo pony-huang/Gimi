@@ -30,7 +30,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,7 +66,6 @@ import github.ponyhuang.gimi.domain.modelcatalog.model.isOmniLlm
 import github.ponyhuang.gimi.ui.components.GimiListDefaults
 import github.ponyhuang.gimi.ui.components.GimiPickerItemRow
 import github.ponyhuang.gimi.ui.components.GimiSheetBase
-import github.ponyhuang.gimi.ui.components.GimiSheetIconAction
 import github.ponyhuang.gimi.ui.components.GimiSheetTitleRow
 import github.ponyhuang.gimi.ui.components.SheetHeight
 import github.ponyhuang.gimi.ui.preference.PreferenceStyle
@@ -125,7 +123,6 @@ internal fun ChatModelPickerSheet(
                         showReasoningNotice = !reasoningSupported,
                         modelSwitchCreatesNewSession = modelSwitchCreatesNewSession,
                         onBack = { selectedServiceId = null },
-                        onDismiss = onDismiss,
                     )
                 }
             },
@@ -165,8 +162,7 @@ internal fun ChatModelPickerSheet(
 }
 
 /**
- * 抽屉标题行：一级页是"选择模型"配右上角关闭，二级页是厂商名配左侧返回。
- * 标题居中由 [GimiSheetTitleRow] 保证；返回在左、关闭在右。
+ * 抽屉标题行：一级页显示“选择模型”，二级页显示厂商名及左侧返回按钮。
  * 一级页标题下可带一行小字备注：当前模型走 OpenAI Chat Completions 协议时不支持
  * 思考强度；二级页不重复出现（不支持时由思考强度区块自带说明文案）。
  */
@@ -177,7 +173,6 @@ private fun ChatModelPickerTitle(
     showReasoningNotice: Boolean,
     modelSwitchCreatesNewSession: Boolean = false,
     onBack: () -> Unit,
-    onDismiss: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         GimiSheetTitleRow(
@@ -193,15 +188,6 @@ private fun ChatModelPickerTitle(
                 stringResource(R.string.chat_model_picker_back)
             },
             onNavigationClick = if (serviceId == null) null else ({ onBack() }),
-            trailing = {
-                if (serviceId == null) {
-                    GimiSheetIconAction(
-                        icon = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.chat_model_picker_close),
-                        onClick = onDismiss,
-                    )
-                }
-            },
         )
         if (serviceId == null && showReasoningNotice) {
             Text(
@@ -607,7 +593,6 @@ private fun ChatModelPickerLevel1LightPreview() {
                         serviceName = null,
                         showReasoningNotice = false,
                         onBack = {},
-                        onDismiss = {},
                     )
                     ChatModelPickerBody(
                         options = previewModelRows(),
@@ -640,7 +625,6 @@ private fun ChatModelPickerLevel2LightPreview() {
                         serviceName = previewModelRows().first { it.instance.id == "instance-openai" }.instance.name,
                         showReasoningNotice = false,
                         onBack = {},
-                        onDismiss = {},
                     )
                     ChatModelPickerBody(
                         options = previewModelRows(),
@@ -673,7 +657,6 @@ private fun ChatModelPickerLevel2DarkPreview() {
                         serviceName = previewModelRows().first { it.instance.id == "instance-openai" }.instance.name,
                         showReasoningNotice = false,
                         onBack = {},
-                        onDismiss = {},
                     )
                     ChatModelPickerBody(
                         options = previewModelRows(),
@@ -706,7 +689,6 @@ private fun ChatModelPickerReasoningUnsupportedPreview() {
                         serviceName = previewModelRows().first { it.instance.id == "instance-openai" }.instance.name,
                         showReasoningNotice = false,
                         onBack = {},
-                        onDismiss = {},
                     )
                     ChatModelPickerBody(
                         options = previewModelRows(),
@@ -739,7 +721,6 @@ private fun ChatModelPickerLevel1ReasoningUnsupportedPreview() {
                         serviceName = null,
                         showReasoningNotice = true,
                         onBack = {},
-                        onDismiss = {},
                     )
                     ChatModelPickerBody(
                         options = previewModelRows(),
@@ -772,7 +753,6 @@ private fun ChatModelPickerEmptyPreview() {
                         serviceName = null,
                         showReasoningNotice = false,
                         onBack = {},
-                        onDismiss = {},
                     )
                     ChatModelPickerBody(
                         options = emptyList(),
@@ -806,7 +786,6 @@ private fun ChatModelPickerManyModelsLightPreview() {
                         serviceName = previewModelRows().first { it.instance.id == "instance-openai" }.instance.name,
                         showReasoningNotice = false,
                         onBack = {},
-                        onDismiss = {},
                     )
                     ChatModelPickerBody(
                         options = previewManyModelRows(),

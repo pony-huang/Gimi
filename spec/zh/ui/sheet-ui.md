@@ -63,7 +63,7 @@ GimiSheet(
 └─────────────────────────────┘
 ```
 
-标题行的水平留白取 `GimiListDefaults.HorizontalPadding`（16dp），与抽屉内列表卡片一致。标题相对整行居中，两侧按较宽槽位做对称安全区。右侧关闭按钮由调用方决定，不是外壳强制项：`ChatModelPickerSheet` 与 `WebCitationSheet` 放关闭图标，`ChatAddToChatSheet` 和可搜索选择页不放，改用遮罩/返回/下拉关闭。
+标题行的水平留白取 `GimiListDefaults.HorizontalPadding`（16dp），与抽屉内列表卡片一致。标题相对整行居中，两侧按较宽槽位做对称安全区。右侧关闭按钮由调用方决定，不是外壳强制项：`WebCitationSheet` 放关闭图标，`ChatModelPickerSheet`、`ChatAddToChatSheet` 和可搜索选择页不放，改用遮罩/返回/下拉关闭。
 
 主体 `Box` 由 `heightIn(max = effectiveBodyCap)` 收住。嵌套在 `Column`/`AnimatedContent` 里的滚动容器还应设置 `heightIn(max = LocalGimiSheetBodyMaxHeight.current)`；否则 viewport 可能和内容一样高，多出的行被裁掉且滚不动。`VoiceSettingsPage`、`GimiSearchableSheetPage` 和 `WebCitationSheet` 使用了这个 Local。短内容仍贴自身高度长。
 

@@ -6,7 +6,6 @@ import com.google.adk.kt.models.LlmRequest
 import com.google.adk.kt.models.LlmResponse
 import com.google.adk.kt.models.Model
 import com.google.adk.kt.models.LiveConnection
-import com.google.adk.kt.annotations.ExperimentalLiveApi
 import com.google.adk.kt.types.Blob
 import com.google.adk.kt.types.FileData
 import com.google.adk.kt.types.Part
@@ -50,7 +49,6 @@ internal class AttachmentResolvingModel(
         emitAll(selected.generateContent(resolved, stream))
     }
 
-    @OptIn(ExperimentalLiveApi::class)
     override suspend fun connect(request: LlmRequest): LiveConnection =
         delegate.connect(request.resolveAttachmentParts(documentIngestMode, extractedDocumentText, qwenDocumentModel))
 }

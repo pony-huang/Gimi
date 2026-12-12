@@ -1,12 +1,9 @@
-@file:OptIn(com.google.adk.kt.annotations.ExperimentalLiveApi::class)
-
 package github.ponyhuang.gimi.data.modelaccess
 
 import com.google.adk.kt.models.LlmRequest
 import com.google.adk.kt.models.LlmResponse
 import com.google.adk.kt.models.Model
 import com.google.adk.kt.models.LiveConnection
-import com.google.adk.kt.annotations.ExperimentalLiveApi
 import com.google.adk.kt.types.Content
 import com.google.adk.kt.types.FileData
 import com.google.adk.kt.types.Part
@@ -32,7 +29,6 @@ class AttachmentResolvingModelTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
-    @OptIn(ExperimentalLiveApi::class)
     @Test
     fun `live connect resolves attachments and forwards the original connection`() = runTest {
         val file = temporaryFolder.newFile("live.txt").apply { writeText("live") }
@@ -307,7 +303,6 @@ class AttachmentResolvingModelTest {
         override val name: String = "recording"
         var request: LlmRequest? = null
 
-        @OptIn(ExperimentalLiveApi::class)
         override suspend fun connect(request: LlmRequest): LiveConnection {
             this.request = request
             return checkNotNull(connection)

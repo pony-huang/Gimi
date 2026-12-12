@@ -1,5 +1,3 @@
-@file:OptIn(com.google.adk.kt.annotations.ExperimentalLiveApi::class)
-
 package github.ponyhuang.gimi.data.agent.voice
 
 import android.util.Log
@@ -38,7 +36,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Realtime 模式的全双工会话门面（厂商无关）。
@@ -160,7 +160,7 @@ internal class NativeRealtimeDuplexSession(
                 clearConnection()
                 // 断线打断了未收尾的轮次：用户侧已定稿话语落盘，半句回答丢弃。
                 transcript?.commit(withAssistant = false)
-                delay(backoffMs(attempt))
+                delay(backoffMs(attempt).milliseconds)
             }
         }
     }
@@ -286,7 +286,7 @@ internal class NativeRealtimeDuplexSession(
             val pendingTools = synchronized(lock) { toolJobs.toList() }
             if (pendingTools.isEmpty()) break
             pendingTools.forEach { it.cancel() }
-            pendingTools.forEach { it.join() }
+            pendingTools.joinAll()
         }
     }
 

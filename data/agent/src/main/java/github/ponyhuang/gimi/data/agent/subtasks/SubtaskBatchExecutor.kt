@@ -1,5 +1,3 @@
-@file:OptIn(com.google.adk.kt.annotations.ExperimentalWorkflowApi::class)
-
 package github.ponyhuang.gimi.data.agent.subtasks
 
 import com.google.adk.kt.agents.AgentMode

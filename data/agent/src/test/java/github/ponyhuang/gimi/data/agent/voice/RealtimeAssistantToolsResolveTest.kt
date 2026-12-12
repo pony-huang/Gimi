@@ -1,5 +1,3 @@
-@file:OptIn(com.google.adk.kt.annotations.ExperimentalLiveApi::class)
-
 package github.ponyhuang.gimi.data.agent.voice
 
 import com.google.adk.kt.agents.ReadonlyContext

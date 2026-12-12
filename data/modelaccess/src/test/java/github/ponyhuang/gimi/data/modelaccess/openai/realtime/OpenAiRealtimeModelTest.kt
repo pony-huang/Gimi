@@ -1,5 +1,3 @@
-@file:OptIn(com.google.adk.kt.annotations.ExperimentalLiveApi::class)
-
 package github.ponyhuang.gimi.data.modelaccess.openai.realtime
 
 import com.google.adk.kt.models.LlmRequest

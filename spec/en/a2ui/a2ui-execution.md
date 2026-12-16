@@ -10,10 +10,10 @@ A2UI (agentic UI) lets the LLM agent produce rich interactive UI as native Compo
 
 Canonical references (re-fetch before adopting or upgrading; the protocol evolves):
 
-- Compose renderer page: <https://developer.android.com/develop/ui/compose/agentic.md.txt> (retrieved 2026-10-19)
+- Compose renderer page: <https://developer.android.com/develop/ui/compose/agentic.md.txt> (retrieved 2026-12-15)
 - A2UI protocol home: <https://a2ui.org/>; spec: <https://a2ui.org/specification/v0.9.1-a2ui/>; catalogs: <https://a2ui.org/concepts/catalogs/>
 
-Artifacts (all `1.0.0-alpha02`, see `gradle/libs.versions.toml`): `androidx.a2ui:a2ui-engine` (parsing/schema validation, `:data:a2ui` only), `androidx.a2ui:a2ui-model` (`:data:a2ui`, `:feature:chat`), `androidx.a2ui.compose:compose-runtime` and `compose-ui` (fine-grained snapshot updates, catalogs, progressive rendering; `:feature:chat` only), `androidx.compose.material3:material3-a2ui` (Basic Catalog + `A2uiSurface` host; `:feature:chat` only).
+Artifacts (all `1.0.0-alpha03`, see `gradle/libs.versions.toml`): `androidx.a2ui:a2ui-engine` (parsing/schema validation, `:data:a2ui` only), `androidx.a2ui:a2ui-model` (`:data:a2ui`, `:feature:chat`), `androidx.a2ui.compose:compose-runtime` and `compose-ui` (fine-grained snapshot updates, catalogs, progressive rendering; `:feature:chat` only), `androidx.compose.material3:material3-a2ui` (Basic Catalog + `A2uiSurface` host; `:feature:chat` only).
 
 ## At a glance
 

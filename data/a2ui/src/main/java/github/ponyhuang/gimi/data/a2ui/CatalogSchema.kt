@@ -1,8 +1,8 @@
 package github.ponyhuang.gimi.data.a2ui
 
-import androidx.a2ui.engine.catalog.A2uiCoreCatalog
-import androidx.a2ui.engine.catalog.A2uiCoreComponentDefinition
-import androidx.a2ui.engine.catalog.A2uiCoreComponentDefinitionCollection
+import androidx.a2ui.model.catalog.A2uiCatalogDefinition
+import androidx.a2ui.model.catalog.A2uiComponentDefinition
+import androidx.a2ui.model.catalog.A2uiComponentDefinitionCollection
 import androidx.a2ui.model.catalog.A2uiFunction
 import androidx.a2ui.model.catalog.A2uiFunctionCollection
 import androidx.a2ui.model.catalog.A2uiFunctionDefinition
@@ -26,7 +26,7 @@ import androidx.a2ui.model.schema.commontypes.A2uiFunctionCallSchema
 import kotlinx.serialization.json.*
 
 /** 将宿主导出的目录还原为官方引擎的校验目录；不引入 Compose 或执行宿主函数。 */
-internal class CatalogSchema(override val id: String, private val source: JsonObject) : A2uiCoreCatalog {
+internal class CatalogSchema(override val id: String, private val source: JsonObject) : A2uiCatalogDefinition {
     override val title: String? = null
     override val description: String? = null
     override val themeSchema: A2uiSchema? = null
@@ -51,9 +51,9 @@ internal class CatalogSchema(override val id: String, private val source: JsonOb
             }
         }.orEmpty(),
     )
-    override val componentDefinitions = A2uiCoreComponentDefinitionCollection(
+    override val componentDefinitions = A2uiComponentDefinitionCollection(
         source.getValue("components").jsonObject.map { (name, value) ->
-            object : A2uiCoreComponentDefinition {
+            object : A2uiComponentDefinition {
                 override val name = name
                 override val description = ""
                 override val propertySchema = schema(withoutDiscriminator(value))

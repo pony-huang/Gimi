@@ -10,10 +10,10 @@ A2UI（agentic UI）让 LLM agent 通过产出 JSON 生成原生化 Compose 交�
 
 权威参考（协议持续演进，采用或升级前重新抓取）：
 
-- Compose 渲染器页面：<https://developer.android.com/develop/ui/compose/agentic.md.txt>（抓取于 2026-10-19）
+- Compose 渲染器页面：<https://developer.android.com/develop/ui/compose/agentic.md.txt>（抓取于 2026-12-15）
 - A2UI 协议主页：<https://a2ui.org/>；规范：<https://a2ui.org/specification/v0.9.1-a2ui/>；catalogs：<https://a2ui.org/concepts/catalogs/>
 
-依赖（全部 `1.0.0-alpha02`，见 `gradle/libs.versions.toml`）：`androidx.a2ui:a2ui-engine`（解析/schema 校验，仅 `:data:a2ui`）、`androidx.a2ui:a2ui-model`（`:data:a2ui`、`:feature:chat`）、`androidx.a2ui.compose:compose-runtime` 与 `compose-ui`（Snapshot 细粒度更新、catalog、渐进渲染；仅 `:feature:chat`）、`androidx.compose.material3:material3-a2ui`（Basic Catalog + `A2uiSurface` 宿主；仅 `:feature:chat`）。
+依赖（全部 `1.0.0-alpha03`，见 `gradle/libs.versions.toml`）：`androidx.a2ui:a2ui-engine`（解析/schema 校验，仅 `:data:a2ui`）、`androidx.a2ui:a2ui-model`（`:data:a2ui`、`:feature:chat`）、`androidx.a2ui.compose:compose-runtime` 与 `compose-ui`（Snapshot 细粒度更新、catalog、渐进渲染；仅 `:feature:chat`）、`androidx.compose.material3:material3-a2ui`（Basic Catalog + `A2uiSurface` 宿主；仅 `:feature:chat`）。
 
 ## 一分钟总览
 

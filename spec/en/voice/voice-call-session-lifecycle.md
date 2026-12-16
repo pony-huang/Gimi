@@ -8,7 +8,7 @@ Audience: maintainers of call navigation, session state, Android routing, and cl
 
 `RealtimeVoiceRoute` requests recording permission before starting. The singleton call controller owns the session across UI recreation and backgrounding. The microphone foreground service promotes itself on start commands, exposes return, mute, and end actions, and uses `START_NOT_STICKY`. The process owns the call state.
 
-The page's hang-up returns the voice page to idle and keeps the draft. System back and the return-to-chat control first honor composer editing and draft-discard handling, then dismiss the voice page and end the call. End and switch operations serialize cleanup before another session takes ownership. A pipeline switch calls `finishPendingTurn()` first. A persistence failure blocks the switch.
+The page's hang-up returns the voice page to idle and keeps the draft. While a call is active or cleaning up, the return-to-chat control is disabled; system back collapses composer editing first when open and otherwise prompts the user to end the call before leaving. Once idle, system back and the return-to-chat control honor draft-discard handling and dismiss the voice page. End and switch operations serialize cleanup before another session takes ownership. A pipeline switch calls `finishPendingTurn()` first. A persistence failure blocks the switch.
 
 ## State and routing
 

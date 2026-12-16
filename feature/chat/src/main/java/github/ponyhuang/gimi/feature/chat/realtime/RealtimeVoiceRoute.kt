@@ -40,8 +40,8 @@ import github.ponyhuang.gimi.feature.chat.openChatDocument
 /**
  * 权限和 Android 副作用只在入口处理；无状态页面不接触模型副作用。
  * 懒启动：进入页面不占用麦克风，「开始通话」按钮触发权限确认后才真正 start；
- * 挂断只结束会话并留在待启动状态，只有回聊天才离开页面（系统后台切换仍由前台服务维持通话）。
- * 配置编辑的确认与通知都在这里承载：通话中应用草稿先弹重建确认，应用结果经 Toast 反馈。
+ * 挂断只结束会话并留在待启动状态，通话进行中禁止直接退出，须先挂断关闭通话后才能回聊天（系统后台切换仍由前台服务维持通话）。
+ * 配置编辑的确认与通知都在这里承载：应用结果经 Toast 反馈。
  */
 @Composable
 fun RealtimeVoiceRoute(
@@ -210,7 +210,7 @@ fun RealtimeVoiceRoute(
     LaunchedEffect(routing.noticeRevision) {
         if (routing.noticeRevision != shownNoticeRevision) Toast.makeText(context, routingMessage, Toast.LENGTH_SHORT).show()
     }
-    // 系统返回与左胶囊「回聊天」同义：结束通话并返回文字聊天。
+    // 系统返回与右胶囊「回聊天」同义：通话中须先挂断才能退出；若已展开文字输入框则先收起输入框。
     val leavePage = {
         if (!leaving) {
             presentedState = state
@@ -220,11 +220,14 @@ fun RealtimeVoiceRoute(
         }
     }
     val backToChat = {
-        when {
-            state.composer.submitting -> Unit
-            state.composer.editing -> viewModel.closeInput()
-            state.composer.draft.text.isNotBlank() || state.composer.draft.attachments.isNotEmpty() -> confirmDiscard = true
-            else -> leavePage()
+        when (resolveVoiceBackAction(state)) {
+            VoiceBackAction.Ignore -> Unit
+            VoiceBackAction.CloseInput -> viewModel.closeInput()
+            VoiceBackAction.BlockWhileActive -> {
+                Toast.makeText(context, R.string.voice_exit_after_hangup, Toast.LENGTH_SHORT).show()
+            }
+            VoiceBackAction.ConfirmDiscard -> confirmDiscard = true
+            VoiceBackAction.LeavePage -> leavePage()
         }
     }
     if (confirmDiscard) AlertDialog(
@@ -316,4 +319,30 @@ private fun VoiceConfigField.settingsLabelRes(): Int = when (this) {
     VoiceConfigField.REALTIME_MODEL -> R.string.voice_settings_realtime_model
     VoiceConfigField.CASCADED_VOICE, VoiceConfigField.SEMI_CASCADED_VOICE -> R.string.voice_settings_tts_voice
     VoiceConfigField.REALTIME_VOICE -> R.string.voice_settings_realtime_voice
+}
+
+/** 语音页返回/退出动作判定结果。 */
+internal enum class VoiceBackAction {
+    Ignore,
+    CloseInput,
+    BlockWhileActive,
+    ConfirmDiscard,
+    LeavePage,
+}
+
+/**
+ * 统一判定语音页的退出按钮与系统返回手势行为：
+ * 1. 手动文字输入正在提交或通话挂断资源正在释放时忽略；
+ * 2. 文字编辑框展开时优先收起编辑框；
+ * 3. 通话进行中（含连接中与模式切换中）禁止退出并提示先结束通话；
+ * 4. 待机态存在未发送草稿时先弹丢弃确认，否则离开语音页返回聊天。
+ */
+internal fun resolveVoiceBackAction(state: RealtimeVoiceUiState): VoiceBackAction = when {
+    state.composer.submitting -> VoiceBackAction.Ignore
+    state.composer.editing -> VoiceBackAction.CloseInput
+    state.ending -> VoiceBackAction.Ignore
+    !state.isVoiceExitEnabled() -> VoiceBackAction.BlockWhileActive
+    state.composer.draft.text.isNotBlank() || state.composer.draft.attachments.isNotEmpty() ->
+        VoiceBackAction.ConfirmDiscard
+    else -> VoiceBackAction.LeavePage
 }

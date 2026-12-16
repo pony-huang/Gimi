@@ -64,7 +64,7 @@ private fun VoiceInputDockLightPreview() {
         ) {
             PrototypeComparisonCard(
                 "待通话状态",
-                "左翼设置与键盘，中央为全圆呼叫胶囊 (Call)，右翼退出为鲜艳实心红",
+                "左翼设置与键盘，中央为墨黑主色全圆呼叫胶囊 (Call)，右翼静音置灰、退出为柔和浅红圆底配红 X",
             ) {
                 VoiceInputDock(
                     state = RealtimeVoiceUiState(active = false),
@@ -74,28 +74,30 @@ private fun VoiceInputDockLightPreview() {
             }
             PrototypeComparisonCard(
                 "通话中 · 麦克风正常",
-                "中央弹性形变为圆角方枕挂断 (CallEnd)，麦克风处于可用对讲态",
+                "中央弹性形变为红色圆角方枕挂断 (CallEnd)，麦克风处于可用对讲态，右侧退出置灰禁用",
             ) {
                 VoiceInputDock(
                     state = RealtimeVoiceUiState(
                         active = true,
+                        settingsLocked = true,
                         voice = RealtimeVoiceState(phase = RealtimeVoicePhase.Listening, listening = true, muted = false),
                     ),
                     onSettings = {}, onChat = {}, onCall = {}, onMute = {}, onBack = {},
-                    composerContent = {}, settingsEnabled = true,
+                    composerContent = {}, settingsEnabled = false,
                 )
             }
             PrototypeComparisonCard(
                 "通话中 · 麦克风已静音",
-                "静音切为 MicOff 且底色保持中性微深灰（无红色刺激），右侧退出独享鲜红",
+                "中央挂断独占醒目红色，静音切为 MicOff 中性微深灰底，右侧退出置灰禁用",
             ) {
                 VoiceInputDock(
                     state = RealtimeVoiceUiState(
                         active = true,
+                        settingsLocked = true,
                         voice = RealtimeVoiceState(phase = RealtimeVoicePhase.Listening, listening = true, muted = true),
                     ),
                     onSettings = {}, onChat = {}, onCall = {}, onMute = {}, onBack = {},
-                    composerContent = {}, settingsEnabled = true,
+                    composerContent = {}, settingsEnabled = false,
                 )
             }
         }
@@ -114,16 +116,27 @@ private fun VoiceInputDockDarkPreview() {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             PrototypeComparisonCard(
+                "深色模式 · 待通话状态",
+                "中央为宣纸白主色呼叫胶囊 (Call)，右侧退出为柔和暗红圆底配浅红 X",
+            ) {
+                VoiceInputDock(
+                    state = RealtimeVoiceUiState(active = false),
+                    onSettings = {}, onChat = {}, onCall = {}, onMute = {}, onBack = {},
+                    composerContent = {}, settingsEnabled = true,
+                )
+            }
+            PrototypeComparisonCard(
                 "深色模式 · 通话中且已静音",
-                "中央为宣纸白主色挂断方枕，静音为深灰色块，退出为深红 errorContainer",
+                "中央为深红 errorContainer 挂断方枕，静音为深灰色块，退出置灰禁用",
             ) {
                 VoiceInputDock(
                     state = RealtimeVoiceUiState(
                         active = true,
+                        settingsLocked = true,
                         voice = RealtimeVoiceState(phase = RealtimeVoicePhase.Listening, listening = true, muted = true),
                     ),
                     onSettings = {}, onChat = {}, onCall = {}, onMute = {}, onBack = {},
-                    composerContent = {}, settingsEnabled = true,
+                    composerContent = {}, settingsEnabled = false,
                 )
             }
         }
@@ -195,6 +208,7 @@ private fun VoiceScreenM3FullPreview() {
                 ) {
                     val previewState = RealtimeVoiceUiState(
                         active = true,
+                        settingsLocked = true,
                         voice = RealtimeVoiceState(phase = RealtimeVoicePhase.Listening, listening = true, muted = true),
                         modelName = "DeepSeek V4",
                         modelTemplateId = "deepseek",
@@ -212,7 +226,7 @@ private fun VoiceScreenM3FullPreview() {
                         onMute = {},
                         onBack = {},
                         composerContent = {},
-                        settingsEnabled = true,
+                        settingsEnabled = false,
                     )
                     VoiceConfigMicroPills(
                         uiState = previewState,

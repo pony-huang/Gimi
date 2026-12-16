@@ -276,7 +276,7 @@ fun RealtimeVoiceScreen(
     onToggleMute: () -> Unit,
     /** 挂断主按钮：只结束会话，留在语音页回到待启动状态。 */
     onEnd: () -> Unit,
-    // 右胶囊「回聊天」：结束通话并返回文字聊天；后台续跑只保留给系统后台切换。
+    // 右胶囊「回聊天」：仅待机（已挂断）态可用，返回文字聊天；后台续跑只保留给系统后台切换。
     onBack: () -> Unit = {},
     onRetry: () -> Unit = {},
     onOpenVoiceSettings: () -> Unit = {},

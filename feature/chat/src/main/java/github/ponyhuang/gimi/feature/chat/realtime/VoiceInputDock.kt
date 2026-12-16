@@ -2,6 +2,7 @@ package github.ponyhuang.gimi.feature.chat.realtime
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -58,12 +59,20 @@ internal data class VoiceComposerDockContext(
 internal val LocalVoiceComposerDockContext = compositionLocalOf { VoiceComposerDockContext() }
 
 /**
+ * 语音页是否允许退出回文字聊天：仅在未通话、未切换且通话锁已释放的待机态允许退出。
+ */
+internal fun RealtimeVoiceUiState.isVoiceExitEnabled(): Boolean =
+    !switching && !active && !settingsLocked && !ending
+
+/**
  * 语音底部操作栏：按照 Material 3 Expressive Button-Groups 规范统一布局。
  *
  * 待通话态 / 通话中态采用「分翼连结群组」架构：
  * 1. 左翼连结组 [设置, 键盘]：次级辅助工具，左外 28dp 圆角，内侧接缝处采用细分割线。
- * 2. 中央 Hero 按钮：高权重通话胶囊，待启动为 28dp 全圆胶囊 (Call)，通话中弹性形变为 16dp 圆角方枕 (CallEnd)。
- * 3. 右翼连结组 [静音, 退出]：静音采用中性灰底与形态微收缩（去除高亮红强刺激），退出键独占鲜艳实心红。
+ * 2. 中央 Hero 按钮：高权重通话胶囊，待启动为墨黑/宣纸白主色 28dp 全圆胶囊 (Call)，
+ *    通话中弹性形变为 16dp 圆角方枕 (CallEnd) 并切换为警示红色。
+ * 3. 右翼连结组 [静音, 退出]：静音采用中性无刺激配色；退出在待机态采用柔和浅红圆底配红色图标，
+ *    通话进行及挂断清理期间退为置灰禁用（须先挂断关闭通话才能退出）。
  *
  * 点击键盘展开文字编辑器（方案 A）时，收音暂停状态、快捷挂断与链路模型摘要全部内嵌进输入卡，
  * 释放垂直空间避免软键盘弹出时挤压中央粒子球。
@@ -75,7 +84,7 @@ internal fun VoiceInputDock(
     onChat: () -> Unit,
     onCall: () -> Unit,
     onMute: () -> Unit,
-    /** 右端关闭键：结束通话并回到文字聊天（取代原顶栏右上角的聊天切换）。 */
+    /** 右端关闭键：仅在待机（已挂断）态返回文字聊天。 */
     onBack: () -> Unit,
     composerContent: @Composable () -> Unit,
     settingsEnabled: Boolean,
@@ -212,9 +221,30 @@ private fun VoiceSplitConnectedButtonDock(
     }
     val muteContentColor = if (muted) colors.onSurface else colors.onSurfaceVariant
 
-    // 退出按键：浅色模式下采用高饱和鲜艳实心红配纯白图标，深色模式下采用深红 errorContainer
-    val closeContainerColor = if (!isDark) colors.error else colors.errorContainer
-    val closeContentColor = if (!isDark) colors.onError else colors.onErrorContainer
+    // 中央主操作配色：待启动使用墨黑/宣纸白主色，通话启动后切换为醒目红色（浅色实心 error，深色 errorContainer）
+    val callEnabled = enabled && !state.settingsSaving
+    val activeCallContainer = if (!isDark) colors.error else colors.errorContainer
+    val activeCallContent = if (!isDark) colors.onError else colors.onErrorContainer
+    val callContainerColor by animateColorAsState(
+        targetValue = when {
+            state.active && callEnabled -> activeCallContainer
+            state.active -> activeCallContainer.copy(alpha = 0.55f)
+            callEnabled -> colors.primary
+            else -> colors.primary.copy(alpha = 0.38f)
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "voice-call-container-color",
+    )
+    val callContentColor by animateColorAsState(
+        targetValue = when {
+            state.active && callEnabled -> activeCallContent
+            state.active -> activeCallContent.copy(alpha = 0.65f)
+            callEnabled -> colors.onPrimary
+            else -> colors.onPrimary.copy(alpha = 0.38f)
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "voice-call-content-color",
+    )
 
     Row(
         modifier = modifier
@@ -283,16 +313,16 @@ private fun VoiceSplitConnectedButtonDock(
             }
         }
 
-        // 中央主操作：M3 Expressive 通话 Hero 胶囊 (Call ↔ CallEnd)
+        // 中央主操作：M3 Expressive 通话 Hero 胶囊 (待机主色 Call ↔ 通话中红色 CallEnd)
         Surface(
             onClick = onCall,
-            enabled = enabled && !state.settingsSaving,
+            enabled = callEnabled,
             modifier = Modifier
                 .width(callWidth)
                 .height(56.dp),
             shape = RoundedCornerShape(callCorner),
-            color = colors.primary,
-            contentColor = colors.onPrimary,
+            color = callContainerColor,
+            contentColor = callContentColor,
             tonalElevation = 0.dp,
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -304,7 +334,7 @@ private fun VoiceSplitConnectedButtonDock(
             }
         }
 
-        // 右翼连结群组：通话控制 [静音 Toggle (中性), 退出 (鲜红)]
+        // 右翼连结群组：通话控制 [静音 Toggle (中性), 退出 (待机柔和浅红 / 通话中置灰禁用)]
         Surface(
             modifier = Modifier
                 .weight(1f)
@@ -349,10 +379,32 @@ private fun VoiceSplitConnectedButtonDock(
                         .width(1.dp),
                     color = colors.outlineVariant.copy(alpha = 0.5f),
                 )
-                // 退出 / 破坏性操作 (保留鲜红醒目)
+                // 退出回聊天（待机柔和浅红圆底 + 红 X；通话中退为置灰禁用，须先挂断才能退出）
+                val closeEnabled = state.isVoiceExitEnabled()
+                val closeDescription = stringResource(
+                    if (!closeEnabled) R.string.voice_exit_after_hangup else R.string.voice_back_to_chat,
+                )
+                val closeContainerColor by animateColorAsState(
+                    targetValue = when {
+                        closeEnabled && !isDark -> colors.errorContainer
+                        closeEnabled -> colors.errorContainer.copy(alpha = 0.42f)
+                        else -> colors.onSurface.copy(alpha = 0.05f)
+                    },
+                    animationSpec = tween(durationMillis = 180),
+                    label = "voice-close-container-color",
+                )
+                val closeContentColor by animateColorAsState(
+                    targetValue = if (closeEnabled) {
+                        colors.error
+                    } else {
+                        colors.onSurfaceVariant.copy(alpha = 0.38f)
+                    },
+                    animationSpec = tween(durationMillis = 180),
+                    label = "voice-close-content-color",
+                )
                 Surface(
                     onClick = onBack,
-                    enabled = true,
+                    enabled = closeEnabled,
                     shape = CircleShape,
                     color = closeContainerColor,
                     contentColor = closeContentColor,
@@ -361,7 +413,7 @@ private fun VoiceSplitConnectedButtonDock(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.voice_back_to_chat),
+                            contentDescription = closeDescription,
                             modifier = Modifier.size(20.dp),
                         )
                     }

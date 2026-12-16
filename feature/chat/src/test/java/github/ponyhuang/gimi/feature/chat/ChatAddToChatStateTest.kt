@@ -2,7 +2,10 @@ package github.ponyhuang.gimi.feature.chat
 
 import github.ponyhuang.gimi.domain.conversation.model.ConversationToolConfiguration
 import github.ponyhuang.gimi.domain.modelcatalog.model.OfficialToolFunction
+import github.ponyhuang.gimi.domain.modelcatalog.model.OfficialToolIds
+import github.ponyhuang.gimi.domain.modelcatalog.model.OfficialToolSupport
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 class ChatAddToChatStateTest {
@@ -52,6 +55,28 @@ class ChatAddToChatStateTest {
         )
 
         assertEquals(2, state.enabledOfficialFunctionCount(KIMI_WEB_TOOLS_TOOL_ID))
+    }
+
+    @Test
+    fun allOfficialToolsAndStaticFunctionsHaveLocalizedLabels() {
+        val support = OfficialToolSupport()
+        support.all.forEach { spec ->
+            assertNotNull("Missing label for tool ${spec.toolId}", officialToolLabelRes(spec.toolId))
+            spec.staticFunctionIds.forEach { functionId ->
+                assertNotNull(
+                    "Missing label for function $functionId in tool ${spec.toolId}",
+                    officialFunctionLabelRes(spec.toolId, functionId),
+                )
+            }
+        }
+        assertEquals(
+            R.string.chat_official_tool_qwen_clone_voice,
+            officialFunctionLabelRes(OfficialToolIds.QWEN_VOICE_CLONING, OfficialToolIds.QWEN_CLONE_VOICE),
+        )
+        assertEquals(
+            R.string.chat_official_tool_list_voices,
+            officialFunctionLabelRes(OfficialToolIds.QWEN_VOICE_CLONING, OfficialToolIds.QWEN_LIST_VOICES),
+        )
     }
 }
 

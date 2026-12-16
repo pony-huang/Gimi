@@ -1,6 +1,7 @@
 package github.ponyhuang.gimi.feature.chat
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
@@ -769,7 +770,6 @@ private fun OfficialToolFunctionRow(
     PreferenceSwitchRow(
         leadingIcon = { FunctionIcon(it) },
         title = officialFunctionLabel(toolId, function.id),
-        description = officialFunctionDescription(toolId, function.id, function.description),
         checked = enabled,
         enabled = mutationEnabled,
         onCheckedChange = onEnabledChange,
@@ -973,99 +973,54 @@ private fun enabledCountText(count: Int, isMcp: Boolean): String =
         stringResource(R.string.chat_session_tools_enabled_count, count)
     }
 
-@Composable
-private fun officialToolLabel(toolId: String): String = when (toolId) {
-    OfficialToolIds.DEEPSEEK_WEB_SEARCH -> stringResource(R.string.chat_official_tool_deepseek_web_search)
-    OfficialToolIds.DEEPSEEK_WEB_FETCH -> stringResource(R.string.chat_official_tool_deepseek_web_fetch)
+@StringRes
+internal fun officialToolLabelRes(toolId: String): Int? = when (toolId) {
+    OfficialToolIds.DEEPSEEK_WEB_SEARCH -> R.string.chat_official_tool_deepseek_web_search
+    OfficialToolIds.DEEPSEEK_WEB_FETCH -> R.string.chat_official_tool_deepseek_web_fetch
     OfficialToolIds.ANTHROPIC_WEB_SEARCH,
     OfficialToolIds.MINIMAX_WEB_SEARCH,
     OfficialToolIds.GEMINI_WEB_SEARCH,
-    -> stringResource(R.string.chat_official_tool_web_search)
-    OfficialToolIds.MINIMAX_IMAGE_GENERATION -> stringResource(R.string.chat_official_tool_image_generation)
-    OfficialToolIds.MINIMAX_VOICE_CLONING -> stringResource(R.string.chat_official_tool_voice_cloning)
-    OfficialToolIds.KIMI_WEB_TOOLS -> stringResource(R.string.chat_official_tool_kimi_web_tools)
-    OfficialToolIds.GLM_WEB_SEARCH -> stringResource(R.string.chat_official_tool_glm_web_search)
-    OfficialToolIds.GEMINI_URL_CONTEXT -> stringResource(R.string.chat_official_tool_url_context)
-    OfficialToolIds.GEMINI_GOOGLE_MAPS -> stringResource(R.string.chat_official_tool_google_maps)
-    else -> toolId
+    -> R.string.chat_official_tool_web_search
+    OfficialToolIds.MINIMAX_IMAGE_GENERATION -> R.string.chat_official_tool_image_generation
+    OfficialToolIds.MINIMAX_VOICE_CLONING,
+    OfficialToolIds.QWEN_VOICE_CLONING,
+    -> R.string.chat_official_tool_voice_cloning
+    OfficialToolIds.KIMI_WEB_TOOLS -> R.string.chat_official_tool_kimi_web_tools
+    OfficialToolIds.GLM_WEB_SEARCH -> R.string.chat_official_tool_glm_web_search
+    OfficialToolIds.GEMINI_URL_CONTEXT -> R.string.chat_official_tool_url_context
+    OfficialToolIds.GEMINI_GOOGLE_MAPS -> R.string.chat_official_tool_google_maps
+    else -> null
 }
 
 @Composable
-private fun officialToolDescription(toolId: String): String = when (toolId) {
-    OfficialToolIds.DEEPSEEK_WEB_SEARCH ->
-        stringResource(R.string.chat_official_tool_deepseek_web_search_description)
-    OfficialToolIds.DEEPSEEK_WEB_FETCH ->
-        stringResource(R.string.chat_official_tool_deepseek_web_fetch_description)
-    OfficialToolIds.ANTHROPIC_WEB_SEARCH,
-    OfficialToolIds.MINIMAX_WEB_SEARCH,
-    OfficialToolIds.GEMINI_WEB_SEARCH,
-    -> stringResource(R.string.chat_official_tool_web_search_description)
-    OfficialToolIds.MINIMAX_IMAGE_GENERATION -> stringResource(R.string.chat_official_tool_image_generation_description)
-    OfficialToolIds.MINIMAX_VOICE_CLONING -> stringResource(R.string.chat_official_tool_voice_cloning_description)
-    OfficialToolIds.KIMI_WEB_TOOLS ->
-        stringResource(R.string.chat_official_tool_kimi_web_tools_description)
-    OfficialToolIds.GLM_WEB_SEARCH ->
-        stringResource(R.string.chat_official_tool_glm_web_search_description)
-    OfficialToolIds.GEMINI_URL_CONTEXT ->
-        stringResource(R.string.chat_official_tool_url_context_description)
-    OfficialToolIds.GEMINI_GOOGLE_MAPS ->
-        stringResource(R.string.chat_official_tool_google_maps_description)
-    else -> stringResource(R.string.chat_official_tool_default_description)
-}
+private fun officialToolLabel(toolId: String): String =
+    officialToolLabelRes(toolId)?.let { stringResource(it) } ?: toolId
 
 /**
- * 函数行展示:目录 ID 与工具相同的单函数工具复用工具文案;GLM 的两个本地函数
- * 和 MiniMax、Kimi 固定函数使用本地化文案。
+ * 函数行展示：目录 ID 与工具相同的单函数工具复用工具文案；GLM 的两个本地函数
+ * 和 MiniMax、Qwen、Kimi 固定函数使用本地化文案。
  */
-@Composable
-private fun officialFunctionLabel(toolId: String, functionId: String): String =
+@StringRes
+internal fun officialFunctionLabelRes(toolId: String, functionId: String): Int? =
     when {
-        functionId == toolId -> officialToolLabel(toolId)
-        functionId == OfficialToolIds.KIMI_SEARCH ->
-            stringResource(R.string.chat_official_tool_kimi_search_basic)
-        functionId == OfficialToolIds.KIMI_SEARCH_PRO ->
-            stringResource(R.string.chat_official_tool_kimi_search_pro)
-        functionId == OfficialToolIds.KIMI_FETCH ->
-            stringResource(R.string.chat_official_tool_kimi_fetch)
-        functionId == OfficialToolIds.GLM_WEB_SEARCH_FUNCTION ->
-            stringResource(R.string.chat_official_tool_web_search)
-        functionId == OfficialToolIds.GLM_WEB_READER_FUNCTION ->
-            stringResource(R.string.chat_official_tool_web_reader)
-        functionId == OfficialToolIds.MINIMAX_TEXT_TO_IMAGE ->
-            stringResource(R.string.chat_official_tool_text_to_image)
-        functionId == OfficialToolIds.MINIMAX_IMAGE_TO_IMAGE ->
-            stringResource(R.string.chat_official_tool_image_to_image)
-        functionId == OfficialToolIds.MINIMAX_CLONE_VOICE ->
-            stringResource(R.string.chat_official_tool_clone_voice)
-        functionId == OfficialToolIds.MINIMAX_LIST_VOICES ->
-            stringResource(R.string.chat_official_tool_list_voices)
-        else -> functionId
+        functionId == toolId -> officialToolLabelRes(toolId)
+        functionId == OfficialToolIds.KIMI_SEARCH -> R.string.chat_official_tool_kimi_search_basic
+        functionId == OfficialToolIds.KIMI_SEARCH_PRO -> R.string.chat_official_tool_kimi_search_pro
+        functionId == OfficialToolIds.KIMI_FETCH -> R.string.chat_official_tool_kimi_fetch
+        functionId == OfficialToolIds.GLM_WEB_SEARCH_FUNCTION -> R.string.chat_official_tool_web_search
+        functionId == OfficialToolIds.GLM_WEB_READER_FUNCTION -> R.string.chat_official_tool_web_reader
+        functionId == OfficialToolIds.MINIMAX_TEXT_TO_IMAGE -> R.string.chat_official_tool_text_to_image
+        functionId == OfficialToolIds.MINIMAX_IMAGE_TO_IMAGE -> R.string.chat_official_tool_image_to_image
+        functionId == OfficialToolIds.MINIMAX_CLONE_VOICE -> R.string.chat_official_tool_clone_voice
+        functionId == OfficialToolIds.QWEN_CLONE_VOICE -> R.string.chat_official_tool_qwen_clone_voice
+        functionId == OfficialToolIds.MINIMAX_LIST_VOICES ||
+            functionId == OfficialToolIds.QWEN_LIST_VOICES -> R.string.chat_official_tool_list_voices
+        else -> null
     }
 
 @Composable
-private fun officialFunctionDescription(toolId: String, functionId: String, fallback: String): String =
-    when {
-        functionId == toolId -> officialToolDescription(toolId)
-        functionId == OfficialToolIds.KIMI_SEARCH ->
-            stringResource(R.string.chat_official_tool_kimi_search_basic_description)
-        functionId == OfficialToolIds.KIMI_SEARCH_PRO ->
-            stringResource(R.string.chat_official_tool_kimi_search_pro_description)
-        functionId == OfficialToolIds.KIMI_FETCH ->
-            stringResource(R.string.chat_official_tool_kimi_fetch_description)
-        functionId == OfficialToolIds.GLM_WEB_SEARCH_FUNCTION ->
-            stringResource(R.string.chat_official_tool_web_search_description)
-        functionId == OfficialToolIds.GLM_WEB_READER_FUNCTION ->
-            stringResource(R.string.chat_official_tool_web_reader_description)
-        functionId == OfficialToolIds.MINIMAX_TEXT_TO_IMAGE ->
-            stringResource(R.string.chat_official_tool_text_to_image_description)
-        functionId == OfficialToolIds.MINIMAX_IMAGE_TO_IMAGE ->
-            stringResource(R.string.chat_official_tool_image_to_image_description)
-        functionId == OfficialToolIds.MINIMAX_CLONE_VOICE ->
-            stringResource(R.string.chat_official_tool_clone_voice_description)
-        functionId == OfficialToolIds.MINIMAX_LIST_VOICES ->
-            stringResource(R.string.chat_official_tool_list_voices_description)
-        else -> fallback
-    }
+private fun officialFunctionLabel(toolId: String, functionId: String): String =
+    officialFunctionLabelRes(toolId, functionId)?.let { stringResource(it) } ?: functionId
 
 private fun previewAddToChatState(
     configuration: ConversationToolConfiguration? = ConversationToolConfiguration(),
@@ -1216,10 +1171,28 @@ private fun previewMinimaxOfficialToolsState(): ChatAddToChatState =
                     ),
                 ),
             ),
+            OfficialToolDescriptor(
+                id = OfficialToolIds.QWEN_VOICE_CLONING,
+                sourceServiceId = "qwen",
+                sourceServiceName = "Qwen",
+                functions = listOf(
+                    OfficialToolFunction(
+                        id = OfficialToolIds.QWEN_CLONE_VOICE,
+                        name = OfficialToolIds.QWEN_CLONE_VOICE,
+                        description = OfficialToolIds.QWEN_CLONE_VOICE,
+                    ),
+                    OfficialToolFunction(
+                        id = OfficialToolIds.QWEN_LIST_VOICES,
+                        name = OfficialToolIds.QWEN_LIST_VOICES,
+                        description = OfficialToolIds.QWEN_LIST_VOICES,
+                    ),
+                ),
+            ),
         ),
     )
 
-@Preview(name = "官方工具-浅色", showBackground = true)
+@Preview(name = "官方工具-浅色", showBackground = true, locale = "zh")
+@Preview(name = "Official Tools - Light", showBackground = true, locale = "en")
 @Composable
 private fun ChatAddToChatOfficialToolsDetailPagePreview() {
     ChatSheetPreviewTheme(darkTheme = false) {
@@ -1231,7 +1204,8 @@ private fun ChatAddToChatOfficialToolsDetailPagePreview() {
     }
 }
 
-@Preview(name = "官方工具-深色", showBackground = true)
+@Preview(name = "官方工具-深色", showBackground = true, locale = "zh")
+@Preview(name = "Official Tools - Dark", showBackground = true, locale = "en")
 @Composable
 private fun ChatAddToChatOfficialToolsDetailPageDarkPreview() {
     ChatSheetPreviewTheme(darkTheme = true) {
